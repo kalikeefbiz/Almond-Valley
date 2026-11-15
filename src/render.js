@@ -7,7 +7,7 @@ import { loadMasterClicker, poseMasterClicker } from './clickerModel.js';
 import { MODEL_TYPES, loadBuildingModel } from './buildingModels.js';
 import { G, makeMaterial, buildingGeometry, clickerGeometry, personGeometry, lampGeometry, scrubGeometry, rockGeometry, pipeGeometry, PAL } from './models.js';
 import { buildHeartwell, HW_ANCHOR } from './heartwell.js';
-import { loadHeartwellModel, HW_PARTS } from './heartwellModel.js';
+import { loadHeartwellModel, HW_PLACE } from './heartwellModel.js';
 import { joinAtmosphere } from './surface.js';
 import { initSurface, makeWaterMaterial, U } from './surface.js';
 import { hash } from './terrain.js';
@@ -271,24 +271,35 @@ export class View {
     const hwm = b.type === 'heartwell' && this.modelFor('heartwell');
     if (hwm) {
       // Meshy parts: same simulation hooks as the built-in Heartwell (wear tint per component, wheels, crown, water level)
-      const P = hwm.parts, mk = k => joinAtmosphere(new THREE.MeshLambertMaterial({ map: P[k].map, normalMap: P[k].normalMap, emissive: 0x242424, emissiveMap: P[k].map, side: THREE.DoubleSide }), { windows: false });
+      const P = hwm.parts, mk = k => joinAtmosphere(new THREE.MeshLambertMaterial({ map: P[k].map, normalMap: P[k].normalMap, emissive: 0x3a3a3a, emissiveMap: P[k].map, side: THREE.DoubleSide }), { windows: false });
       e.pick = []; e.ownGeo = [];
       const cm = {}, mats = [];
       const matFor = (k, comp) => { const m = mk(k); mats.push(m); if (comp) (cm[comp] = cm[comp] || []).push(m); return m; };
-      const part = (k, comp, x, y, z, ry = 0) => { const m = new THREE.Mesh(P[k].geo, matFor(k, comp)); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; m.userData.bid = b.id; group.add(m); e.pick.push(m); return m; };
+      const lv = this.sim.S.hw.lv;
       let crown = null; const wheels = [];
-      for (const k in HW_PARTS) {
-        if (k === 'base_ring') continue;
-        const d = HW_PARTS[k], [x, y, z] = d.pos, m = part(k, d.comp, x, y, z);
-        if (k === 'crown') crown = m; if (k === 'turbine_wheel') wheels[0] = m;
-        if (d.east) { const m2 = part(k, d.east, -x, y, z, k === 'turbine_wheel' ? 0 : Math.PI); if (k === 'turbine_wheel') wheels[1] = m2; }
+      for (const d of HW_PLACE) {
+        const m = new THREE.Mesh(P[d.k].geo, matFor(d.k, d.comp)); m.position.set(d.pos[0], d.pos[1], d.pos[2]); m.rotation.y = d.ry || 0; m.scale.setScalar(d.s || 1);
+        m.castShadow = true; m.receiveShadow = true; m.userData.bid = b.id; group.add(m); e.pick.push(m);
+        if (d.id === 'crown') crown = m; if (d.id === 'wheelA') wheels[0] = m; if (d.id === 'wheelB') wheels[1] = m;
       }
-      const wm = makeWaterMaterial(0x2596b8);
-      const rg = new THREE.RingGeometry(2.6, 7.0, 48); rg.rotateX(-Math.PI / 2); const ring = new THREE.Mesh(rg, wm); group.add(ring); e.ownGeo.push(rg);
+      // reserve pools: the open water grows with the pool level; the rest is decked over
+      const wm = makeWaterMaterial(0x186f8c, { opacity: 0.9 }), bm2 = makeWaterMaterial(0x37d6c8, { opacity: 0.92 });
+      const rOut = [5.0, 6.0, 6.95][lv.pool - 1];
+      const rg = new THREE.RingGeometry(2.6, rOut, 48); rg.rotateX(-Math.PI / 2); const ring = new THREE.Mesh(rg, wm); group.add(ring); e.ownGeo.push(rg);
+      // coolant basins: each turbine stands in its own raised bath
+      const basins = [-1, 1].map(sd => { const cg = new THREE.CircleGeometry(2.05, 28); cg.rotateX(-Math.PI / 2); const m = new THREE.Mesh(cg, bm2); m.position.set(sd * 5.2, 0.6, 0); group.add(m); e.ownGeo.push(cg); return m; });
+      // built-in add-ons: basin rims, pool deck, and one visible step per system level
+      const g = new G();
+      for (const sd of [-1, 1]) g.ring(sd * 5.2, 0, 0, 2.18, 16, 0.9, 1.32, 0.2, PAL.alloy, { alt: PAL.yellowD });
+      if (rOut < 6.9) g.ring(0, 0.72, 0, (rOut + 6.95) / 2, 30, ((rOut + 6.95) / 2) * 0.215, 0.14, 6.95 - rOut + 0.1, PAL.stoneD, { alt: PAL.alloyL || PAL.alloy });
+      for (let i = 0; i < lv.ext; i++) g.ring(0, 3.9 + i * 1.15, 0, 1.22 - i * 0.07, 10, 0.4, 0.16, 0.1, PAL.cyan, { glow: 1.6 });
+      for (let i = 1; i < lv.pur; i++) for (const sd of [-1, 1]) g.tank(sd * (2.5 + (i - 1) * 1.15), 0.3, -5.6 + (i - 1) * 0.5, 0.5, 2.5, PAL.alloy, true);
+      for (let i = 0; i < lv.tur; i++) for (const sd of [-1, 1]) g.stack(sd * (4.1 + i * 0.75), 0.3, -1.75, 3.4 + i * 0.6, 0.2);
+      const dg = g.done(), decor = new THREE.Mesh(dg, this.mat); decor.castShadow = true; decor.receiveShadow = true; decor.userData.bid = b.id; group.add(decor); e.pick.push(decor); e.ownGeo.push(dg);
       geo = P.base_ring.geo; hwMat = matFor('base_ring', null);
-      geo.userData.smoke = [[0, 10.2, 0], [-5.75, 4.4, 0], [5.75, 4.4, 0]];
-      geo.userData.lamps = [[0, 8.6, 0, 5, 1], [0, 2.2, 6.4, 2.2, 1], [-5.75, 2.4, 1.9, 1.6, 1], [5.75, 2.4, 1.9, 1.6, 1], [0, 2.6, -5.75, 1.4, 0], [3.96, 2.2, 3.96, 1.2, 0]];
-      e.hw = { H: { shuttleY: [0, 0] }, cm, crown, shuttle: new THREE.Object3D(), wheels, pools: [ring], basins: [], mats: [wm, ...mats], spin: [0, 0], drive: 0, phase: 0 };
+      geo.userData.smoke = [[0, 9.9, 0]]; for (let i = 0; i < lv.tur; i++) for (const sd of [-1, 1]) geo.userData.smoke.push([sd * (4.1 + i * 0.75), 3.9 + i * 0.6, -1.75]);
+      geo.userData.lamps = [[0, 8.4, 0, 5, 1], [0, 2.2, 6.4, 2.2, 1], [-5.2, 2.2, 2.0, 1.6, 1], [5.2, 2.2, 2.0, 1.6, 1], [0, 2.6, -5.0, 1.4, 0], [3.55, 2.0, 3.55, 1.2, 0]];
+      e.hw = { H: { shuttleY: [0, 0] }, cm, crown, shuttle: new THREE.Object3D(), wheels, pools: [ring], basins, lift: mats, mats: [wm, bm2, ...mats], spin: [0, 0], drive: 0, phase: 0 };
     } else if (b.type === 'heartwell') {
       const H = buildHeartwell(this.sim.S.hw.lv);
       geo = H.base; e.ownGeo = [H.base, H.core, H.crown, H.shuttle, H.turA, H.turB, H.wheel, H.silo, H.pump]; e.pick = [];
@@ -553,7 +564,15 @@ export class View {
         if (a.timer <= 0 && a.mode === 'work' && tb) {
           a.timer = 2 + Math.random() * 5;
           if (B[tb.type].out && sim.C.drops.length && Math.random() < 0.6) { const d = sim.C.drops[(i + (hour | 0)) % sim.C.drops.length]; if (d.id !== tb.id) { a.errand = d.id; a.carry = true; } }
-          else if (outside && budget > 0) { budget--; const f = footprint(tb); a.path = sim.pathTo(a.x + (Math.random() - 0.5) * 6, a.z + (Math.random() - 0.5) * 6, f).slice(-2); if (a.path.length) { a.state = 'walk'; } }
+          else if (outside) {
+            const f = footprint(tb), bl = sim.C.blocked, cx = Math.floor(a.x), cz = Math.floor(a.z);
+            for (let t = 0; t < 4; t++) {
+              const dx = (Math.random() * 3 | 0) - 1, dz = (Math.random() * 3 | 0) - 1, nx = cx + dx, nz = cz + dz;
+              if ((!dx && !dz) || nx < 1 || nz < 1 || nx >= N - 1 || nz >= N - 1 || bl[nz * N + nx] || bl[cz * N + nx] || bl[nz * N + cx]) continue;
+              if (nx < f.x - 2 || nx > f.x + f.w + 1 || nz < f.z - 2 || nz > f.z + f.d + 1) continue;
+              a.path = [[nx, nz]]; a.state = 'walk'; break;
+            }
+          }
         }
         if (a.mode === 'site' && Math.random() < simH * 30) { const e = this.bm.get(a.dest); if (e && this.inView(e.cx, e.cz)) this.puff((a.x - N / 2) * CELL, 0.6, (a.z - N / 2) * CELL, 'dust'); }
       } else if (a.state === 'inside') { a.vis = false; a.state = 'at'; a.mode = 'home'; a.timer = 1; }
@@ -665,7 +684,8 @@ export class View {
         const lvl = Math.min(1, S.res.water / sim.C.waterCap);
         for (const p of e.hw.pools) p.position.y += ((0.2 + lvl * (e.hw.basins.length ? 0.78 : 0.62)) - p.position.y) * Math.min(1, dt * 2);
         const cl = Math.min(1, hw.coolant / 120);
-        for (const p of e.hw.basins) p.position.y += ((0.22 + cl * 0.8) - p.position.y) * Math.min(1, dt * 2);
+        for (const p of e.hw.basins) p.position.y += ((0.22 + cl * (e.hw.lift ? 0.95 : 0.8)) - p.position.y) * Math.min(1, dt * 2);
+        if (e.hw.lift) { const v = 0.1 + 0.2 * this.env.day; for (const m of e.hw.lift) m.emissive.setScalar(v); }
         e.hw.mats[0].opacity = 0.4 + 0.54 * Math.min(1, lvl * 6);
         // wear darkens and rusts a component; a failed one goes dead, smokes and sparks
         for (const c in e.hw.cm) {

@@ -9,5 +9,5 @@ Pipeline:
    grounded, trimmed with Decimate (44,500 triangles in total with both turbines), textures reduced to 1024 px, exported per part.
 3. gltf-transform: roughness texture dropped (the game uses colour + normal only), Meshopt + WebP. 2.3 MB for all seven files.
 
-Files: `public/models/heartwell/hw_*.glb`. Placement: `HW_PARTS` in `src/heartwellModel.js`.
+Files: `public/models/heartwell/hw_*.glb`. Placement, turn and scale per piece: `HW_PLACE` in `src/heartwellModel.js`.
 The built-in Heartwell remains as the fallback and under Menu > Buildings > Old.

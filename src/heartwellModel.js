@@ -4,16 +4,20 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-// position in Heartwell-local game units (x, y up, z), from the Blender layout
-export const HW_PARTS = {
-  base_ring:       { pos: [0, 0, 0] },
-  core:            { pos: [0, 0.3, 0], comp: 'drill' },
-  crown:           { pos: [0, 7.0, 0], comp: 'drill' },
-  turbine_housing: { pos: [-5.75, 0.3, 0], comp: 'turA', east: 'turB' },
-  turbine_wheel:   { pos: [-5.75, 2.0, 0], comp: 'turA', east: 'turB' },
-  silos:           { pos: [0, 0.3, -5.75], comp: 'silo' },
-  pump_house:      { pos: [3.96, 0.3, 3.96], comp: 'pump' },
-};
+// One entry per placed piece: model file key, position in Heartwell-local game units (x, y up, z),
+// turn about the vertical axis, scale, and the simulated component it belongs to.
+// Both turbine arches open toward the front (+z) so the wheels show from the default camera.
+export const HW_PLACE = [
+  { id: 'core',   k: 'core',            pos: [0, 0.3, 0],        comp: 'drill' },
+  { id: 'crown',  k: 'crown',           pos: [0, 7.35, 0],       s: 0.74, comp: 'drill' },
+  { id: 'turA',   k: 'turbine_housing', pos: [-5.2, 0.3, 0],     ry: Math.PI / 2, s: 0.88, comp: 'turA' },
+  { id: 'turB',   k: 'turbine_housing', pos: [5.2, 0.3, 0],      ry: Math.PI / 2, s: 0.88, comp: 'turB' },
+  { id: 'wheelA', k: 'turbine_wheel',   pos: [-5.2, 1.95, 0.95], s: 0.8, comp: 'turA' },
+  { id: 'wheelB', k: 'turbine_wheel',   pos: [5.2, 1.95, 0.95],  s: 0.8, comp: 'turB' },
+  { id: 'silos',  k: 'silos',           pos: [0, 0.3, -5.0],     s: 0.86, comp: 'silo' },
+  { id: 'pump',   k: 'pump_house',      pos: [3.55, 0.3, 3.55],  ry: -Math.PI / 4, s: 0.76, comp: 'pump' },
+];
+const KEYS = ['base_ring', 'core', 'crown', 'turbine_housing', 'turbine_wheel', 'silos', 'pump_house'];
 
 let promise = null;
 export function loadHeartwellModel() {
@@ -28,9 +32,9 @@ export function loadHeartwellModel() {
     const m = src.material; if (m.map) m.map.anisotropy = 4;
     return [key, { geo, map: m.map, normalMap: m.normalMap }];
   });
-  promise = Promise.all(Object.keys(HW_PARTS).map(one)).then(list => {
+  promise = Promise.all(KEYS.map(one)).then(list => {
     const parts = Object.fromEntries(list);
-    let tris = 0; for (const k in parts) tris += parts[k].geo.index.count / 3 * (HW_PARTS[k].east ? 2 : 1);
+    let tris = parts.base_ring.geo.index.count / 3; for (const d of HW_PLACE) tris += parts[d.k].geo.index.count / 3;
     return { parts, geo: parts.base_ring.geo, tris };
   });
   return promise;
