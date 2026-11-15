@@ -9,6 +9,7 @@ import { G, makeMaterial, buildingGeometry, clickerGeometry, personGeometry, lam
 import { buildHeartwell, HW_ANCHOR } from './heartwell.js';
 import { loadHeartwellModel, HW_PLACE } from './heartwellModel.js';
 import { joinAtmosphere } from './surface.js';
+import { loadSettlers, FRAMES as S_FRAMES } from './settlerModels.js';
 import { initSurface, makeWaterMaterial, U } from './surface.js';
 import { hash } from './terrain.js';
 
@@ -186,6 +187,10 @@ export class View {
       this.pBody.setColorAt(i, _col.set(CLOTH[i % CLOTH.length])); this.pHead.setColorAt(i, _col.set(SKIN[(i * 7) % SKIN.length]));
     }
     this.agentCount = 0; this.agentsDirty = true;
+    // Meshy settlers replace the block figures once loaded; the block figures stay as the fallback
+    this.settlers = null;
+    loadSettlers(MAX_AGENTS).then(list => { for (const c of list) this.scene.add(c.mesh); this.settlers = list; })
+      .catch(err => console.warn('Settler models failed to load; using built-in figures.', err));
   }
   _particles() {
     const g = new THREE.BufferGeometry();
@@ -525,9 +530,12 @@ export class View {
     let budget = 3;
     const sites = sim.sites || [];
     const leisure = this._leisure || [];
+    const ST = this.buildingModels === 'new' ? this.settlers : null;
+    if (ST) for (const c of ST) c.n = 0;
+    if (this.settlers) for (const c of this.settlers) c.mesh.visible = !!ST;
     for (let i = 0; i < MAX_AGENTS; i++) {
       const a = this.agents[i];
-      if (i >= this.agentCount || a.state === 'none') { a.vis = false; continue; }
+      if (i >= this.agentCount || a.state === 'none') { a.vis = false; if (!ST) { _d.position.set(0, -50, 0); _d.scale.setScalar(0.001); _d.updateMatrix(); this.pBody.setMatrixAt(i, _d.matrix); this.pHead.setMatrixAt(i, _d.matrix); } continue; }
       // where should this agent be?
       let want = a.home, mode = 'home';
       const jb = a.job ? sim.byId(a.job) : null;
@@ -577,6 +585,14 @@ export class View {
         if (a.mode === 'site' && Math.random() < simH * 30) { const e = this.bm.get(a.dest); if (e && this.inView(e.cx, e.cz)) this.puff((a.x - N / 2) * CELL, 0.6, (a.z - N / 2) * CELL, 'dust'); }
       } else if (a.state === 'inside') { a.vis = false; a.state = 'at'; a.mode = 'home'; a.timer = 1; }
       // draw
+      if (ST) {
+        if (!a.vis) continue;
+        const moving = a.state === 'walk'; a.phase += moving ? simH * 130 : 0;
+        const c = ST[i % ST.length], k = c.n++;
+        _d.position.set((a.x - N / 2) * CELL, 0.04, (a.z - N / 2) * CELL); _d.rotation.set(0, a.dir, 0); _d.scale.setScalar(0.94 + (i % 7) * 0.02); _d.updateMatrix();
+        c.mesh.setMatrixAt(k, _d.matrix); c.frame.array[k] = moving ? ((a.phase / 6.2832) % 1) * S_FRAMES : S_FRAMES;
+        continue;
+      }
       if (a.vis) {
         const moving = a.state === 'walk';
         a.phase += moving ? simH * 130 : 0;
@@ -585,6 +601,8 @@ export class View {
       } else { _d.position.set(0, -50, 0); _d.scale.setScalar(0.001); _d.updateMatrix(); }
       this.pBody.setMatrixAt(i, _d.matrix); this.pHead.setMatrixAt(i, _d.matrix);
     }
+    this.pBody.visible = this.pHead.visible = !ST;
+    if (ST) for (const c of ST) { c.mesh.count = c.n; c.mesh.instanceMatrix.needsUpdate = true; c.frame.needsUpdate = true; }
     this.pBody.instanceMatrix.needsUpdate = true; this.pHead.instanceMatrix.needsUpdate = true;
   }
   inView(x, z) { return Math.hypot(x - this.cam.target.x, z - this.cam.target.z) < this.cam.dist * 1.3 + 20; }
