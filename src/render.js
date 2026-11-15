@@ -7,6 +7,8 @@ import { loadMasterClicker, poseMasterClicker } from './clickerModel.js';
 import { MODEL_TYPES, loadBuildingModel } from './buildingModels.js';
 import { G, makeMaterial, buildingGeometry, clickerGeometry, personGeometry, lampGeometry, scrubGeometry, rockGeometry, pipeGeometry, PAL } from './models.js';
 import { buildHeartwell, HW_ANCHOR } from './heartwell.js';
+import { loadHeartwellModel, HW_PARTS } from './heartwellModel.js';
+import { joinAtmosphere } from './surface.js';
 import { initSurface, makeWaterMaterial, U } from './surface.js';
 import { hash } from './terrain.js';
 
@@ -212,6 +214,11 @@ export class View {
   setBuildingModels(mode) {
     this.buildingModels = mode; this.bmod = this.bmod || {}; this.seenVersion = -1;
     if (mode !== 'new') return;
+    if (!this.bmod.heartwell) {
+      this.bmod.heartwell = 'loading';
+      loadHeartwellModel().then(m => { this.bmod.heartwell = m; this.seenVersion = -1; })
+        .catch(err => { console.warn('Heartwell model failed to load; using the built-in Heartwell.', err); this.bmod.heartwell = 'failed'; });
+    }
     for (const t of MODEL_TYPES) if (!this.bmod[t]) {
       this.bmod[t] = 'loading';
       loadBuildingModel(t).then(m => { m.geo.userData.smoke = this.geoFor(t).userData.smoke; m.geo.userData.lamps = this.geoFor(t).userData.lamps; this.bmod[t] = m; this.seenVersion = -1; })
@@ -260,26 +267,47 @@ export class View {
     const group = new THREE.Group();
     group.position.set(cellToWorld(f.x) + f.w, 0, cellToWorld(f.z) + f.d);
     const e = { key, b, group, smoke: [], hw: null };
-    let geo;
-    if (b.type === 'heartwell') {
+    let geo, hwMat = null;
+    const hwm = b.type === 'heartwell' && this.modelFor('heartwell');
+    if (hwm) {
+      // Meshy parts: same simulation hooks as the built-in Heartwell (wear tint per component, wheels, crown, water level)
+      const P = hwm.parts, mk = k => joinAtmosphere(new THREE.MeshLambertMaterial({ map: P[k].map, normalMap: P[k].normalMap, emissive: 0x242424, emissiveMap: P[k].map, side: THREE.DoubleSide }), { windows: false });
+      e.pick = []; e.ownGeo = [];
+      const cm = {}, mats = [];
+      const matFor = (k, comp) => { const m = mk(k); mats.push(m); if (comp) (cm[comp] = cm[comp] || []).push(m); return m; };
+      const part = (k, comp, x, y, z, ry = 0) => { const m = new THREE.Mesh(P[k].geo, matFor(k, comp)); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = true; m.receiveShadow = true; m.userData.bid = b.id; group.add(m); e.pick.push(m); return m; };
+      let crown = null; const wheels = [];
+      for (const k in HW_PARTS) {
+        if (k === 'base_ring') continue;
+        const d = HW_PARTS[k], [x, y, z] = d.pos, m = part(k, d.comp, x, y, z);
+        if (k === 'crown') crown = m; if (k === 'turbine_wheel') wheels[0] = m;
+        if (d.east) { const m2 = part(k, d.east, -x, y, z, k === 'turbine_wheel' ? 0 : Math.PI); if (k === 'turbine_wheel') wheels[1] = m2; }
+      }
+      const wm = makeWaterMaterial(0x2596b8);
+      const rg = new THREE.RingGeometry(2.6, 7.0, 48); rg.rotateX(-Math.PI / 2); const ring = new THREE.Mesh(rg, wm); group.add(ring); e.ownGeo.push(rg);
+      geo = P.base_ring.geo; hwMat = matFor('base_ring', null);
+      geo.userData.smoke = [[0, 10.2, 0], [-5.75, 4.4, 0], [5.75, 4.4, 0]];
+      geo.userData.lamps = [[0, 8.6, 0, 5, 1], [0, 2.2, 6.4, 2.2, 1], [-5.75, 2.4, 1.9, 1.6, 1], [5.75, 2.4, 1.9, 1.6, 1], [0, 2.6, -5.75, 1.4, 0], [3.96, 2.2, 3.96, 1.2, 0]];
+      e.hw = { H: { shuttleY: [0, 0] }, cm, crown, shuttle: new THREE.Object3D(), wheels, pools: [ring], basins: [], mats: [wm, ...mats], spin: [0, 0], drive: 0, phase: 0 };
+    } else if (b.type === 'heartwell') {
       const H = buildHeartwell(this.sim.S.hw.lv);
       geo = H.base; e.ownGeo = [H.base, H.core, H.crown, H.shuttle, H.turA, H.turB, H.wheel, H.silo, H.pump]; e.pick = [];
       const part = (g, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; m.userData.bid = b.id; group.add(m); e.pick.push(m); return m; };
       // one material per simulated component, so wear and breakdowns show on the part that suffers them
-      const cm = { drill: makeMaterial(), turA: makeMaterial(), turB: makeMaterial(), silo: makeMaterial(), pump: makeMaterial() };
-      part(H.core, cm.drill); part(H.turA, cm.turA); part(H.turB, cm.turB); part(H.silo, cm.silo); part(H.pump, cm.pump);
-      const crown = part(H.crown, cm.drill, 0, H.crownY, 0), shuttle = part(H.shuttle, cm.drill, 0, H.shuttleY[0], 0);
-      const wheels = [-1, 1].map(s => part(H.wheel, s < 0 ? cm.turA : cm.turB, s * H.wheelPos[0], H.wheelPos[1], 0));
+      const cm = { drill: [makeMaterial()], turA: [makeMaterial()], turB: [makeMaterial()], silo: [makeMaterial()], pump: [makeMaterial()] };
+      part(H.core, cm.drill[0]); part(H.turA, cm.turA[0]); part(H.turB, cm.turB[0]); part(H.silo, cm.silo[0]); part(H.pump, cm.pump[0]);
+      const crown = part(H.crown, cm.drill[0], 0, H.crownY, 0), shuttle = part(H.shuttle, cm.drill[0], 0, H.shuttleY[0], 0);
+      const wheels = [-1, 1].map(s => part(H.wheel, s < 0 ? cm.turA[0] : cm.turB[0], s * H.wheelPos[0], H.wheelPos[1], 0));
       const wm = makeWaterMaterial(0x2596b8), bm2 = makeWaterMaterial(0x1f7a9c);
       const rg = new THREE.RingGeometry(4.26, 7.3, 48); rg.rotateX(-Math.PI / 2); const ring = new THREE.Mesh(rg, wm); group.add(ring);
       const basins = [-1, 1].map(s => { const g = new THREE.PlaneGeometry(4.0, 2.75); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, bm2); m.position.set(s * 5.68, 0.5, 0); group.add(m); return m; });
       e.ownGeo.push(rg, basins[0].geometry, basins[1].geometry);
-      e.hw = { H, cm, crown, shuttle, wheels, pools: [ring], basins, mats: [wm, bm2, ...Object.values(cm)], spin: [0, 0], drive: 0, phase: 0 };
+      e.hw = { H, cm, crown, shuttle, wheels, pools: [ring], basins, mats: [wm, bm2, ...Object.values(cm).flat()], spin: [0, 0], drive: 0, phase: 0 };
       for (const g of [H.core, H.turA, H.turB]) for (const sm of g.userData.smoke || []) H.base.userData.smoke.push(sm);
       H.base.userData.lamps.push([0, 6, 0.9, 5, 1], [0, 2.2, 6.2, 2.2, 1], [-5.75, 2.2, 1.6, 1.6, 1], [5.75, 2.2, 1.6, 1.6, 1]);
     } else geo = this.geoFor(b.type);
     const model = b.type !== 'heartwell' && this.modelFor(b.type); if (model) geo = model.geo;
-    const mesh = new THREE.Mesh(geo, model ? model.material : this.mat);
+    const mesh = new THREE.Mesh(geo, model ? model.material : hwMat || this.mat);
     mesh.rotation.y = b.rot * Math.PI / 2; mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.userData.bid = b.id;
     group.add(mesh); e.mesh = mesh;
@@ -635,15 +663,15 @@ export class View {
         const sy = e.hw.H.shuttleY; e.hw.shuttle.position.y = sy[0] + (sy[1] - sy[0]) * (0.5 - 0.5 * Math.cos(e.hw.phase));
         // reserve pools and coolant basins show the simulated volumes
         const lvl = Math.min(1, S.res.water / sim.C.waterCap);
-        for (const p of e.hw.pools) p.position.y += ((0.2 + lvl * 0.78) - p.position.y) * Math.min(1, dt * 2);
+        for (const p of e.hw.pools) p.position.y += ((0.2 + lvl * (e.hw.basins.length ? 0.78 : 0.62)) - p.position.y) * Math.min(1, dt * 2);
         const cl = Math.min(1, hw.coolant / 120);
         for (const p of e.hw.basins) p.position.y += ((0.22 + cl * 0.8) - p.position.y) * Math.min(1, dt * 2);
         e.hw.mats[0].opacity = 0.4 + 0.54 * Math.min(1, lvl * 6);
         // wear darkens and rusts a component; a failed one goes dead, smokes and sparks
         for (const c in e.hw.cm) {
-          const m = e.hw.cm[c], k = Math.max(0, Math.min(1, (hw.cond[c] - 25) / 55));
-          if (hw.broken[c]) { m.color.setRGB(0.36, 0.33, 0.32); const a = HW_ANCHOR[c]; if (Math.random() < dt * 7) this.puff(e.cx + a[0] + (Math.random() - 0.5), a[1], e.cz + a[2] + (Math.random() - 0.5), Math.random() < 0.8 ? 'soot' : 'spark'); }
-          else m.color.setRGB(0.74 + 0.26 * k, 0.6 + 0.4 * k, 0.5 + 0.5 * k);
+          const ms = e.hw.cm[c], k = Math.max(0, Math.min(1, (hw.cond[c] - 25) / 55));
+          if (hw.broken[c]) { for (const m of ms) m.color.setRGB(0.36, 0.33, 0.32); const a = HW_ANCHOR[c]; if (Math.random() < dt * 7) this.puff(e.cx + a[0] + (Math.random() - 0.5), a[1], e.cz + a[2] + (Math.random() - 0.5), Math.random() < 0.8 ? 'soot' : 'spark'); }
+          else for (const m of ms) m.color.setRGB(0.74 + 0.26 * k, 0.6 + 0.4 * k, 0.5 + 0.5 * k);
         }
       }
     }
