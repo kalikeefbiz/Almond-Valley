@@ -278,6 +278,14 @@ export class UI {
       if (b.type === 'smokehouse') h += `<p class="desc">Preserving up to ${fmt(700 * b.eff)} rations. Spoilage now ${fmt(sim.spoil || 0)}/day.</p>`;
       if (b.type === 'medical') h += `<div class="stats"><span class="stat">${ic('heart')}Beds ${sim.lvDef(b).beds}</span><span class="stat ${S.sick > sim.beds ? 'bad' : 'good'}">In care ${sim.inCare} of ${S.sick} sick</span><span class="stat">Recovering ${S.recov}</span></div><p class="desc">A staffed bed cures a patient in about ${sim.hasTech('medicine') ? 'a day' : 'two days'}; without one it takes ten or more, and far more die. Beds need medics: ${b.staff}/${sim.workersOf(b)} at work${b.sk ? '' : ', none of them skilled (−35%)'}.</p>`;
       if (b.type === 'reclaim') h += `<p class="desc">Returning ${pct(sim.reclaimShare || 0)} of household water to the Heartwell basins.</p>`;
+      const bhwe = this.g.view && this.g.view.bhwe;
+      if (bhwe) {
+        const at = bhwe.queryAtBuilding(b.id, 4);
+        if (at.people.length) {
+          h += `<div class="sec">People here (${at.total})</div>`;
+          for (const p of at.people) h += `<div class="rowl"><div class="nm"><b>${p.name} <small style="font-weight:400;color:var(--mute)">· ${p.role}</small></b><small>${p.note}</small></div></div>`;
+        }
+      }
       if (b.type === 'school') h += `<p class="desc">${S.kids} children, ${sim.seats || 0} school places: schooled children come of age as skilled workers. ${S.skilled} skilled adults of ${S.pop - S.kids}. Research ${sim.researchRate().toFixed(1)} pts/day.</p>`;
       if (b.type === 'utility') h += `<p class="desc">Repair capacity ${fmt(sim.repairPool || 0)} condition/day (1 part per 12).</p>`;
       if (b.type === 'station') { const t = sim.tradeInfo(); h += `<div class="stats"><span class="stat">${ic('train')}${t.here ? 'Train at the platform' : `Next train in ${fmtH(t.next)}`}</span><span class="stat">Cargo space ${t.cargo}</span></div><div class="btns"><button class="btn" data-a="open:storage">Open trade</button></div>`; }

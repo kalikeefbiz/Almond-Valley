@@ -14,6 +14,7 @@ export const MODEL_TYPES = [
   'frontier', 'settler', 'insulated', 'climate',
   'watertower', 'school', 'medical', 'station', 'betting',
   'hunter', 'lumber', 'quarry', 'office', 'depot',
+  'farm', 'mine', 'refinery', 'generator', 'reclaim', 'utility', 'shade',
 ];
 const FILL = 0.97; // share of the footprint the model may cover
 

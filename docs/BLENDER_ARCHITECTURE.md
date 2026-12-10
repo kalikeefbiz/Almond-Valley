@@ -19,7 +19,7 @@ for f in public/models/*.raw.glb; do
 done
 ```
 
-### Shipped Architectural Pack (14 Models, ~922 KB Total)
+### Shipped Architectural Pack (21 Models, ~1.33 MB Total)
 
 | Building | File | Triangles | Packed Size | QA Gate |
 |---|---|---:|---:|:---:|
@@ -37,8 +37,15 @@ done
 | Quarry | `public/models/quarry.glb` | 420 | 60 KB | PASS |
 | Community Office | `public/models/office.glb` | 896 | 68 KB | PASS |
 | Trade Depot | `public/models/depot.glb` | 860 | 68 KB | PASS |
+| Canyon Farm | `public/models/farm.glb` | 624 | 47 KB | PASS |
+| Iron Mine | `public/models/mine.glb` | 540 | 52 KB | PASS |
+| Aether Plant | `public/models/refinery.glb` | 2,120 | 86 KB | PASS |
+| Steam Generator | `public/models/generator.glb` | 532 | 50 KB | PASS |
+| Reclamation Works | `public/models/reclaim.glb` | 1,084 | 65 KB | PASS |
+| Utility Depot | `public/models/utility.glb` | 1,104 | 71 KB | PASS |
+| Cooling Pavilion | `public/models/shade.glb` | 276 | 41 KB | PASS |
 
-All 14 buildings render as 1 draw call per building type, inherit chimney smoke & night lantern pools from `src/models.js`, use GLB geometry for placement ghosts, join the shared `joinAtmosphere()` lighting/haze/night-window glow shader, and preserve the classic procedural fallback under `Menu > Buildings > Old`.
+All 21 Blender-built buildings (plus the 5 existing Meshy buildings and 7-part Heartwell = 100% of major structures) render as 1 draw call per building type, inherit chimney smoke & night lantern pools from `src/models.js`, use GLB geometry for placement ghosts, join the shared `joinAtmosphere()` lighting/haze/night-window glow shader, and preserve the classic procedural fallback under `Menu > Buildings > Old`.
 
 ## BlackHouse World Engine (BHWE) Subsystem (`src/bhwe.js`)
 

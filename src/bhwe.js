@@ -326,4 +326,22 @@ export class ValleyWorldEngine {
       sample,
     };
   }
+
+  /**
+   * Observable residents currently scheduled at or gathering around a specific building.
+   */
+  queryAtBuilding(buildingId, limit = 5) {
+    const here = this.residents
+      .filter(r => r.active && (r.targetId === buildingId || r.workId === buildingId || r.homeId === buildingId))
+      .sort((a, b) => (a.targetId === buildingId ? 0 : 1) - (b.targetId === buildingId ? 0 : 1));
+    return {
+      total: here.length,
+      people: here.slice(0, limit).map(r => ({
+        name: r.name,
+        role: r.role,
+        note: r.observedNote,
+        hereNow: r.targetId === buildingId,
+      })),
+    };
+  }
 }

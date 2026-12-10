@@ -492,6 +492,178 @@ def build_depot(mats):
     return b.build_object()
 
 
+def build_farm(mats):
+    """Canyon Farm with irrigated raised beds, water cistern, shade pergola & farmhouse shed (3x3 = 6x6m)."""
+    b = ArchBuilder("farm", mats)
+    # Packed stone & dirt terrace base
+    b.box(0, 0, 0.0, 5.70, 5.70, 0.18, mat="dirt")
+    # 4 irrigated raised timber crop beds on left & front
+    for row in range(4):
+        ry = -1.85 + row * 1.15
+        b.box(-0.95, ry, 0.18, 3.30, 0.86, 0.24, mat="timber")
+        b.box(-0.95, ry, 0.42, 3.12, 0.68, 0.16, mat="foliage")
+        # Drip irrigation brass pipe along bed
+        b.cyl(-0.95, ry, 0.56, 0.035, 3.10, mat="brass", seg=6, ry=math.pi * 0.5)
+    # Stone irrigation channel & cistern tank at back-right
+    b.box(1.55, 1.55, 0.18, 1.85, 1.85, 0.26, mat="stone")
+    b.cyl(1.75, 1.75, 0.44, 0.68, 1.45, mat="timber", seg=12)
+    b.cyl(1.75, 1.75, 0.78, 0.72, 0.08, mat="alloy", seg=12)
+    b.cyl(1.75, 1.75, 1.42, 0.72, 0.08, mat="alloy", seg=12)
+    b.cyl(1.75, 1.75, 1.86, 0.62, 0.06, mat="water", seg=12)
+    # Farmer's timber tool shed & shade porch at front-right
+    b.box(1.65, -1.10, 0.18, 1.85, 2.35, 1.85, mat="timber")
+    b.gable_roof(1.65, -1.10, 2.00, 1.92, 2.42, 0.85, roof_mat="roof_rust", gable_mat="plank", overhang=0.24, ridge_y=True)
+    b.door(1.65, -2.28, 0.18, w=0.58, h=1.18, face="-Y", steps=False)
+    b.window(0.72, -1.10, 1.25, w=0.52, h=0.50, face="-X")
+    b.crates(1.65, 0.35, 0.18, count=2)
+    return b.build_object()
+
+
+def build_mine(mats):
+    """Iron Mine with tall steel-and-timber shaft headframe, winding wheel, hoist house & ore carts (3x3 = 6x6m)."""
+    b = ArchBuilder("mine", mats)
+    b.box(0, 0, 0.0, 5.70, 5.70, 0.26, mat="stone_d")
+    # Dark mine shaft collar
+    b.box(-0.95, 0.45, 0.26, 1.95, 1.95, 0.32, mat="alloy")
+    # Tall battered A-frame headframe tower
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            b.beam((-0.95 + sx * 0.92, 0.45 + sy * 0.92, 0.45),
+                   (-0.95 + sx * 0.48, 0.45 + sy * 0.48, 4.95), 0.18, mat="alloy")
+    b.box(-0.95, 0.45, 4.88, 1.25, 1.25, 0.20, mat="hazard")
+    # Winding sheave wheel at top of headframe
+    b.cyl(-0.95, 0.45, 5.55, 0.68, 0.16, mat="brass", seg=14, ry=math.pi * 0.5)
+    # Angled backstay braces toward hoist house
+    b.beam((-1.42, 0.45, 4.85), (1.35, 0.45, 1.95), 0.14, mat="alloy")
+    b.beam((-0.48, 0.45, 4.85), (1.35, 0.45, 1.95), 0.14, mat="alloy")
+    # Corrugated hoist & pump house on +X
+    b.box(1.55, 0.45, 0.26, 2.15, 2.85, 2.10, mat="alloy_l")
+    b.gable_roof(1.55, 0.45, 2.34, 2.22, 2.92, 0.95, roof_mat="roof_dark", gable_mat="alloy", overhang=0.22, ridge_y=True)
+    b.window(1.55, -0.98, 1.45, w=0.58, h=0.52, face="-Y")
+    b.stack(2.15, 1.35, 2.20, 2.65, r=0.20)
+    # Ore cart & iron ingots at front
+    b.box(-0.95, -1.65, 0.26, 1.15, 0.78, 0.65, mat="alloy")
+    b.box(-0.95, -1.65, 0.88, 0.95, 0.62, 0.28, mat="stone")
+    b.crates(1.25, -1.85, 0.26, count=3)
+    return b.build_object()
+
+
+def build_refinery(mats):
+    """Aether Plant (Industrial Plant from catalog) with glowing cyan columns, brass manifolds & alloy hall (4x3 = 8x6m)."""
+    b = ArchBuilder("refinery", mats)
+    b.box(0, 0, 0.0, 7.65, 5.65, 0.36, mat="stone_d")
+    # Main dark-alloy processing hall on left/center
+    b.box(-1.35, 0.35, 0.36, 4.20, 3.85, 2.65, mat="alloy")
+    b.gable_roof(-1.35, 0.35, 3.00, 4.30, 3.95, 1.15, roof_mat="roof_dark", gable_mat="alloy_l", overhang=0.25)
+    # Brass trim & glowing industrial bays
+    b.box(-1.35, -1.60, 2.60, 4.25, 0.14, 0.22, mat="hazard")
+    b.door(-1.35, -1.58, 0.36, w=1.05, h=1.45, face="-Y", steps=False)
+    for wx in (-2.65, -0.05):
+        b.window(wx, -1.58, 1.55, w=0.68, h=0.65, face="-Y")
+    # Twin tall glowing cyan Aether Condenser Towers on right (+X)
+    b.aether_tank(1.85, 0.85, 0.36, r=0.72, h=3.65)
+    b.aether_tank(2.95, -0.65, 0.36, r=0.62, h=3.15)
+    b.aether_tank(1.55, -1.45, 0.36, r=0.45, h=2.10)
+    # Overhead brass transfer pipes linking condensers to hall
+    b.beam((-0.20, 0.85, 2.85), (1.85, 0.85, 2.85), 0.18, mat="brass")
+    b.beam((1.85, 0.85, 2.55), (2.95, -0.65, 2.55), 0.14, mat="brass")
+    b.stack(-2.75, 1.65, 2.80, 2.65, r=0.26)
+    b.stack(-1.85, 1.65, 2.80, 2.35, r=0.22)
+    b.banner(-2.75, -1.62, 2.50, w=0.52, h=1.02, face="-Y")
+    b.crates(-0.15, -2.15, 0.36, count=2)
+    return b.build_object()
+
+
+def build_generator(mats):
+    """Steam Generator with riveted boiler drum, tall brass-banded stack & timber fuel bunker (2x2 = 4x4m)."""
+    b = ArchBuilder("generator", mats)
+    b.box(0, 0, 0.0, 3.65, 3.65, 0.32, mat="stone_d")
+    # Horizontal riveted steam boiler drum
+    b.cyl(-0.35, 0.15, 1.35, 0.88, 2.35, mat="alloy", seg=14, ry=math.pi * 0.5)
+    for ox in (-1.05, -0.35, 0.35):
+        b.cyl(ox, 0.15, 1.35, 0.93, 0.10, mat="brass", seg=14, ry=math.pi * 0.5)
+    # Glowing firebox grate on front (-Y)
+    b.box(-0.35, -0.74, 0.65, 0.88, 0.12, 0.65, mat="window")
+    b.box(-0.35, 0.15, 0.32, 2.15, 1.25, 0.62, mat="stone")
+    # Tall smokestack & brass pressure dome
+    b.cyl(-0.35, 0.15, 2.18, 0.34, 0.45, mat="brass", seg=10)
+    b.stack(0.95, 0.55, 0.32, 4.15, r=0.26)
+    # Side power transformer coil & hazard guard
+    b.box(1.15, -0.95, 0.32, 0.95, 0.95, 1.35, mat="alloy_l")
+    b.box(1.15, -1.44, 0.42, 0.96, 0.06, 0.22, mat="hazard")
+    b.cyl(1.15, -0.95, 1.67, 0.18, 0.55, mat="brass", seg=10)
+    b.crates(-1.25, -1.25, 0.32, count=2)
+    return b.build_object()
+
+
+def build_reclaim(mats):
+    """Reclamation Works with twin circular settling basins, filter house & brass pipes (3x2 = 6x4m)."""
+    b = ArchBuilder("reclaim", mats)
+    b.box(0, 0, 0.0, 5.65, 3.65, 0.28, mat="stone_d")
+    # Twin circular water settling tanks on left/center
+    for cx in (-1.70, 0.15):
+        b.cyl(cx, 0.0, 0.28, 0.86, 0.82, mat="stone", seg=16)
+        b.cyl(cx, 0.0, 1.06, 0.76, 0.06, mat="water", seg=16)
+        b.cyl(cx, 0.0, 1.12, 0.88, 0.08, mat="alloy", seg=16)
+    # Overhead bridge pipe between basins
+    b.beam((-1.70, 0.0, 1.35), (1.85, 0.0, 1.65), 0.14, mat="brass")
+    # Pump & filter house on right (+X)
+    b.box(1.85, 0.10, 0.28, 1.65, 2.85, 2.15, mat="alloy_l")
+    b.gable_roof(1.85, 0.10, 2.42, 1.72, 2.92, 0.85, roof_mat="roof_dark", gable_mat="alloy", overhang=0.20, ridge_y=True)
+    b.window(1.85, -1.33, 1.42, w=0.56, h=0.54, face="-Y")
+    b.aether_tank(1.85, 1.10, 0.28, r=0.35, h=1.65)
+    b.barrel(-0.75, -1.30, 0.28)
+    return b.build_object()
+
+
+def build_utility(mats):
+    """Utility Depot from catalog: maintenance workshop shed, riveted storage tank, crane arm & stack (3x2 = 6x4m)."""
+    b = ArchBuilder("utility", mats)
+    b.box(0, 0.15, 0.0, 5.65, 3.45, 0.32, mat="stone")
+    # Main timber & corrugated maintenance hall on left/center
+    b.box(-0.75, 0.20, 0.32, 3.75, 2.65, 2.15, mat="timber")
+    b.gable_roof(-0.75, 0.20, 2.45, 3.85, 2.75, 1.05, roof_mat="roof_rust", gable_mat="plank", overhang=0.26)
+    b.porch(-0.75, -1.35, 0.28, 3.65, 0.78, 1.98, rail=False, canopy_mat="roof_dark")
+    b.door(-1.55, -1.12, 0.32, w=0.72, h=1.28, face="-Y", steps=False)
+    for wx in (-0.35, 0.55):
+        b.window(wx, -1.12, 1.42, w=0.56, h=0.54, face="-Y")
+    # Riveted cylindrical utility reservoir tank on right (+X)
+    b.cyl(1.95, 0.35, 0.32, 0.82, 2.55, mat="alloy_l", seg=14)
+    b.dome(1.95, 0.35, 2.85, 0.82, mat="alloy_l", seg=14, rings=5)
+    for f in (0.25, 0.65, 0.92):
+        b.cyl(1.95, 0.35, 0.32 + 2.55 * f, 0.86, 0.09, mat="brass", seg=14)
+    b.stack(-2.15, 1.15, 2.40, 1.85, r=0.18)
+    b.crates(1.55, -1.25, 0.32, count=3)
+    b.lantern(-0.75, -1.62, 1.72)
+    return b.build_object()
+
+
+def build_shade(mats):
+    """Cooling Pavilion: open timber-and-canvas misting hall with central stone water trough & brass mist jets (2x2 = 4x4m)."""
+    b = ArchBuilder("shade", mats)
+    # Octagonal/square stone plaza plinth
+    b.box(0, 0, 0.0, 3.65, 3.65, 0.24, mat="stone")
+    # Central stone misting pool with cyan water & brass mister column
+    b.box(0, 0, 0.24, 1.55, 1.55, 0.38, mat="stone_d")
+    b.box(0, 0, 0.58, 1.32, 1.32, 0.08, mat="water")
+    b.cyl(0, 0, 0.45, 0.14, 1.45, mat="brass", seg=10)
+    b.cyl(0, 0, 1.82, 0.28, 0.10, mat="aether", seg=10)
+    # 4 corner timber pavilion columns + knee braces
+    for sx in (-1.45, 1.45):
+        for sy in (-1.45, 1.45):
+            b.box(sx, sy, 0.24, 0.18, 0.18, 2.35, mat="timber_d")
+    # Perimeter shade benches
+    for s in (-1.35, 1.35):
+        b.box(0, s, 0.24, 1.85, 0.38, 0.38, mat="plank")
+    # Layered billowing canvas pavilion roof (double tier for airflow)
+    b.cyl(0, 0, 2.52, 2.45, 0.82, mat="canvas", r_top=0.72, seg=4, rz=math.pi * 0.25)
+    b.cyl(0, 0, 3.25, 0.92, 0.45, mat="canvas_red", r_top=0.12, seg=4, rz=math.pi * 0.25)
+    # Warm lanterns on front columns
+    b.lantern(-1.45, -1.56, 2.05)
+    b.lantern(1.45, -1.56, 2.05)
+    return b.build_object()
+
+
 BUILDERS = {
     "frontier": build_frontier,
     "settler": build_settler,
@@ -507,6 +679,13 @@ BUILDERS = {
     "quarry": build_quarry,
     "office": build_office,
     "depot": build_depot,
+    "farm": build_farm,
+    "mine": build_mine,
+    "refinery": build_refinery,
+    "generator": build_generator,
+    "reclaim": build_reclaim,
+    "utility": build_utility,
+    "shade": build_shade,
 }
 
 

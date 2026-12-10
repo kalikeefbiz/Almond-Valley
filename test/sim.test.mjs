@@ -360,6 +360,10 @@ console.log('--- BHWE living settlement (schedules, group sessions, info contrac
   // Player Information Contract: observable projection never exposes internal traits or RNG seed
   const sample0 = eveLife.sample[0];
   ok(sample0 && sample0.name && sample0.role && !('traits' in sample0) && !('seed' in eveLife), 'BHWE Player Information Contract hides internal traits from player surface');
+  const uniqueRoles = new Set(eveLife.sample.map(x => x.role));
+  ok(uniqueRoles.size >= 3, `Valley Life sample shows diverse roles (${[...uniqueRoles].join(', ')})`);
+  const hwAt = bhwe.queryAtBuilding(s.C.hw.id, 4);
+  ok(hwAt.total > 0 && hwAt.people.length > 0 && !('traits' in hwAt.people[0]), `queryAtBuilding returns observed residents (${hwAt.total} at Heartwell)`);
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');

@@ -251,6 +251,8 @@ def create_material_library():
         "aether":     make_proc_material("M_Aether",     PAL["aether"],     "plain",      0.0,  0.0, unlit_glow=True),
         "white":      make_proc_material("M_White",      PAL["white"],      "plain",      0.40, 0.15),
         "red_cross":  make_proc_material("M_RedCross",   PAL["red_cross"],  "plain",      0.30, 0.10),
+        "foliage":    make_proc_material("M_Foliage",    PAL["foliage"],    "plain",      0.48, 0.45),
+        "water":      make_proc_material("M_Water",      (0.16, 0.58, 0.72, 1.0), "plain", 0.20, 0.15),
         "dirt":       make_proc_material("M_Dirt",       PAL["dirt"],       "plain",      0.55, 0.35),
     }
 
