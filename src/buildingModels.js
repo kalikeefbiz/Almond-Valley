@@ -7,7 +7,14 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { B, CELL } from './data.js';
 import { joinAtmosphere } from './surface.js';
 
-export const MODEL_TYPES = ['workshop', 'smokehouse', 'market', 'warehouse', 'fabrication'];
+export const MODEL_TYPES = [
+  // Existing Meshy models
+  'workshop', 'smokehouse', 'market', 'warehouse', 'fabrication',
+  // Blender 5.3 procedural architectural pack (tools/blender_arch/)
+  'frontier', 'settler', 'insulated', 'climate',
+  'watertower', 'school', 'medical', 'station', 'betting',
+  'hunter', 'lumber', 'quarry', 'office', 'depot',
+];
 const FILL = 0.97; // share of the footprint the model may cover
 
 let loader = null;

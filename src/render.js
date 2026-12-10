@@ -12,6 +12,7 @@ import { joinAtmosphere } from './surface.js';
 import { loadSettlers, FRAMES as S_FRAMES } from './settlerModels.js';
 import { initSurface, makeWaterMaterial, U } from './surface.js';
 import { hash } from './terrain.js';
+import { ValleyWorldEngine } from './bhwe.js';
 
 const _v = new THREE.Vector3(), _d = new THREE.Object3D(), _col = new THREE.Color();
 const CLOTH = [0xcdb58f, 0x8a5f3c, 0x3d3a4a, 0xd89a22, 0x9c3f32, 0x3f7f86, 0x6f6a5c, 0xb8763c];
@@ -35,6 +36,8 @@ export class View {
     initSurface(r);
     this.world = new World(this.scene);
     this.mat = this.world.mat;
+    this.bhwe = new ValleyWorldEngine(MAX_AGENTS);
+    this.bhweTimer = 0;
     this.geo = {}; this.bm = new Map(); this.cm = new Map();
     this.seenVersion = -1; this.env = { day: 1, heat: 0, dn: 0 };
     this.overlayMode = 'none'; this.placing = null; this.selected = null;
@@ -322,7 +325,9 @@ export class View {
       for (const g of [H.core, H.turA, H.turB]) for (const sm of g.userData.smoke || []) H.base.userData.smoke.push(sm);
       H.base.userData.lamps.push([0, 6, 0.9, 5, 1], [0, 2.2, 6.2, 2.2, 1], [-5.75, 2.2, 1.6, 1.6, 1], [5.75, 2.2, 1.6, 1.6, 1]);
     } else geo = this.geoFor(b.type);
-    const model = b.type !== 'heartwell' && this.modelFor(b.type); if (model) geo = model.geo;
+    const model = b.type !== 'heartwell' && this.modelFor(b.type);
+    const metaGeo = geo;
+    if (model) geo = model.geo;
     const mesh = new THREE.Mesh(geo, model ? model.material : hwMat || this.mat);
     mesh.rotation.y = b.rot * Math.PI / 2; mesh.castShadow = true; mesh.receiveShadow = true;
     mesh.userData.bid = b.id;
@@ -333,8 +338,10 @@ export class View {
     const scaf = new THREE.LineSegments(sg, this._scafMat || (this._scafMat = new THREE.LineBasicMaterial({ color: 0xe8a61c })));
     scaf.scale.set(f.w * CELL - 0.2, h, f.d * CELL - 0.2); scaf.position.y = h / 2; scaf.visible = false; group.add(scaf); e.scaf = scaf; e.h = h;
     const cs = Math.cos(mesh.rotation.y), sn = Math.sin(mesh.rotation.y);
-    for (const [x, y, z] of geo.userData.smoke || []) e.smoke.push([group.position.x + x * cs + z * sn, y, group.position.z - x * sn + z * cs]);
-    e.lamps = (geo.userData.lamps || []).map(([x, y, z, pw, kind]) => [group.position.x + x * cs + z * sn, y, group.position.z - x * sn + z * cs, pw || 1, kind || 0]);
+    const smokeSrc = (geo.userData.smoke && geo.userData.smoke.length) ? geo.userData.smoke : (metaGeo.userData.smoke || []);
+    const lampsSrc = (geo.userData.lamps && geo.userData.lamps.length) ? geo.userData.lamps : (metaGeo.userData.lamps || []);
+    for (const [x, y, z] of smokeSrc) e.smoke.push([group.position.x + x * cs + z * sn, y, group.position.z - x * sn + z * cs]);
+    e.lamps = lampsSrc.map(([x, y, z, pw, kind]) => [group.position.x + x * cs + z * sn, y, group.position.z - x * sn + z * cs, pw || 1, kind || 0]);
     this.scene.add(group);
     e.cx = group.position.x; e.cz = group.position.z; e.def = def;
     return e;
@@ -415,7 +422,7 @@ export class View {
     const def = B[type], f = footprint({ type, x, z, rot });
     const changed = !this.placing || this.placing.type !== type;
     this.placing = { type };
-    if (changed) { this.fillOverlay(); this.ghost.geometry = def.line ? this._tileGeo || (this._tileGeo = new THREE.BoxGeometry(CELL, 0.3, CELL)) : this.geoFor(type); }
+    if (changed) { this.fillOverlay(); const m = !def.line && this.modelFor(type); this.ghost.geometry = def.line ? this._tileGeo || (this._tileGeo = new THREE.BoxGeometry(CELL, 0.3, CELL)) : (m ? m.geo : this.geoFor(type)); }
     const cx = cellToWorld(f.x) + f.w, cz = cellToWorld(f.z) + f.d;
     this.ghost.position.set(cx, def.line ? 0.2 : 0.02, cz); this.ghost.rotation.y = rot * Math.PI / 2; this.ghost.visible = true;
     const col = ok ? 0x4dff8a : 0xff4a3a; this.ghostMat.color.setHex(col);
@@ -512,6 +519,8 @@ export class View {
     for (const b of S.buildings) if (B[b.type].housing && b.progress == null) for (let i = 0; i < B[b.type].housing.cap / 2; i++) homes.push(b.id);
     const count = Math.min(MAX_AGENTS, jobs.length, Math.max(0, S.pop - S.sick));
     this.agentCount = count;
+    this.bhwe.syncAssignments(sim, count, jobs, homes);
+    this.bhwe.tick(sim);
     for (let i = 0; i < MAX_AGENTS; i++) {
       const a = this.agents[i];
       if (i >= count) { a.state = 'none'; continue; }
@@ -527,6 +536,8 @@ export class View {
   _updAgents(simH) {
     const sim = this.sim, S = sim.S, hour = sim.hour();
     if (this.agentsDirty) this._assignAgents();
+    this.bhweTimer -= Math.max(0.016, simH * 24);
+    if (this.bhweTimer <= 0) { this.bhweTimer = 0.25; this.bhwe.tick(sim); }
     let budget = 3;
     const sites = sim.sites || [];
     const leisure = this._leisure || [];
@@ -536,15 +547,11 @@ export class View {
     for (let i = 0; i < MAX_AGENTS; i++) {
       const a = this.agents[i];
       if (i >= this.agentCount || a.state === 'none') { a.vis = false; if (!ST) { _d.position.set(0, -50, 0); _d.scale.setScalar(0.001); _d.updateMatrix(); this.pBody.setMatrixAt(i, _d.matrix); this.pHead.setMatrixAt(i, _d.matrix); } continue; }
-      // where should this agent be?
-      let want = a.home, mode = 'home';
-      const jb = a.job ? sim.byId(a.job) : null;
-      const outdoorRest = sim.curfewOn && hour > 11 && hour < 16 && jb && B[jb.type].outdoor;
-      if (hour >= 6 && hour < 18 && !outdoorRest) {
-        if (jb) { want = jb.id; mode = 'work'; }
-        else if (sites.length) { want = sites[i % sites.length].id; mode = 'site'; }
-        else if (leisure.length) { want = leisure[i % leisure.length]; mode = 'leisure'; }
-      } else if (hour >= 18 && hour < 21.5 && leisure.length && i % 3 !== 0) { want = leisure[i % leisure.length]; mode = 'leisure'; }
+      // Resolve destination from BHWE schedule & group sessions (falling back to home)
+      const intent = this.bhwe.intentFor(i);
+      let want = (intent && intent.want) || a.home;
+      let mode = (intent && intent.mode) || 'home';
+      if (mode === 'work' && !a.job && sites.length) mode = 'site';
       if (a.errand) { want = a.errand; mode = 'errand'; }
       if (a.dest !== want && budget > 0) {
         const tb = sim.byId(want);

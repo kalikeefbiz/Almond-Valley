@@ -4,6 +4,7 @@ import { B, N, YEAR, TECH, ZONES, LEVELS } from '../src/data.js';
 import { CANYON, PIER_CELLS } from '../src/terrain.js';
 import { readFileSync } from 'node:fs';
 import { run as runBot } from './bots.mjs';
+import { ValleyWorldEngine } from '../src/bhwe.js';
 
 let fails = 0;
 const ok = (c, m) => { if (!c) { fails++; console.log('  FAIL', m); } else console.log('  ok  ', m); };
@@ -335,6 +336,30 @@ console.log('--- strategies over three years (scripted players)');
   ok(R['No healthcare'].reports[0].deaths > P.reports[0].deaths, 'skipping medical care costs lives');
   ok(R['Growth, no preparation'].reports[0].cases > P.reports[0].cases * 2, 'growth without heat preparation fills the sickbeds');
   ok(R['Strip the core'].rows[1].game < 20, 'living off the core herds alone exhausts them');
+}
+
+console.log('--- BHWE living settlement (schedules, group sessions, info contract)');
+{
+  const s = new Sim();
+  const bhwe = new ValleyWorldEngine(40, 4207);
+  const jobs = [];
+  for (const b of s.C.staffList) for (let i = 0; i < b.staff; i++) jobs.push(b.id);
+  const homes = s.S.buildings.filter(b => B[b.type].housing && b.progress == null).map(b => b.id);
+  bhwe.syncAssignments(s, Math.min(40, jobs.length), jobs, homes);
+  // Mid-morning work shift (10:00)
+  s.S.time = 10;
+  bhwe.tick(s);
+  const dayLife = bhwe.queryValleyLife(6);
+  ok(dayLife.counts.working > 10, `morning work shift active (${dayLife.counts.working} working)`);
+  // Evening social gathering (19:30)
+  s.S.time = 19.5;
+  bhwe.tick(s);
+  const eveLife = bhwe.queryValleyLife(6);
+  ok(eveLife.sessions.length >= 1, `evening group sessions formed (${eveLife.sessions.map(x => `${x.label}:${x.count}`).join(', ')})`);
+  ok(eveLife.sessions.every(x => x.count <= 6), 'group sessions respect anchor capacity caps');
+  // Player Information Contract: observable projection never exposes internal traits or RNG seed
+  const sample0 = eveLife.sample[0];
+  ok(sample0 && sample0.name && sample0.role && !('traits' in sample0) && !('seed' in eveLife), 'BHWE Player Information Contract hides internal traits from player surface');
 }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');

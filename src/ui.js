@@ -384,6 +384,25 @@ export class UI {
       h += `<div class="rowl"><div class="nm" data-a="focusb:${b.id}"><b>${sim.bname(b)}</b><small class="${b.eff <= 0 || short ? 'bad' : ''}">${b.staff}/${b.slots} at work${short ? ` — short ${b.slots - b.staff}` : ''} · ${b.eff > 0 ? pct(b.eff) + ' output' : b.issue}${b.prio ? ' · staffed first' : ''}</small></div>${stepper('slots:' + b.id, b.slots, sim.workersOf(b))}</div>`;
     }
     h += `<p class="desc">Workers fill the Heartwell first, then workplaces in priority order. Lower the slots of a workplace to send its people elsewhere, or mark a building "Staff first" in its panel.</p>`;
+    // BHWE observable Valley Life projection (schedules, group gatherings, world-event cues)
+    const bhwe = this.g.view && this.g.view.bhwe;
+    if (bhwe) {
+      const life = bhwe.queryValleyLife(6);
+      h += `<div class="sec">Valley life</div>`;
+      if (life.events.length) {
+        h += `<div class="stats">${life.events.map(e => `<span class="stat ${e.kind === 'emergency' ? 'bad' : ''}">${e.label}</span>`).join('')}</div>`;
+      }
+      if (life.sessions.length) {
+        for (const s of life.sessions) {
+          h += `<div class="rowl" data-a="focusb:${s.buildingId}"><div class="nm"><b>${s.label} (${s.count})</b><small>${s.names.join(', ')}${s.count > s.names.length ? '…' : ''} · tap to view</small></div></div>`;
+        }
+      } else {
+        h += `<p class="desc">Residents are on shift or resting. Gatherings form at the Market, Betting Hall, Heartwell Plaza, and Cooling Pavilions.</p>`;
+      }
+      for (const r of life.sample) {
+        h += `<div class="rowl" ${r.focusBuildingId ? `data-a="focusb:${r.focusBuildingId}"` : ''}><div class="nm"><b>${r.name} <small style="font-weight:400;color:var(--mute)">· ${r.role}</small></b><small>${r.note}</small></div></div>`;
+      }
+    }
     h += '<div class="sec">Record</div>' + spark(S.hist, 'p', '#f3e7d0', 'Population') + spark(S.hist, 's', '#e2553f', 'Sick and recovering') + spark(S.hist, 'm', '#84dd6c', 'Morale') + spark(S.hist, 'a', '#5ee6ff', 'Aquifer %');
     return { title: 'People', body: h };
   }
