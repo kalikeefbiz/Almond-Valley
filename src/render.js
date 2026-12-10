@@ -278,10 +278,20 @@ export class View {
     let geo, hwMat = null;
     const hwm = b.type === 'heartwell' && this.modelFor('heartwell');
     if (hwm) {
-      // Meshy parts: same simulation hooks as the built-in Heartwell (wear tint per component, wheels, crown, water level)
-      const P = hwm.parts, mk = k => joinAtmosphere(new THREE.MeshLambertMaterial({ map: P[k].map, normalMap: P[k].normalMap, emissive: 0x3a3a3a, emissiveMap: P[k].map, side: THREE.DoubleSide }), { windows: false });
+      // Hero Blender 5.3 Heartwell parts: same simulation hooks (wear tint per component, spinning wheels, rotating crown, water level)
+      const P = hwm.parts, mk = k => {
+        const hasEm = !!P[k].emissiveMap;
+        return joinAtmosphere(new THREE.MeshLambertMaterial({
+          map: P[k].map,
+          normalMap: P[k].normalMap,
+          emissive: hasEm ? 0xffffff : 0x3a3a3a,
+          emissiveMap: hasEm ? P[k].emissiveMap : P[k].map,
+          emissiveIntensity: hasEm ? 1.45 : 0.25,
+          side: THREE.DoubleSide
+        }), { windows: false });
+      };
       e.pick = []; e.ownGeo = [];
-      const cm = {}, mats = [];
+      const cm = {}, mats = [], hasEmAny = !!P.core.emissiveMap;
       const matFor = (k, comp) => { const m = mk(k); mats.push(m); if (comp) (cm[comp] = cm[comp] || []).push(m); return m; };
       const lv = this.sim.S.hw.lv;
       let crown = null; const wheels = [];
@@ -290,24 +300,27 @@ export class View {
         m.castShadow = true; m.receiveShadow = true; m.userData.bid = b.id; group.add(m); e.pick.push(m);
         if (d.id === 'crown') crown = m; if (d.id === 'wheelA') wheels[0] = m; if (d.id === 'wheelB') wheels[1] = m;
       }
-      // reserve pools: the open water grows with the pool level; the rest is decked over
-      const wm = makeWaterMaterial(0x186f8c, { opacity: 0.9 }), bm2 = makeWaterMaterial(0x37d6c8, { opacity: 0.92 });
-      const rOut = [5.0, 6.0, 6.95][lv.pool - 1];
-      const rg = new THREE.RingGeometry(2.6, rOut, 48); rg.rotateX(-Math.PI / 2); const ring = new THREE.Mesh(rg, wm); group.add(ring); e.ownGeo.push(rg);
-      // coolant basins: each turbine stands in its own raised bath
-      const basins = [-1, 1].map(sd => { const cg = new THREE.CircleGeometry(2.05, 28); cg.rotateX(-Math.PI / 2); const m = new THREE.Mesh(cg, bm2); m.position.set(sd * 5.2, 0.6, 0); group.add(m); e.ownGeo.push(cg); return m; });
-      // built-in add-ons: basin rims, pool deck, and one visible step per system level
+      // reserve pools: luminous turquoise water fills all 8 segmented radial bays between inner catwalk (3.05) and outer wall (7.02)
+      const wm = makeWaterMaterial(0x22c8de, { opacity: 0.92 }), bm2 = makeWaterMaterial(0x3be8dc, { opacity: 0.94 });
+      const rg = new THREE.RingGeometry(3.05, 7.02, 48); rg.rotateX(-Math.PI / 2); const ring = new THREE.Mesh(rg, wm); ring.position.y = 0.68; group.add(ring); e.ownGeo.push(rg);
+      // inner extraction moat water + coolant basins beneath the twin turbine arches
+      const innerMoatG = new THREE.RingGeometry(1.75, 2.95, 32); innerMoatG.rotateX(-Math.PI / 2);
+      const innerMoat = new THREE.Mesh(innerMoatG, bm2); innerMoat.position.y = 0.72; group.add(innerMoat); e.ownGeo.push(innerMoatG);
+      const basins = [-1, 1].map(sd => { const cg = new THREE.CircleGeometry(1.72, 24); cg.rotateX(-Math.PI / 2); const m = new THREE.Mesh(cg, bm2); m.position.set(sd * 5.2, 0.65, 0); group.add(m); e.ownGeo.push(cg); return m; });
+      // upgrade add-ons: visible tier steps per system level (only for Lv 2+)
       const g = new G();
-      for (const sd of [-1, 1]) g.ring(sd * 5.2, 0, 0, 2.18, 16, 0.9, 1.32, 0.2, PAL.alloy, { alt: PAL.yellowD });
-      if (rOut < 6.9) g.ring(0, 0.72, 0, (rOut + 6.95) / 2, 30, ((rOut + 6.95) / 2) * 0.215, 0.14, 6.95 - rOut + 0.1, PAL.stoneD, { alt: PAL.alloyL || PAL.alloy });
-      for (let i = 0; i < lv.ext; i++) g.ring(0, 3.9 + i * 1.15, 0, 1.22 - i * 0.07, 10, 0.4, 0.16, 0.1, PAL.cyan, { glow: 1.6 });
-      for (let i = 1; i < lv.pur; i++) for (const sd of [-1, 1]) g.tank(sd * (2.5 + (i - 1) * 1.15), 0.3, -5.6 + (i - 1) * 0.5, 0.5, 2.5, PAL.alloy, true);
-      for (let i = 0; i < lv.tur; i++) for (const sd of [-1, 1]) g.stack(sd * (4.1 + i * 0.75), 0.3, -1.75, 3.4 + i * 0.6, 0.2);
-      const dg = g.done(), decor = new THREE.Mesh(dg, this.mat); decor.castShadow = true; decor.receiveShadow = true; decor.userData.bid = b.id; group.add(decor); e.pick.push(decor); e.ownGeo.push(dg);
+      for (let i = 1; i < lv.ext; i++) g.ring(0, 4.1 + i * 1.15, 0, 1.35 - i * 0.08, 10, 0.4, 0.16, 0.1, PAL.cyan, { glow: 1.6 });
+      for (let i = 1; i < lv.pur; i++) for (const sd of [-1, 1]) g.tank(sd * (2.6 + (i - 1) * 1.15), 0.3, -5.6 + (i - 1) * 0.5, 0.5, 2.5, PAL.alloy, true);
+      for (let i = 1; i < lv.tur; i++) for (const sd of [-1, 1]) g.stack(sd * (4.1 + i * 0.75), 0.3, -1.75, 3.4 + i * 0.6, 0.2);
+      const dg = g.done();
+      if (dg.attributes.position && dg.attributes.position.count > 0) {
+        const decor = new THREE.Mesh(dg, this.mat); decor.castShadow = true; decor.receiveShadow = true; decor.userData.bid = b.id; group.add(decor); e.pick.push(decor); e.ownGeo.push(dg);
+      }
       geo = P.base_ring.geo; hwMat = matFor('base_ring', null);
-      geo.userData.smoke = [[0, 9.9, 0]]; for (let i = 0; i < lv.tur; i++) for (const sd of [-1, 1]) geo.userData.smoke.push([sd * (4.1 + i * 0.75), 3.9 + i * 0.6, -1.75]);
-      geo.userData.lamps = [[0, 8.4, 0, 5, 1], [0, 2.2, 6.4, 2.2, 1], [-5.2, 2.2, 2.0, 1.6, 1], [5.2, 2.2, 2.0, 1.6, 1], [0, 2.6, -5.0, 1.4, 0], [3.55, 2.0, 3.55, 1.2, 0]];
-      e.hw = { H: { shuttleY: [0, 0] }, cm, crown, shuttle: new THREE.Object3D(), wheels, pools: [ring], basins, lift: mats, mats: [wm, bm2, ...mats], spin: [0, 0], drive: 0, phase: 0 };
+      geo.userData.smoke = [[0, 10.6, 0], [1.9, 5.2, -5.1]];
+      for (let i = 0; i < lv.tur; i++) for (const sd of [-1, 1]) geo.userData.smoke.push([sd * (4.8 + i * 0.55), 4.1 + i * 0.5, -1.55]);
+      geo.userData.lamps = [[0, 8.6, 0, 5.2, 1], [0, 2.2, 6.8, 2.4, 1], [-5.2, 2.2, 2.0, 1.8, 1], [5.2, 2.2, 2.0, 1.8, 1], [0, 2.6, -5.0, 1.6, 0], [3.65, 2.0, 3.65, 1.4, 0]];
+      e.hw = { H: { shuttleY: [0, 0] }, cm, crown, shuttle: new THREE.Object3D(), wheels, pools: [ring, innerMoat], basins, lift: hasEmAny ? null : mats, emMats: hasEmAny ? mats : null, mats: [wm, bm2, ...mats], spin: [0, 0], drive: 0, phase: 0 };
     } else if (b.type === 'heartwell') {
       const H = buildHeartwell(this.sim.S.hw.lv);
       geo = H.base; e.ownGeo = [H.base, H.core, H.crown, H.shuttle, H.turA, H.turB, H.wheel, H.silo, H.pump]; e.pick = [];
@@ -707,15 +720,23 @@ export class View {
         const sy = e.hw.H.shuttleY; e.hw.shuttle.position.y = sy[0] + (sy[1] - sy[0]) * (0.5 - 0.5 * Math.cos(e.hw.phase));
         // reserve pools and coolant basins show the simulated volumes
         const lvl = Math.min(1, S.res.water / sim.C.waterCap);
-        for (const p of e.hw.pools) p.position.y += ((0.2 + lvl * (e.hw.basins.length ? 0.78 : 0.62)) - p.position.y) * Math.min(1, dt * 2);
+        const minPoolY = e.hw.emMats ? 0.50 : 0.20;
+        const poolSpan = e.hw.emMats ? 0.68 : (e.hw.basins.length ? 0.78 : 0.62);
+        for (const p of e.hw.pools) p.position.y += ((minPoolY + lvl * poolSpan) - p.position.y) * Math.min(1, dt * 2);
         const cl = Math.min(1, hw.coolant / 120);
         for (const p of e.hw.basins) p.position.y += ((0.22 + cl * (e.hw.lift ? 0.95 : 0.8)) - p.position.y) * Math.min(1, dt * 2);
         if (e.hw.lift) { const v = 0.1 + 0.2 * this.env.day; for (const m of e.hw.lift) m.emissive.setScalar(v); }
+        if (e.hw.emMats) {
+          const pulse = 1.0 + 0.08 * Math.sin(this.clock * 3.2);
+          const odBoost = hw.overdrive ? 0.35 : 0;
+          const intensity = (1.25 + 0.75 * (1 - this.env.day) + odBoost) * pulse;
+          for (const m of e.hw.emMats) m.emissiveIntensity = intensity;
+        }
         e.hw.mats[0].opacity = 0.4 + 0.54 * Math.min(1, lvl * 6);
         // wear darkens and rusts a component; a failed one goes dead, smokes and sparks
         for (const c in e.hw.cm) {
           const ms = e.hw.cm[c], k = Math.max(0, Math.min(1, (hw.cond[c] - 25) / 55));
-          if (hw.broken[c]) { for (const m of ms) m.color.setRGB(0.36, 0.33, 0.32); const a = HW_ANCHOR[c]; if (Math.random() < dt * 7) this.puff(e.cx + a[0] + (Math.random() - 0.5), a[1], e.cz + a[2] + (Math.random() - 0.5), Math.random() < 0.8 ? 'soot' : 'spark'); }
+          if (hw.broken[c]) { for (const m of ms) { m.color.setRGB(0.36, 0.33, 0.32); if (e.hw.emMats) m.emissiveIntensity = 0.12; } const a = HW_ANCHOR[c]; if (Math.random() < dt * 7) this.puff(e.cx + a[0] + (Math.random() - 0.5), a[1], e.cz + a[2] + (Math.random() - 0.5), Math.random() < 0.8 ? 'soot' : 'spark'); }
           else for (const m of ms) m.color.setRGB(0.74 + 0.26 * k, 0.6 + 0.4 * k, 0.5 + 0.5 * k);
         }
       }
