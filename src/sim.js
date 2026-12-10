@@ -7,6 +7,7 @@ import {
 import { civ } from './civ.js';
 import { findPath } from './path.js';
 import { CANYON, PIER_CELLS } from './terrain.js';
+import { checkDilemmas, getDilemmaView, resolveDilemma } from './dilemmas.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const SAVE_VERSION = 4;
@@ -39,8 +40,8 @@ export function nodeCap(nd) { return NODE_STOCK[nd.type].stock * nd.rich; }
 function newState() {
   const S = {
     v: SAVE_VERSION, rng: 987654321, time: 6, speed: 1,
-    res: { water: 1500, food: 520, wood: 500, stone: 320, metal: 300, parts: 50, aether: 60, scrip: 150 },
-    flow: {}, pop: 50, kids: POP.kidsStart, sick: 0, recov: 0, skilled: 8, deaths: 0, grief: 0, morale: 62, thirst: 0, hunger: 0, rigs: 2,
+    res: { water: 580, food: 210, wood: 220, stone: 155, metal: 125, parts: 28, aether: 24, scrip: 100 },
+    flow: {}, pop: 50, kids: POP.kidsStart, sick: 0, recov: 0, skilled: 8, deaths: 0, grief: 0, morale: 58, thirst: 0, hunger: 0, rigs: 2,
     acc: { sick: 0, death: 0, heal: 0, edu: 0, birth: 0, grow: 0, recov: 0 },
     yr: { births: 0, arrived: 0, left: 0, deaths: 0, grown: 0 }, last: {},
     nodes: {}, game: GAME.core * 0.8, reports: [], dn: null, rank: 0, tasks: {}, effBase: 0.85,
@@ -48,11 +49,12 @@ function newState() {
     zones: { core: true }, expeditions: [],
     hw: {
       lv: { ext: 1, pur: 1, tur: 1, pool: 1 }, slots: { ext: 4, pur: 3, tur: 3 }, staff: { ext: 0, pur: 0, tur: 0 },
-      cond: { drill: 92, turA: 88, turB: 90, silo: 94, pump: 90 }, broken: {}, raw: 120, coolant: 100, aq: AQ.max * AQ.start,
+      cond: { drill: 78, turA: 72, turB: 76, silo: 80, pump: 74 }, broken: {}, raw: 90, coolant: 85, aq: AQ.max * AQ.start, overdrive: false,
     },
     clickers: [], nextCid: 1,
     tech: { done: {}, cur: null, rp: 0 },
-    policies: { curfew: false, ration: false, feast: false, closed: false },
+    policies: { curfew: false, nightshift: false, ration: false, feast: false, closed: false },
+    dilemmas: { seen: {}, active: null, cooldown: 28 },
     trade: { cargo: 40, px: {} }, train: { next: 34, at: -99 },
     obj: {}, log: [], hist: [], dayDeaths: 0, summers: 0, over: false, season: 'Early Spring', lastDay: 0,
   };
@@ -527,6 +529,9 @@ export class Sim {
     return { ok: true };
   }
   craftRig() { if (!this.canCraftRig().ok) return false; this.pay(RIG_COST); this.S.rigs++; return true; }
+  setOverdrive(on) { this.S.hw.overdrive = !!on; this.log(on ? 'Heartwell Overdrive engaged: +35% output, heavy machinery wear.' : 'Heartwell returned to standard RPM.', on ? 'warn' : 'info'); }
+  activeDilemma() { return getDilemmaView(this); }
+  resolveDilemma(choiceId) { return resolveDilemma(this, choiceId); }
   _newClicker(role, x, z) { return { id: this.S.nextCid++, role, x, z, cond: 90, broken: false, task: null, path: [], pin: null, carry: null, state: 'idle', think: 0, dormant: false }; }
 
   // ------------------------------------------------------------------ main loop
@@ -557,6 +562,7 @@ export class Sim {
     this._clickers(dt);
     this._research(dt);
     this._world(dt);
+    checkDilemmas(this, dt);
     // reserve warning (with hysteresis so it fires once per shortage)
     const wf = S.res.water / Math.max(1, this.C.waterCap);
     if (!S.lowWater && wf < 0.2) { S.lowWater = true; this.log('Water reserves below 20%. Cut use or raise extraction.', 'warn'); }
@@ -624,8 +630,9 @@ export class Sim {
     const turStaff = hw.staff.tur / HW.tur.workers[hw.lv.tur - 1];
     const fuel = S.res.wood > 0 ? 1 : 0.3;
     this.turOut = {};
+    const od = hw.overdrive ? 1.35 : 1;
     for (const t of ['turA', 'turB']) {
-      const out = hw.broken[t] ? 0 : HW.tur.base * HW.turMult[hw.lv.tur - 1] * (0.4 + 0.6 * hw.cond[t] / 100) * Math.min(1, turStaff) * fuel * (hw.coolant > 1 ? 1 : 0.55) * (1 - 0.12 * h) * (cool ? 1.15 : 1);
+      const out = hw.broken[t] ? 0 : HW.tur.base * HW.turMult[hw.lv.tur - 1] * od * (0.4 + 0.6 * hw.cond[t] / 100) * Math.min(1, turStaff) * fuel * (hw.coolant > 1 ? 1 : 0.55) * (1 - 0.12 * h) * (cool ? 1.15 : 1);
       this.turOut[t] = out; gen += out;
     }
     let use = 0;
@@ -653,13 +660,14 @@ export class Sim {
     const S = this.S, hw = S.hw, h = Math.min(1, this.h), f = dt / 24;
     const condF = c => 0.4 + 0.6 * hw.cond[c] / 100;
     const pw = 0.25 + 0.75 * this.hwPower;
+    const od = hw.overdrive ? 1.35 : 1, odBurn = hw.overdrive ? 1.4 : 1;
     // aquifer
     this.recharge = this.aqRecharge();
     hw.aq = Math.min(this.aqMax(), hw.aq + this.recharge * f);
     this.pf = this.aqPressure();
     // extraction
     const extStaff = hw.staff.ext / HW.ext.workers[hw.lv.ext - 1];
-    const ext = hw.broken.drill ? 0 : HW.ext.base * HW.mult[hw.lv.ext - 1] * extStaff * pw * condF('drill') * (1 - 0.18 * h) * this.pf;
+    const ext = hw.broken.drill ? 0 : HW.ext.base * HW.mult[hw.lv.ext - 1] * od * extStaff * pw * condF('drill') * (1 - 0.18 * h) * this.pf;
     const rawCap = this.rawCap = 300 * HW.mult[hw.lv.pur - 1];
     let got = Math.max(0, Math.min(ext * f, rawCap - hw.raw + 60, hw.aq));
     hw.aq -= got;
@@ -670,17 +678,17 @@ export class Sim {
     const coolNeed = Math.min(120 - hw.coolant, got * 0.5);
     hw.coolant += coolNeed; got -= coolNeed;
     hw.raw = Math.min(rawCap, hw.raw + got);
-    const coolUse = 10 * (1 + 2 * h) * HW.turMult[hw.lv.tur - 1] * f * (hw.staff.tur > 0 ? 1 : 0.2);
+    const coolUse = 10 * (1 + 2 * h) * HW.turMult[hw.lv.tur - 1] * odBurn * f * (hw.staff.tur > 0 ? 1 : 0.2);
     hw.coolant = Math.max(0, hw.coolant - coolUse);
     // purification: needs crew, power and filter media (parts)
     const purStaff = hw.staff.pur / HW.pur.workers[hw.lv.pur - 1];
-    const media = HW.pur.parts[hw.lv.pur - 1] * f;
+    const media = HW.pur.parts[hw.lv.pur - 1] * odBurn * f;
     this.noFilters = purStaff > 0 && S.res.parts < media;
-    const pur = hw.broken.silo ? 0 : HW.pur.base * HW.mult[hw.lv.pur - 1] * purStaff * pw * condF('silo') * (this.noFilters ? 0.7 : 1);
+    const pur = hw.broken.silo ? 0 : HW.pur.base * HW.mult[hw.lv.pur - 1] * od * purStaff * pw * condF('silo') * (this.noFilters ? 0.7 : 1);
     const moved = Math.min(pur * f, hw.raw, this.C.waterCap - S.res.water);
     if (moved > 0) { hw.raw -= moved; this.add('water', moved); if (!this.noFilters) this.add('parts', -media * Math.min(1, moved / (pur * f))); }
     // turbine fuel
-    if (hw.staff.tur > 0) this.add('wood', -HW.tur.wood[hw.lv.tur - 1] * f);
+    if (hw.staff.tur > 0) this.add('wood', -HW.tur.wood[hw.lv.tur - 1] * odBurn * f);
     // pumps
     const pumpCap = 520 * HW.mult[hw.lv.pur - 1] * (hw.broken.pump ? 0.25 : condF('pump')) * (0.35 + 0.65 * this.hwPower);
     this.pumpBudget = pumpCap * f;
@@ -707,7 +715,7 @@ export class Sim {
     S.thirst = ema(S.thirst, 1 - (wGot + rawDrunk) / wNeed, 3);
     this.hwRates.demand = wNeed / f;
     // ---- food and cooking fuel
-    const fNeed = pop * (P.feast ? 1.3 : 1) * f;
+    const fNeed = pop * (POP.food || 1) * (P.feast ? 1.3 : 1) * f;
     const fGot = Math.min(fNeed, S.res.food); this.add('food', -fGot);
     S.hunger = ema(S.hunger, 1 - fGot / fNeed, 8);
     const cNeed = pop * POP.cookWood * f, cGot = Math.min(cNeed, S.res.wood); this.add('wood', -cGot);
@@ -715,7 +723,7 @@ export class Sim {
     // spoilage
     let keep = 0;
     for (const b of S.buildings) if (b.type === 'smokehouse') keep += 700 * (b.eff || 0);
-    const spoilRate = 0.012 + 0.03 * Math.min(1, h);
+    const spoilRate = 0.015 + 0.035 * Math.min(1, h);
     const prot = Math.min(S.res.food, keep);
     this.spoil = (S.res.food - prot) * spoilRate + prot * spoilRate * 0.5;
     this.add('food', -this.spoil * f);
@@ -725,9 +733,10 @@ export class Sim {
 
     // ---- exposure
     const curfewOn = P.curfew && h > 0.2;
+    const nightOn = !!P.nightshift;
     const rigShare = S.outdoor > 0 ? Math.min(1, S.rigs / S.outdoor) : 0;
     this.rigShare = rigShare; this.curfewOn = curfewOn;
-    this.outExpo = (S.outdoor / pop) * 0.45 * h * (curfewOn ? 0.3 : 1) * (1 - 0.5 * rigShare);
+    this.outExpo = (S.outdoor / pop) * 0.45 * h * (curfewOn ? 0.3 : 1) * (nightOn ? 0.55 : 1) * (1 - 0.5 * rigShare);
     const e = this.expo = Math.max(0, this.homeExpo + this.outExpo + S.thirst * 0.8 + (P.ration ? 0.05 * h : 0) - (P.feast ? 0.03 : 0));
 
     // ---- medical care: staffed beds
@@ -811,7 +820,7 @@ export class Sim {
       Grief: -S.grief,
       Homeless: -35 * S.homeless / pop,
       'No work': -18 * jobless,
-      Policies: (P.feast ? 6 : 0) + (curfewOn ? 2 : 0) + office * 3,
+      Policies: (P.feast ? 6 : 0) + (curfewOn ? 2 : 0) + (P.nightshift ? -7 : 0) + office * 3,
     };
     let target = 0; for (const k in m) target += m[k];
     target = clamp(target, 0, 100);
@@ -937,10 +946,11 @@ export class Sim {
     for (const b of S.buildings) {
       const def = B[b.type]; if (!def.wear || b.progress != null) continue;
       const active = def.workers ? (b.eff > 0 ? 1 : 0.3) : 1;
-      b.cond = Math.max(0, b.cond - def.wear * heatWear * active * f);
+      b.cond = Math.max(0, b.cond - def.wear * 1.25 * heatWear * active * f);
     }
-    const hwWear = 1.0 * (1 + 1.8 * h * (this.hasTech('cooling') ? 0.6 : 1)) * f;
     const hw = S.hw;
+    const odWear = hw.overdrive ? 2.4 : 1;
+    const hwWear = 1.30 * odWear * (1 + 1.8 * h * (this.hasTech('cooling') ? 0.6 : 1)) * f;
     for (const c in hw.cond) {
       let w = hwWear;
       if ((c === 'turA' || c === 'turB') && hw.coolant <= 1) w *= 3;

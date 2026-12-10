@@ -23,7 +23,7 @@ export function spot(s, type, near) {
   return best;
 }
 // Routine spending leaves a working reserve (fuel for the turbines, parts for filters and repairs).
-const KEEP = { wood: 140, parts: 30, metal: 25, stone: 20 };
+const KEEP = { wood: 90, parts: 16, metal: 20, stone: 15 };
 export function spare(s, cost, urgent) { for (const k in cost) if (s.S.res[k] - cost[k] < (urgent ? 0 : KEEP[k] || 0)) return false; return true; }
 export function build(s, type, near, urgent) {
   if (!s.hasTech(B[type].tech) || !spare(s, B[type].cost, urgent)) return false;
@@ -82,6 +82,9 @@ export const STRATEGIES = {
     research(s, o.research || RESEARCH_CARE); keepHeartwell(s); sellSurplus(s); manageLabour(s);
     if (s.hasTech('heatshift')) s.setPolicy('curfew', true);
     s.setPolicy('ration', S.res.water < s.C.waterCap * 0.25);
+    const lowW = S.res.water < s.C.waterCap * 0.35 && S.hw.cond.drill > 55 && S.hw.cond.turA > 55 && S.res.wood > 80;
+    if (lowW !== !!S.hw.overdrive) s.setOverdrive(lowW);
+    if (S.res.food / Math.max(1, S.pop) < 4.5 && s.count('farm', false) < 2) build(s, 'farm', null, true);
     s.setPolicy('closed', F.water < 0.8 || F.food < 0.6 || (!o.noMedical && F.health < 0.5) || s.aqLevel() < 0.5);
     if (!o.noMedical) { ensure(s, 'medical', 1, null, true); if (F.health < 0.8) upgradeAny(s, ['medical'], 3) || (S.pop > 70 && ensure(s, 'medical', 2)); }
     ensure(s, 'utility', 1, null, true);

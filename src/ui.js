@@ -1,6 +1,7 @@
 // HUD and panels. Plain DOM, event delegation through data-a="action:arg:arg".
 import { B, CATS, BUILD_ORDER, RES_INFO, TECH, TECH_ORDER, BRANCHES, LEVELS, NODE_NAMES as NNAMES, GAME, HW, CLICKERS, POLICIES, ZONES, EXPEDITIONS, PRICES, RIG_COST, YEAR, NODE_NAMES, NODE_RANGE } from './data.js';
 import { footprint, costText } from './sim.js';
+import { sound } from './audio.js';
 
 const ic = (n, cls = '') => `<svg class="ic ${cls}"><use href="#i-${n}"/></svg>`;
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -77,14 +78,22 @@ export class UI {
       case 'slots': sim.setSlots(num(x), sim.byId(num(x)).slots + num(y)); break;
       case 'prio': sim.setPrio(num(x), sim.byId(num(x)).prio ? 0 : 1); break;
       case 'toggle': sim.toggle(num(x)); break;
-      case 'patch': if (!sim.patch(num(x))) this.toast('Not enough parts', 'warn'); break;
-      case 'hwpatch': if (!sim.patch(null, x)) this.toast('Not enough parts', 'warn'); break;
-      case 'upgrade': if (sim.upgrade(num(x))) this.toast('Upgrade started', 'good'); break;
+      case 'patch': if (sim.patch(num(x))) sound.playRepair(); else this.toast('Not enough parts', 'warn'); break;
+      case 'hwpatch': if (sim.patch(null, x)) sound.playRepair(); else this.toast('Not enough parts', 'warn'); break;
+      case 'hwoverdrive': { const on = !sim.S.hw.overdrive; sim.setOverdrive(on); sound.playOverdrive(on); break; }
+      case 'dilemma': {
+        const res = sim.resolveDilemma(x);
+        if (res.ok) { sound.playClick(); this.el.modal.classList.remove('open'); g.setSpeed(g.lastSpeed || 1); }
+        else { sound.playAlert(); this.toast(res.reason, 'warn'); }
+        break;
+      }
+      case 'mute': g.setMuted(!sound.muted); break;
+      case 'upgrade': if (sim.upgrade(num(x))) { sound.playPlace(); this.toast('Upgrade started', 'good'); } break;
       case 'demolish': if (this.confirm === 'd' + x) { sim.demolish(num(x)); this.confirm = null; this.close(); } else this.confirm = 'd' + x; break;
       case 'hwslots': sim.hwSetSlots(x, sim.S.hw.slots[x] + num(y)); break;
-      case 'hwup': sim.hwUpgrade(x); break;
+      case 'hwup': if (sim.hwUpgrade(x)) sound.playPlace(); break;
       case 'research': sim.startResearch(x); break;
-      case 'policy': if (!sim.setPolicy(x, !sim.S.policies[x])) this.toast('Research Noon Curfew first', 'warn'); break;
+      case 'policy': if (!sim.setPolicy(x, !sim.S.policies[x])) this.toast('Research Noon Curfew first', 'warn'); else sound.playClick(); break;
       case 'claim': if (sim.claim(x)) this.toast(`Survey party sent to ${ZONES[x].name}`, 'good'); break;
       case 'exped': if (sim.expedition(x)) this.toast(`${EXPEDITIONS[x].name} party has set out`, 'good'); break;
       case 'trade': { const r = sim.trade(x, num(y)); if (!r.ok) this.toast(r.reason, 'warn'); break; }
@@ -110,7 +119,7 @@ export class UI {
     else if (where[0] === 'b') { const id = parseInt(where.slice(1), 10); this.g.view.focusBuilding(id); this.g.select({ building: id }); }
     else this.open(where);
   }
-  open(id, arg) { this.panel = { id, arg }; this.confirm = null; this.el.ovpop.hidden = true; this.cache.delete(this.el.shbody); this.refresh(true); this.el.shbody.scrollTop = 0; }
+  open(id, arg) { sound.playClick(); this.panel = { id, arg }; this.confirm = null; this.el.ovpop.hidden = true; this.cache.delete(this.el.shbody); this.refresh(true); this.el.shbody.scrollTop = 0; }
   close(keepSel) { if (!this.panel) return; this.panel = null; if (!keepSel) this.g.deselect(); this.refresh(true); }
   toast(msg, kind = 'info') {
     const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = msg;
@@ -120,6 +129,18 @@ export class UI {
   }
   banner(title, sub) { const b = this.el.banner; b.innerHTML = `<b>${title}</b><span>${sub}</span>`; b.classList.add('show'); clearTimeout(this._bt); this._bt = setTimeout(() => b.classList.remove('show'), 4200); }
   modal(html) { this.el.modal.innerHTML = `<div class="dlg">${html}</div>`; this.el.modal.classList.add('open'); }
+  showDilemma() {
+    const d = this.sim.activeDilemma();
+    if (!d) return;
+    // Find a named BHWE resident matching the speaker role for authentic valley grounding
+    const bhwe = this.g.view && this.g.view.bhwe;
+    const sp = bhwe && bhwe.residents.find(r => r.active && r.role === d.speakerRole);
+    const byline = sp ? `${sp.name} · ${sp.role}` : d.speakerRole;
+    const choices = d.choices.map(c =>
+      `<button class="btn ${c.canAfford ? '' : 'off'}" style="width:100%;text-align:left;padding:10px 12px;margin-top:8px;display:flex;flex-direction:column;gap:3px" data-a="dilemma:${c.id}"><b>${c.label}</b><small style="color:var(--mute);font-weight:400">${c.tag}</small></button>`
+    ).join('');
+    this.modal(`<div style="font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:var(--gold);margin-bottom:4px">Frontier Dilemma · ${byline}</div><h2>${d.title}</h2><p>${d.desc}</p><div style="margin-top:10px">${choices}</div>`);
+  }
   help(first) {
     this.modal(`<h2>${first ? 'Welcome to Almond Valley' : 'How to play'}</h2>
       <p>A frontier settlement in a dry canyon under two suns. It already runs itself — your job is to grow it, and to get it through <b>Double Noon</b>, the killing summer that returns every year.</p>
@@ -340,7 +361,8 @@ export class UI {
   p_heartwell() {
     const sim = this.sim, S = sim.S, hw = S.hw, R = sim.hwRates, cap = sim.C.waterCap;
     const wp = S.res.water / cap;
-    let h = `<div class="stats"><span class="stat ${Object.keys(hw.broken).length ? 'bad' : 'good'}">● ${Object.keys(hw.broken).length ? 'Component failure' : 'Operational'}</span><span class="stat c-water">${ic('water')}${sign(S.flow.water)}/day</span><span class="stat">${ic('people')}Demand ${fmt(R.demand || 0)}/day</span><span class="stat c-power">${ic('power')}${fmt(sim.powerGen)} made · ${fmt(sim.powerUse)} used</span></div>`;
+    let h = `<div class="stats"><span class="stat ${Object.keys(hw.broken).length ? 'bad' : 'good'}">● ${Object.keys(hw.broken).length ? 'Component failure' : hw.overdrive ? 'OVERDRIVE (+35%)' : 'Operational'}</span><span class="stat c-water">${ic('water')}${sign(S.flow.water)}/day</span><span class="stat">${ic('people')}Demand ${fmt(R.demand || 0)}/day</span><span class="stat c-power">${ic('power')}${fmt(sim.powerGen)} made · ${fmt(sim.powerUse)} used</span></div>`;
+    h += `<div class="rowl"><div class="nm"><b>Turbine Overdrive</b><small class="${hw.overdrive ? 'bad' : ''}">+35% water & power output · 2.4× wear, +40% timber & filter burn</small></div><button class="tog ${hw.overdrive ? 'on' : ''}" data-a="hwoverdrive" aria-label="Overdrive"></button></div>`;
     h += meter('Reserve pools', wp, `${fmt(S.res.water)} / ${fmt(cap)}`, wp < 0.25 ? 'r' : 'w');
     { const lv = sim.aqLevel(), net = (sim.recharge || 0) - (sim.drawn || 0);
       h += `<div class="sec">Aquifer</div>` + meter('Water table', lv, pct(lv), lv < 0.4 ? 'r' : 'w') + `<div class="stats"><span class="stat">Recharge ${fmt(sim.recharge || 0)}/d</span><span class="stat">Drawn ${fmt(sim.drawn || 0)}/d</span><span class="stat ${net < -10 ? 'bad' : 'good'}">${net >= 0 ? 'Rising' : 'Falling'} ${fmt(Math.abs(net))}/d</span><span class="stat ${sim.pf < 0.95 ? 'bad' : ''}">Drill lift ${pct(sim.pf)}</span></div><p class="desc">The valley's only water. It refills in the cool months and barely at all in Double Noon. Draw more than seeps back and the table falls; under half, the drill lifts less. Deeper extraction levels reach more of it.${sim.noFilters ? ' <span class="bad">Purification is out of filter media (parts).</span>' : ''}</p>`; }
@@ -573,12 +595,13 @@ export class UI {
     const g = this.g;
     return { title: 'Menu', body: `<div class="btns"><button class="btn pri" data-a="save">Save now</button><button class="btn" data-a="load">Load last save</button></div>
       <p class="desc" style="margin-top:8px">The valley saves itself to this device every few seconds and whenever you leave the page.${g.lastSaved ? ' Last saved ' + g.lastSaved + '.' : ''}</p>
-      <div class="sec">Graphics</div>
+      <div class="sec">Audio & Graphics</div>
+      <div class="rowl"><div class="nm"><b>Sound effects</b><small>Frontier chimes, train horn, build & repair cues</small></div><button class="tog ${sound.muted ? '' : 'on'}" data-a="mute"></button></div>
       <div class="rowl"><div class="nm"><b>Shadows</b><small>Turn off if the game runs slowly</small></div><button class="tog ${g.view.shadows ? 'on' : ''}" data-a="shadows"></button></div>
       <div class="rowl"><div class="nm"><b>Resolution</b><small>${g.fps ? Math.round(g.fps) + ' frames per second' : ''}</small></div><button class="btn sm ${g.quality === 'low' ? 'pri' : ''}" data-a="quality:low">Low</button><button class="btn sm ${g.quality === 'med' ? 'pri' : ''}" data-a="quality:med">Medium</button><button class="btn sm ${g.quality === 'high' ? 'pri' : ''}" data-a="quality:high">High</button></div>
       <div class="sec">Model test</div>
       <div class="rowl"><div class="nm"><b>Master Clicker</b><small>Compare the Meshy model with the built-in shapes</small></div>${[['new', 'New'], ['pbr', 'Metal'], ['classic', 'Old']].map(([k, n]) => `<button class="btn sm ${g.view.clickerModel === k ? 'pri' : ''}" data-a="cmodel:${k}">${n}</button>`).join('')}</div>
-      <div class="rowl"><div class="nm"><b>Buildings</b><small>Settlers, Heartwell, Workshop, Smokehouse, Market, Warehouse, Fabrication Plant</small></div>${[['new', 'New'], ['classic', 'Old']].map(([k, n]) => `<button class="btn sm ${g.view.buildingModels === k ? 'pri' : ''}" data-a="bmodel:${k}">${n}</button>`).join('')}</div>
+      <div class="rowl"><div class="nm"><b>Buildings</b><small>All 26 architectural 3D models, Heartwell & settlers</small></div>${[['new', 'New'], ['classic', 'Old']].map(([k, n]) => `<button class="btn sm ${g.view.buildingModels === k ? 'pri' : ''}" data-a="bmodel:${k}">${n}</button>`).join('')}</div>
       <div class="sec">Game</div>
       <div class="btns"><button class="btn" data-a="help">How to play</button><button class="btn red" data-a="newgame">${this.confirm === 'new' ? 'Tap again — this erases your valley' : 'New game'}</button></div>
       <p class="desc" style="margin-top:10px">Almond Valley · an Ashes × Aether settlement builder by BlackHouse.</p>` };

@@ -4,6 +4,7 @@ import { View } from './render.js';
 import { UI } from './ui.js';
 import { bindInput } from './input.js';
 import { B, N, DAY_SECONDS } from './data.js';
+import { sound } from './audio.js';
 
 const SAVE_KEY = 'almond-valley-save-v1';
 const PREF_KEY = 'almond-valley-prefs-v1';
@@ -69,11 +70,12 @@ const game = {
   cancelPlacing() { if (this.placing && this.placing.type === 'pipe' && this.view.overlayMode === 'water') this.view.setOverlay('none'); this.placing = null; this.view.setGhost(null); },
   rotatePlace() { const p = this.placing; if (!p) return; p.rot = (p.rot + 1) % 4; this.updateGhost(); },
   toggleErase() { if (this.placing) this.placing.erase = !this.placing.erase; },
+  setMuted(m) { sound.setMuted(m); setPref('muted', !!m); },
   confirmPlace() {
     const p = this.placing; if (!p) return;
     const r = this.sim.place(p.type, p.x, p.z, p.rot);
-    if (r.ok) { this.ui.toast(`${B[p.type].name} — construction started`, 'good'); this.save(); }
-    else this.ui.toast(r.reason, 'warn');
+    if (r.ok) { sound.playPlace(); this.ui.toast(`${B[p.type].name} — construction started`, 'good'); this.save(); }
+    else { sound.playAlert(); this.ui.toast(r.reason, 'warn'); }
     this.updateGhost();
   },
   paint(cx, cy) {
@@ -110,6 +112,7 @@ const game = {
 const view = game.view = new View(canvas, sim);
 const P = prefs();
 if (P.shadows != null) view.setShadows(P.shadows);
+if (P.muted != null) sound.setMuted(P.muted);
 view.setClickerModel(new URLSearchParams(location.search).get('clicker') || P.clickerModel || 'new');
 view.setBuildingModels(new URLSearchParams(location.search).get('buildings') || P.buildingModels || 'new');
 game.setQuality(P.quality || (view.mobile ? 'med' : 'high'));
@@ -149,19 +152,21 @@ window.addEventListener('pagehide', () => game.save());
 function handleEvents() {
   const ev = game.sim.events; if (!ev.length) return;
   for (const e of ev) {
-    if (e.type === 'report') { game.setSpeed(0); ui.open('report'); }
-    if (e.type === 'rank') ui.banner(e.name, 'Almond Valley has grown');
+    if (e.type === 'dilemma') { game.setSpeed(0); sound.playDilemma(); ui.showDilemma(); }
+    if (e.type === 'report') { game.setSpeed(0); sound.playAlert(); ui.open('report'); }
+    if (e.type === 'rank') { sound.playRankUp(); ui.banner(e.name, 'Almond Valley has grown'); }
     if (e.type === 'log') {
       ui.toast(e.msg, e.kind);
+      if (e.msg && e.msg.includes('High Noon train')) sound.playTrainHorn();
       // critical decisions pause the valley; other warnings drop fast-forward back to normal speed
-      if (e.decide && game.speed > 0) { game.setSpeed(0); ui.toast('Paused — this needs your decision', 'warn'); }
-      else if ((e.kind === 'warn' || e.kind === 'crit') && game.speed > 1) game.setSpeed(1);
+      if (e.decide && game.speed > 0) { game.setSpeed(0); sound.playAlert(); ui.toast('Paused — this needs your decision', 'warn'); }
+      else if ((e.kind === 'warn' || e.kind === 'crit') && game.speed > 1) { sound.playAlert(); game.setSpeed(1); }
     }
     else if (e.type === 'season') {
-      if (e.name === 'Double Noon') ui.banner('Double Noon', 'Both suns stand overhead');
+      if (e.name === 'Double Noon') { sound.playAlert(); ui.banner('Double Noon', 'Both suns stand overhead'); }
       else if (e.name === 'High Summer') ui.banner('High Summer', 'The heat is rising');
       else if (e.name === 'Ember Fall') ui.banner('Ember Fall', 'The valley endures');
-    } else if (e.type === 'over') { game.setSpeed(0); ui.gameOver(); }
+    } else if (e.type === 'over') { game.setSpeed(0); sound.playAlert(); ui.gameOver(); }
     else if (e.type === 'day') game.save();
     else if (e.type === 'removed' && view.selected === e.id) view.setSelected(null);
   }

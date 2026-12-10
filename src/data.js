@@ -78,8 +78,8 @@ export const GAME = { core: 1500, north: 2600, regen: 0.11 };
 // The aquifer under the Heartwell. Recharge follows the seasons; pumping more than recharge lowers the water table,
 // and a low table cuts what the drill can lift.
 export const AQ = {
-  max: 26000, start: 0.84, recharge: 255,
-  season: { 'Early Spring': 1.25, 'Late Spring': 1.1, 'High Summer': 0.7, 'Double Noon': 0.4, 'Ember Fall': 0.8, 'Autumn': 1.15, 'Cool Season': 1.5 },
+  max: 25000, start: 0.78, recharge: 230,
+  season: { 'Early Spring': 1.25, 'Late Spring': 1.08, 'High Summer': 0.68, 'Double Noon': 0.40, 'Ember Fall': 0.80, 'Autumn': 1.15, 'Cool Season': 1.48 },
   deepBonus: 0.35,   // each extraction level reaches deeper strata: +35% usable volume
   deepRecharge: 0.25, // ...and taps 25% more of the recharge
   mapBonus: 0.3,     // Aquifer Mapping: +30% recharge captured
@@ -88,7 +88,7 @@ export const AQ = {
 // Population. Rates are per game day.
 export const POP = {
   kidsStart: 8, birth: 0.003, mature: 1 / 60, seatPerTeacher: 8,
-  water: 2.2, heatWater: 1.3, cookWood: 0.15,
+  water: 2.35, heatWater: 1.4, food: 1.15, cookWood: 0.20,
   bedCure: 0.55, selfCure: 0.1, convalesce: 0.65,
 };
 
@@ -137,23 +137,23 @@ export const B = {
   },
   // ---------- production ----------
   hunter: {
-    name: "Hunter's Lodge", cat: 'production', w: 2, d: 2, cost: { wood: 60, stone: 20 }, work: 50, wear: 0.5,
-    workers: 6, out: { food: 34 }, outdoor: true,
+    name: "Hunter's Lodge", cat: 'production', w: 2, d: 2, cost: { wood: 60, stone: 20 }, work: 50, wear: 0.6,
+    workers: 6, out: { food: 28 }, outdoor: true,
     desc: 'Hunters work the canyon for game. Claiming North Ridge extends their range.',
   },
   farm: {
-    name: 'Canyon Farm', cat: 'production', w: 3, d: 3, cost: { wood: 50, stone: 30, metal: 10 }, work: 60, wear: 0.4,
-    workers: 4, out: { food: 30 }, in: { water: 14 }, outdoor: true, wantsWater: true, auto: 'agriculture',
+    name: 'Canyon Farm', cat: 'production', w: 3, d: 3, cost: { wood: 50, stone: 30, metal: 10 }, work: 60, wear: 0.5,
+    workers: 4, out: { food: 27 }, in: { water: 16 }, outdoor: true, wantsWater: true, auto: 'agriculture',
     desc: 'Irrigated plots. Thirsty, and weak without the water network.',
   },
   smokehouse: {
     name: 'Smokehouse', cat: 'production', w: 3, d: 2, cost: { wood: 70, stone: 40 }, work: 50, wear: 0.5,
-    workers: 2, in: { wood: 4 }, heat: 0.5,
+    workers: 2, in: { wood: 5 }, heat: 0.5,
     desc: 'Cures rations so they keep. Each one halves spoilage for 700 stored rations.',
   },
   lumber: {
-    name: 'Lumber Camp', cat: 'production', w: 2, d: 2, cost: { wood: 40, stone: 20 }, work: 45, wear: 0.6,
-    workers: 5, out: { wood: 40 }, outdoor: true, node: 'forest', auto: 'harvesting',
+    name: 'Lumber Camp', cat: 'production', w: 2, d: 2, cost: { wood: 40, stone: 20 }, work: 45, wear: 0.7,
+    workers: 5, out: { wood: 38 }, outdoor: true, node: 'forest', auto: 'harvesting',
     desc: 'Fells and hauls timber. Must stand near a timber stand.',
   },
   quarry: {
@@ -268,12 +268,12 @@ export const PRIO_ORDER = {
 };
 
 export const HW = {
-  ext: { name: 'Extraction', base: 270, workers: [4, 6, 8], power: [6, 9, 12] },
-  pur: { name: 'Purification', base: 260, workers: [3, 5, 7], power: [4, 6, 8], parts: [0.5, 0.8, 1.2] },
-  tur: { name: 'Power Turbines', base: 11, workers: [3, 4, 5], wood: [8, 11, 14] },
-  pool: { name: 'Reserve Pools', cap: [2400, 4000, 6000] },
-  mult: [1, 1.6, 2.3],
-  turMult: [1, 1.5, 2.1],
+  ext: { name: 'Extraction', base: 250, workers: [4, 6, 8], power: [6, 9, 12] },
+  pur: { name: 'Purification', base: 240, workers: [3, 5, 7], power: [4, 6, 8], parts: [0.65, 1.05, 1.5] },
+  tur: { name: 'Power Turbines', base: 11, workers: [3, 4, 5], wood: [10, 14, 18] },
+  pool: { name: 'Reserve Pools', cap: [2200, 3900, 5900] },
+  mult: [1, 1.65, 2.4],
+  turMult: [1, 1.55, 2.15],
   radius: 7, powerRadius: 9,
   upCost: [null, { stone: 150, metal: 120, parts: 30 }, { stone: 300, metal: 260, parts: 80, aether: 30 }],
   upTech: [null, 'deepdrill', 'aquifer'],
@@ -359,6 +359,7 @@ export const PRICES = { water: 1, food: 2, wood: 1.5, stone: 1.5, metal: 4, part
 
 export const POLICIES = {
   curfew: { name: 'Noon Curfew', tech: 'heatshift', desc: 'Outdoor crews rest at midday in hot weather. −30% outdoor output, far less exposure.' },
+  nightshift: { name: 'Night Shift', desc: 'Outdoor crews work cool night hours. −45% outdoor heat exposure, +10% output in heat, −7 morale.' },
   ration: { name: 'Water Rationing', desc: 'Residents draw 25% less water and farms are cut off first. Hurts morale.' },
   feast: { name: 'Extra Rations', desc: 'Residents eat 30% more. Lifts morale and health.' },
   closed: { name: 'Close the Gates', desc: 'Turn new settlers away at the station. Use it when water, food or housing cannot carry more people.' },
