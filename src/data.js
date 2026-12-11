@@ -104,8 +104,8 @@ export const CATS = [
 // Rates are per game day at 100% efficiency. `work` is construction labour.
 export const B = {
   heartwell: {
-    name: 'Heartwell', cat: 'unique', w: 8, d: 8, unique: true, wear: 0,
-    desc: 'Aquifer drill, twin steam turbines, purification silos and the reserve pools. Everything in the valley drinks from here.',
+    name: 'Heartwell', cat: 'unique', w: 12, d: 12, unique: true, wear: 0,
+    desc: 'Aquifer drill, twin steam turbines, purification silos and the reserve pools carved into the valley heart. Everything in the valley drinks from here.',
   },
   station: {
     name: 'High Noon Station', cat: 'unique', w: 4, d: 2, unique: true, wear: 0,
@@ -398,34 +398,34 @@ export function seasonName(dayOfYear) {
 
 // Starting settlement layout (core zone). [type, x, z, rot]
 export const START_BUILDINGS = [
-  ['heartwell', 28, 28, 0],
+  ['heartwell', 26, 26, 0],
   ['station', 30, 18, 0],
-  ['settler', 22, 22, 0], ['settler', 25, 22, 0], ['frontier', 22, 25, 1], ['frontier', 25, 25, 1],
-  ['settler', 37, 38, 2], ['settler', 40, 38, 2], ['frontier', 37, 41, 2], ['frontier', 40, 41, 2],
+  ['settler', 22, 22, 0], ['settler', 25, 22, 0], ['frontier', 22, 25, 1], ['frontier', 19, 25, 1],
+  ['settler', 39, 39, 2], ['settler', 42, 39, 2], ['frontier', 39, 42, 2], ['frontier', 42, 42, 2],
   ['settler', 22, 40, 3], ['frontier', 25, 40, 3], ['frontier', 28, 40, 2],
   ['hunter', 33, 21, 0],
-  ['farm', 38, 31, 0],
+  ['farm', 40, 31, 0],
   ['smokehouse', 36, 21, 0],
   ['lumber', 22, 32, 1],
   ['quarry', 39, 25, 0],
   ['workshop', 22, 27, 1],
-  ['warehouse', 32, 38, 0],
+  ['warehouse', 32, 39, 0],
   ['market', 28, 22, 0],
-  ['betting', 32, 41, 2],
+  ['betting', 32, 42, 2],
   ['watertower', 40, 35, 0],
-  ['school', 24, 32, 0],
+  ['school', 22, 35, 0],
 ];
 export const START_ROADS = [
-  // ring road around the Heartwell
-  ...line(27, 27, 36, 27), ...line(27, 36, 36, 36), ...line(27, 28, 27, 35), ...line(36, 28, 36, 35),
+  // grand ring road around the 12x12 Heartwell mini-ravine (cells 25..38)
+  ...line(25, 25, 38, 25), ...line(25, 38, 38, 38), ...line(25, 26, 25, 37), ...line(38, 26, 38, 37),
   // spokes
-  ...line(31, 20, 31, 26), ...line(20, 31, 26, 31), ...line(37, 34, 43, 34), ...line(31, 37, 31, 43),
-  ...line(24, 21, 24, 27), ...line(25, 27, 26, 27), ...line(21, 24, 23, 24), ...line(25, 24, 26, 24),
-  ...line(39, 37, 39, 43), ...line(36, 40, 38, 40), ...line(40, 40, 42, 40), ...line(39, 35, 39, 36),
-  ...line(24, 38, 24, 42), ...line(24, 37, 27, 37), ...line(21, 39, 23, 39),
-  ...line(32, 23, 38, 23), ...line(38, 24, 38, 30), ...line(37, 30, 37, 30),
+  ...line(31, 20, 31, 24), ...line(19, 31, 24, 31), ...line(39, 34, 43, 34), ...line(31, 39, 31, 43),
+  ...line(24, 21, 24, 31), ...line(21, 24, 23, 24),
+  ...line(39, 37, 39, 38), ...line(38, 41, 41, 41), ...line(41, 37, 41, 41),
+  ...line(24, 38, 24, 42), ...line(21, 39, 23, 39),
+  ...line(32, 23, 38, 23), ...line(38, 24, 38, 25),
 ];
-export const START_PIPES = [...line(36, 34, 39, 34), ...line(39, 35, 39, 35)];
+export const START_PIPES = [...line(38, 34, 40, 34), ...line(40, 35, 40, 35)];
 
 function line(x0, z0, x1, z1) {
   const out = [];

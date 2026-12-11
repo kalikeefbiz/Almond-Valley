@@ -7,15 +7,16 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 // One entry per placed piece: model file key, position in Heartwell-local game units (x, y up, z),
 // turn about the vertical axis, scale, and the simulated component it belongs to.
 // Both turbine arches open toward the front (+z) so the wheels show from the default camera.
+// Built at native 24m x 24m (12x12 cell) mini-ravine scale, rising ~19.2m into the sky.
 export const HW_PLACE = [
   { id: 'core',   k: 'core',            pos: [0, 0.25, 0],       comp: 'drill' },
-  { id: 'crown',  k: 'crown',           pos: [0, 7.28, 0],       s: 0.88, comp: 'drill' },
-  { id: 'turA',   k: 'turbine_housing', pos: [-5.2, 0.25, 0],    ry: Math.PI / 2, s: 0.88, comp: 'turA' },
-  { id: 'turB',   k: 'turbine_housing', pos: [5.2, 0.25, 0],     ry: Math.PI / 2, s: 0.88, comp: 'turB' },
-  { id: 'wheelA', k: 'turbine_wheel',   pos: [-5.2, 1.62, 0],    s: 0.84, comp: 'turA' },
-  { id: 'wheelB', k: 'turbine_wheel',   pos: [5.2, 1.62, 0],     s: 0.84, comp: 'turB' },
-  { id: 'silos',  k: 'silos',           pos: [0, 0.25, -5.05],   s: 0.88, comp: 'silo' },
-  { id: 'pump',   k: 'pump_house',      pos: [3.65, 0.25, 3.65], ry: -Math.PI / 4, s: 0.84, comp: 'pump' },
+  { id: 'crown',  k: 'crown',           pos: [0, 11.65, 0],      s: 1.0, comp: 'drill' },
+  { id: 'turA',   k: 'turbine_housing', pos: [-7.8, 0.25, 0],    ry: Math.PI / 2, s: 1.0, comp: 'turA' },
+  { id: 'turB',   k: 'turbine_housing', pos: [7.8, 0.25, 0],     ry: Math.PI / 2, s: 1.0, comp: 'turB' },
+  { id: 'wheelA', k: 'turbine_wheel',   pos: [-7.8, 2.70, 0],    s: 1.0, comp: 'turA' },
+  { id: 'wheelB', k: 'turbine_wheel',   pos: [7.8, 2.70, 0],     s: 1.0, comp: 'turB' },
+  { id: 'silos',  k: 'silos',           pos: [0, 0.25, -7.55],   s: 1.0, comp: 'silo' },
+  { id: 'pump',   k: 'pump_house',      pos: [5.45, 0.25, 5.45], ry: -Math.PI / 4, s: 1.0, comp: 'pump' },
 ];
 const KEYS = ['base_ring', 'core', 'crown', 'turbine_housing', 'turbine_wheel', 'silos', 'pump_house'];
 
@@ -31,8 +32,17 @@ export function loadHeartwellModel() {
     geo.applyMatrix4(src.matrixWorld); geo.computeBoundingBox(); geo.computeBoundingSphere();
     const m = src.material;
     if (m.map) m.map.anisotropy = 4;
+    if (m.normalMap) m.normalMap.anisotropy = 4;
+    if (m.roughnessMap) m.roughnessMap.anisotropy = 4;
     if (m.emissiveMap) m.emissiveMap.anisotropy = 4;
-    return [key, { geo, map: m.map, normalMap: m.normalMap, emissiveMap: m.emissiveMap || null }];
+    return [key, {
+      geo,
+      map: m.map,
+      normalMap: m.normalMap,
+      roughnessMap: m.roughnessMap || null,
+      metalnessMap: m.metalnessMap || null,
+      emissiveMap: m.emissiveMap || null,
+    }];
   });
   promise = Promise.all(KEYS.map(one)).then(list => {
     const parts = Object.fromEntries(list);

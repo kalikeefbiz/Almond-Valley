@@ -15,7 +15,7 @@ export const SAVE_VERSION = 4;
 export function footprint(b) {
   const def = B[b.type];
   const sw = b.rot & 1;
-  return { x: b.x, z: b.z, w: sw ? def.d : def.w, d: sw ? def.w : def.d };
+  return { x: b.x, z: b.z, w: b.w || (sw ? def.d : def.w), d: b.d || (sw ? def.w : def.d) };
 }
 function rectDist(f, x, z) { // euclid distance from cell to rect, in cells
   const dx = x < f.x ? f.x - x : x > f.x + f.w - 1 ? x - (f.x + f.w - 1) : 0;
@@ -1033,11 +1033,37 @@ export class Sim {
     }
     return g;
   }
+  nearestOpen(x, z, maxR = 6) {
+    const bl = this.C.blocked;
+    const cx = clamp(Math.floor(x), 1, N - 2), cz = clamp(Math.floor(z), 1, N - 2);
+    if (!bl[cz * N + cx]) return [cx, cz];
+    for (let r = 1; r <= maxR; r++) {
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) !== r && Math.abs(dz) !== r) continue;
+        const nx = cx + dx, nz = cz + dz;
+        if (nx < 1 || nz < 1 || nx >= N - 1 || nz >= N - 1) continue;
+        if (!bl[nz * N + nx]) return [nx, nz];
+      }
+    }
+    return [cx, cz];
+  }
+  clampOutsideHeartwell(x, z, pad = 0.35) {
+    const f = this.C.hwF;
+    if (!f) return [x, z];
+    const cx = f.x + f.w * 0.5, cz = f.z + f.d * 0.5;
+    const minR = Math.max(f.w, f.d) * 0.5 + pad;
+    const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
+    if (d < minR) {
+      if (d < 1e-4) return [cx, cz + minR];
+      return [cx + (dx / d) * minR, cz + (dz / d) * minR];
+    }
+    return [x, z];
+  }
   pathTo(x, z, f) {
-    const sx = clamp(Math.floor(x), 1, N - 2), sz = clamp(Math.floor(z), 1, N - 2);
+    const [sx, sz] = this.nearestOpen(x, z);
     const p = findPath(N, this.C.blocked, this.S.roads, sx, sz, this._goalMask(f));
     if (p) return p;
-    return [[clamp(f.x - 1, 1, N - 2), clamp(f.z + ((f.d / 2) | 0), 1, N - 2)]];
+    return [[sx, sz]];
   }
   _send(c, task) {
     const b = this.byId(task.bid); if (!b) { c.task = null; return; }
@@ -1080,6 +1106,8 @@ export class Sim {
           if (d <= stepLeft) { c.x = tx; c.z = tz; stepLeft -= d; c.path.shift(); }
           else { c.x += dx / d * stepLeft; c.z += dz / d * stepLeft; stepLeft = 0; }
         }
+        const [cx, cz] = this.clampOutsideHeartwell(c.x, c.z, 0.35);
+        c.x = cx; c.z = cz;
         if (!c.path.length) { c.state = 'act'; this._arrive(c); }
         continue;
       }
@@ -1298,5 +1326,7 @@ function migrate(S) {
     S.v = 4;
   }
   for (const nd of NODES) if (S.nodes[nd.id] == null) S.nodes[nd.id] = nodeCap(nd);
+  const hw = S.buildings.find(b => b.type === 'heartwell');
+  if (hw && hw.x === 28 && hw.z === 28 && !hw.w) { hw.w = 8; hw.d = 8; }
   return S;
 }

@@ -278,49 +278,148 @@ export class View {
     let geo, hwMat = null;
     const hwm = b.type === 'heartwell' && this.modelFor('heartwell');
     if (hwm) {
-      // Hero Blender 5.3 Heartwell parts: same simulation hooks (wear tint per component, spinning wheels, rotating crown, water level)
-      const P = hwm.parts, mk = k => {
-        const hasEm = !!P[k].emissiveMap;
-        return joinAtmosphere(new THREE.MeshLambertMaterial({
-          map: P[k].map,
-          normalMap: P[k].normalMap,
+      // AA Frostpunk-scale Hero Heartwell: full MeshStandardMaterial PBR + PMREM reflections + Parallax Occlusion Mapping (ORM.R)
+      if (!this._pmrem) {
+        const sky = new THREE.Scene(); sky.background = new THREE.Color(0xd8b890);
+        const dome = new THREE.Mesh(new THREE.SphereGeometry(5, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true }));
+        const pa = dome.geometry.attributes.position, cl = new Float32Array(pa.count * 3);
+        for (let i = 0; i < pa.count; i++) {
+          const x = pa.getX(i) / 5, y = pa.getY(i) / 5, z = pa.getZ(i) / 5;
+          const sun = Math.pow(Math.max(0, x * 0.45 + y * 0.72 + z * 0.52), 10) * 1.4;
+          _col.setRGB(
+            (y > 0 ? 0.95 + y * 0.55 : 0.48 + y * 0.22) + sun * 1.1,
+            (y > 0 ? 0.80 + y * 0.45 : 0.34 + y * 0.16) + sun * 0.92,
+            (y > 0 ? 0.65 + y * 0.70 : 0.24 + y * 0.12) + sun * 0.68
+          );
+          cl[i * 3] = _col.r; cl[i * 3 + 1] = _col.g; cl[i * 3 + 2] = _col.b;
+        }
+        dome.geometry.setAttribute('color', new THREE.BufferAttribute(cl, 3)); sky.add(dome);
+        const pm = new THREE.PMREMGenerator(this.renderer); this._pmrem = pm.fromScene(sky, 0.025).texture; pm.dispose();
+      }
+      const P = hwm.parts;
+      const hwScale = f.w / 12; // 1.0 for 12x12 mini-ravine Heartwell, 0.667 for legacy 8x8 saves
+      const mk = k => {
+        const pk = P[k], hasEm = !!pk.emissiveMap, hasORM = !!pk.roughnessMap;
+        const mat = new THREE.MeshStandardMaterial({
+          map: pk.map,
+          normalMap: pk.normalMap,
+          normalScale: new THREE.Vector2(1.55, 1.55),
+          roughnessMap: pk.roughnessMap || null,
+          metalnessMap: pk.metalnessMap || null,
+          roughness: hasORM ? 1.0 : 0.58,
+          metalness: hasORM ? 1.0 : 0.35,
+          envMap: this._pmrem,
+          envMapIntensity: 1.25,
           emissive: hasEm ? 0xffffff : 0x3a3a3a,
-          emissiveMap: hasEm ? P[k].emissiveMap : P[k].map,
+          emissiveMap: hasEm ? pk.emissiveMap : pk.map,
           emissiveIntensity: hasEm ? 1.45 : 0.25,
-          side: THREE.DoubleSide
-        }), { windows: false });
+          side: THREE.DoubleSide,
+        });
+        joinAtmosphere(mat, { windows: false });
+        if (hasORM) {
+          // Real 4-step tangent-space Parallax Occlusion Mapping reading Height from ORM.R (roughnessMap.r)
+          const prevOBC = mat.onBeforeCompile;
+          const prevKey = mat.customProgramCacheKey;
+          mat.onBeforeCompile = (shader, renderer) => {
+            if (prevOBC) prevOBC(shader, renderer);
+            shader.fragmentShader = shader.fragmentShader
+              .replace('#include <roughnessmap_pars_fragment>', `#include <roughnessmap_pars_fragment>
+                #ifdef USE_ROUGHNESSMAP
+                vec2 hwParallaxUv(vec2 uv, vec3 vPos, vec3 nrm) {
+                  vec3 dpx = dFdx(vPos); vec3 dpy = dFdy(vPos);
+                  vec2 dtx = dFdx(uv);   vec2 dty = dFdy(uv);
+                  float det = dtx.x * dty.y - dtx.y * dty.x;
+                  if (abs(det) < 1e-6) return uv;
+                  vec3 T = normalize((dpx * dty.y - dpy * dtx.y) / det);
+                  vec3 B = normalize((-dpx * dty.x + dpy * dtx.x) / det);
+                  vec3 V = normalize(vPos);
+                  vec3 vTS = vec3(dot(V, T), dot(V, B), max(0.35, abs(dot(V, nrm))));
+                  vec2 pDir = (vTS.xy / vTS.z) * 0.015;
+                  vec2 curUv = uv;
+                  float layerD = 0.25;
+                  float curD = 0.0;
+                  float h = texture2D(roughnessMap, curUv).r;
+                  for (int i = 0; i < 4; i++) {
+                    if (curD >= (1.0 - h)) break;
+                    curUv -= pDir * layerD;
+                    h = texture2D(roughnessMap, curUv).r;
+                    curD += layerD;
+                  }
+                  return curUv;
+                }
+                #endif`)
+              .replace('#include <map_fragment>', `
+                #if defined(USE_MAP) && defined(USE_ROUGHNESSMAP)
+                  vec2 hwPuv = hwParallaxUv(vMapUv, vViewPosition, normalize(vNormal));
+                  vec4 sampledDiffuseColor = texture2D(map, hwPuv);
+                  diffuseColor *= sampledDiffuseColor;
+                #else
+                  #include <map_fragment>
+                #endif`)
+              .replace('#include <roughnessmap_fragment>', `
+                float roughnessFactor = roughness;
+                #if defined(USE_MAP) && defined(USE_ROUGHNESSMAP)
+                  vec4 texelRoughness = texture2D(roughnessMap, hwPuv);
+                  roughnessFactor *= texelRoughness.g;
+                #endif`)
+              .replace('#include <metalnessmap_fragment>', `
+                float metalnessFactor = metalness;
+                #if defined(USE_MAP) && defined(USE_METALNESSMAP) && defined(USE_ROUGHNESSMAP)
+                  vec4 texelMetalness = texture2D(metalnessMap, hwPuv);
+                  metalnessFactor *= texelMetalness.b;
+                #endif`)
+              .replace('#include <normal_fragment_maps>', `
+                #if defined(USE_NORMALMAP_TANGENTSPACE) && defined(USE_MAP) && defined(USE_ROUGHNESSMAP)
+                  vec3 mapN = texture2D(normalMap, hwPuv).xyz * 2.0 - 1.0;
+                  mapN.xy *= normalScale;
+                  normal = normalize( tbn * mapN );
+                #else
+                  #include <normal_fragment_maps>
+                #endif`)
+              .replace('#include <emissivemap_fragment>', `
+                #if defined(USE_EMISSIVEMAP) && defined(USE_MAP) && defined(USE_ROUGHNESSMAP)
+                  vec4 emissiveColor = texture2D(emissiveMap, hwPuv);
+                  totalEmissiveRadiance *= emissiveColor.rgb;
+                #else
+                  #include <emissivemap_fragment>
+                #endif`);
+          };
+          mat.customProgramCacheKey = () => (prevKey ? prevKey() : '') + ':hw-pom-v2';
+        }
+        return mat;
       };
       e.pick = []; e.ownGeo = [];
       const cm = {}, mats = [], hasEmAny = !!P.core.emissiveMap;
       const matFor = (k, comp) => { const m = mk(k); mats.push(m); if (comp) (cm[comp] = cm[comp] || []).push(m); return m; };
       const lv = this.sim.S.hw.lv;
+      const hwRoot = new THREE.Group(); hwRoot.scale.setScalar(hwScale); group.add(hwRoot);
       let crown = null; const wheels = [];
       for (const d of HW_PLACE) {
         const m = new THREE.Mesh(P[d.k].geo, matFor(d.k, d.comp)); m.position.set(d.pos[0], d.pos[1], d.pos[2]); m.rotation.y = d.ry || 0; m.scale.setScalar(d.s || 1);
-        m.castShadow = true; m.receiveShadow = true; m.userData.bid = b.id; group.add(m); e.pick.push(m);
+        m.castShadow = true; m.receiveShadow = true; m.userData.bid = b.id; hwRoot.add(m); e.pick.push(m);
         if (d.id === 'crown') crown = m; if (d.id === 'wheelA') wheels[0] = m; if (d.id === 'wheelB') wheels[1] = m;
       }
-      // reserve pools: luminous turquoise water fills all 8 segmented radial bays between inner catwalk (3.05) and outer wall (7.02)
+      // reserve pools: luminous turquoise water fills all 8 segmented radial mini-ravine bays (R = 4.55..10.35)
       const wm = makeWaterMaterial(0x22c8de, { opacity: 0.92 }), bm2 = makeWaterMaterial(0x3be8dc, { opacity: 0.94 });
-      const rg = new THREE.RingGeometry(3.05, 7.02, 48); rg.rotateX(-Math.PI / 2); const ring = new THREE.Mesh(rg, wm); ring.position.y = 0.68; group.add(ring); e.ownGeo.push(rg);
-      // inner extraction moat water + coolant basins beneath the twin turbine arches
-      const innerMoatG = new THREE.RingGeometry(1.75, 2.95, 32); innerMoatG.rotateX(-Math.PI / 2);
-      const innerMoat = new THREE.Mesh(innerMoatG, bm2); innerMoat.position.y = 0.72; group.add(innerMoat); e.ownGeo.push(innerMoatG);
-      const basins = [-1, 1].map(sd => { const cg = new THREE.CircleGeometry(1.72, 24); cg.rotateX(-Math.PI / 2); const m = new THREE.Mesh(cg, bm2); m.position.set(sd * 5.2, 0.65, 0); group.add(m); e.ownGeo.push(cg); return m; });
+      const rg = new THREE.RingGeometry(4.55, 10.35, 64); rg.rotateX(-Math.PI / 2); const ring = new THREE.Mesh(rg, wm); ring.position.y = 1.25; hwRoot.add(ring); e.ownGeo.push(rg);
+      // inner glowing aquifer chasm moat + coolant basins beneath the twin turbine vaults
+      const innerMoatG = new THREE.RingGeometry(2.65, 4.45, 32); innerMoatG.rotateX(-Math.PI / 2);
+      const innerMoat = new THREE.Mesh(innerMoatG, bm2); innerMoat.position.y = 1.15; hwRoot.add(innerMoat); e.ownGeo.push(innerMoatG);
+      const basins = [-1, 1].map(sd => { const cg = new THREE.CircleGeometry(2.45, 28); cg.rotateX(-Math.PI / 2); const m = new THREE.Mesh(cg, bm2); m.position.set(sd * 7.8, 1.05, 0); hwRoot.add(m); e.ownGeo.push(cg); return m; });
       // upgrade add-ons: visible tier steps per system level (only for Lv 2+)
       const g = new G();
-      for (let i = 1; i < lv.ext; i++) g.ring(0, 4.1 + i * 1.15, 0, 1.35 - i * 0.08, 10, 0.4, 0.16, 0.1, PAL.cyan, { glow: 1.6 });
-      for (let i = 1; i < lv.pur; i++) for (const sd of [-1, 1]) g.tank(sd * (2.6 + (i - 1) * 1.15), 0.3, -5.6 + (i - 1) * 0.5, 0.5, 2.5, PAL.alloy, true);
-      for (let i = 1; i < lv.tur; i++) for (const sd of [-1, 1]) g.stack(sd * (4.1 + i * 0.75), 0.3, -1.75, 3.4 + i * 0.6, 0.2);
+      for (let i = 1; i < lv.ext; i++) g.ring(0, 6.2 + i * 1.6, 0, 2.0 - i * 0.12, 12, 0.55, 0.22, 0.14, PAL.cyan, { glow: 1.6 });
+      for (let i = 1; i < lv.pur; i++) for (const sd of [-1, 1]) g.tank(sd * (3.8 + (i - 1) * 1.6), 0.5, -8.3 + (i - 1) * 0.6, 0.72, 3.6, PAL.alloy, true);
+      for (let i = 1; i < lv.tur; i++) for (const sd of [-1, 1]) g.stack(sd * (6.2 + i * 1.0), 0.5, -2.6, 5.2 + i * 0.9, 0.28);
       const dg = g.done();
       if (dg.attributes.position && dg.attributes.position.count > 0) {
-        const decor = new THREE.Mesh(dg, this.mat); decor.castShadow = true; decor.receiveShadow = true; decor.userData.bid = b.id; group.add(decor); e.pick.push(decor); e.ownGeo.push(dg);
+        const decor = new THREE.Mesh(dg, this.mat); decor.castShadow = true; decor.receiveShadow = true; decor.userData.bid = b.id; hwRoot.add(decor); e.pick.push(decor); e.ownGeo.push(dg);
       }
       geo = P.base_ring.geo; hwMat = matFor('base_ring', null);
-      geo.userData.smoke = [[0, 10.6, 0], [1.9, 5.2, -5.1]];
-      for (let i = 0; i < lv.tur; i++) for (const sd of [-1, 1]) geo.userData.smoke.push([sd * (4.8 + i * 0.55), 4.1 + i * 0.5, -1.55]);
-      geo.userData.lamps = [[0, 8.6, 0, 5.2, 1], [0, 2.2, 6.8, 2.4, 1], [-5.2, 2.2, 2.0, 1.8, 1], [5.2, 2.2, 2.0, 1.8, 1], [0, 2.6, -5.0, 1.6, 0], [3.65, 2.0, 3.65, 1.4, 0]];
-      e.hw = { H: { shuttleY: [0, 0] }, cm, crown, shuttle: new THREE.Object3D(), wheels, pools: [ring, innerMoat], basins, lift: hasEmAny ? null : mats, emMats: hasEmAny ? mats : null, mats: [wm, bm2, ...mats], spin: [0, 0], drive: 0, phase: 0 };
+      geo.userData.smoke = [[0, 19.3 * hwScale, 0], [3.55 * hwScale, 7.2 * hwScale, -7.55 * hwScale], [3.55 * hwScale, 6.4 * hwScale, -8.5 * hwScale]];
+      for (let i = 0; i < lv.tur; i++) for (const sd of [-1, 1]) geo.userData.smoke.push([sd * (7.2 + i * 0.75) * hwScale, (6.2 + i * 0.7) * hwScale, -2.1 * hwScale]);
+      geo.userData.lamps = [[0, 12.8 * hwScale, 0, 6.5, 1], [0, 3.5 * hwScale, 10.6 * hwScale, 3.0, 1], [-7.8 * hwScale, 3.6 * hwScale, 3.2 * hwScale, 2.4, 1], [7.8 * hwScale, 3.6 * hwScale, 3.2 * hwScale, 2.4, 1], [0, 4.2 * hwScale, -7.5 * hwScale, 2.2, 0], [5.45 * hwScale, 3.2 * hwScale, 5.45 * hwScale, 1.8, 0]];
+      e.hw = { H: { shuttleY: [0, 0] }, cm, crown, shuttle: new THREE.Object3D(), wheels, pools: [ring, innerMoat], basins, lift: hasEmAny ? null : mats, emMats: hasEmAny ? mats : null, mats: [wm, bm2, ...mats], spin: [0, 0], drive: 0, phase: 0, hwScale };
     } else if (b.type === 'heartwell') {
       const H = buildHeartwell(this.sim.S.hw.lv);
       geo = H.base; e.ownGeo = [H.base, H.core, H.crown, H.shuttle, H.turA, H.turB, H.wheel, H.silo, H.pump]; e.pick = [];
@@ -343,6 +442,7 @@ export class View {
     if (model) geo = model.geo;
     const mesh = new THREE.Mesh(geo, model ? model.material : hwMat || this.mat);
     mesh.rotation.y = b.rot * Math.PI / 2; mesh.castShadow = true; mesh.receiveShadow = true;
+    if (e.hw && e.hw.hwScale) mesh.scale.setScalar(e.hw.hwScale);
     mesh.userData.bid = b.id;
     group.add(mesh); e.mesh = mesh;
     if ((b.lv || 1) > 1) { e.decor = this._levelDecor(f, b.lv, geo); group.add(e.decor); }
@@ -542,7 +642,8 @@ export class View {
       if (a.state === 'none' || !sim.byId(a.home)) {
         a.home = home;
         const hb = sim.byId(a.home), f = footprint(hb);
-        a.x = f.x + f.w / 2; a.z = f.z + f.d + 0.5; a.state = 'inside'; a.dest = a.home; a.path = [];
+        const [ox, oz] = sim.nearestOpen(f.x + f.w / 2, f.z + f.d + 0.5);
+        a.x = ox + 0.5; a.z = oz + 0.5; a.state = 'inside'; a.dest = a.home; a.path = [];
       } else a.home = sim.byId(a.home) ? a.home : home;
     }
   }
@@ -579,6 +680,8 @@ export class View {
           if (d > 1e-3) a.dir = Math.atan2(dx, dz);
           if (d <= step) { a.x = tx; a.z = tz; step -= d; a.path.shift(); } else { a.x += dx / d * step; a.z += dz / d * step; step = 0; }
         }
+        const [cx, cz] = sim.clampOutsideHeartwell(a.x, a.z, 0.35);
+        a.x = cx; a.z = cz;
         a.vis = true;
         if (!a.path.length) {
           if (a.mode === 'errand') { a.errand = null; a.carry = false; a.timer = 1.5 + Math.random() * 4; }
@@ -720,11 +823,11 @@ export class View {
         const sy = e.hw.H.shuttleY; e.hw.shuttle.position.y = sy[0] + (sy[1] - sy[0]) * (0.5 - 0.5 * Math.cos(e.hw.phase));
         // reserve pools and coolant basins show the simulated volumes
         const lvl = Math.min(1, S.res.water / sim.C.waterCap);
-        const minPoolY = e.hw.emMats ? 0.50 : 0.20;
-        const poolSpan = e.hw.emMats ? 0.68 : (e.hw.basins.length ? 0.78 : 0.62);
+        const minPoolY = e.hw.emMats ? 0.96 : 0.20;
+        const poolSpan = e.hw.emMats ? 0.98 : (e.hw.basins.length ? 0.78 : 0.62);
         for (const p of e.hw.pools) p.position.y += ((minPoolY + lvl * poolSpan) - p.position.y) * Math.min(1, dt * 2);
         const cl = Math.min(1, hw.coolant / 120);
-        for (const p of e.hw.basins) p.position.y += ((0.22 + cl * (e.hw.lift ? 0.95 : 0.8)) - p.position.y) * Math.min(1, dt * 2);
+        for (const p of e.hw.basins) p.position.y += (((e.hw.emMats ? 0.85 : 0.22) + cl * (e.hw.emMats ? 0.95 : (e.hw.lift ? 0.95 : 0.8))) - p.position.y) * Math.min(1, dt * 2);
         if (e.hw.lift) { const v = 0.1 + 0.2 * this.env.day; for (const m of e.hw.lift) m.emissive.setScalar(v); }
         if (e.hw.emMats) {
           const pulse = 1.0 + 0.08 * Math.sin(this.clock * 3.2);

@@ -388,5 +388,21 @@ console.log('--- Week-1 survival pressure, Overdrive & Frontier Dilemmas');
   }
 }
 
+console.log('--- 12x12 Heartwell scale & collision/routing');
+{
+  const s = new Sim();
+  const hwF = s.C.hwF;
+  ok(hwF.w === 12 && hwF.d === 12, `Heartwell footprint is monumental 12x12 (${hwF.w}x${hwF.d})`);
+  // Route from west side to east side across the valley: zero waypoints may enter Heartwell
+  const farm = s.S.buildings.find(b => b.type === 'farm');
+  const path = s.pathTo(24.5, 31.5, footprint(farm));
+  const inside = path.filter(([x, z]) => x >= hwF.x && x < hwF.x + hwF.w && z >= hwF.z && z < hwF.z + hwF.d);
+  ok(path.length > 6 && inside.length === 0, `cross-valley route avoids 12x12 Heartwell (${path.length} steps, ${inside.length} inside)`);
+  // Radial clamp pushes any interior point cleanly outside the ravine rim
+  const [cx, cz] = s.clampOutsideHeartwell(hwF.x + 6, hwF.z + 6, 0.35);
+  const dist = Math.hypot(cx - (hwF.x + 6), cz - (hwF.z + 6));
+  ok(dist >= 6.3, `clampOutsideHeartwell enforces ravine rim clearance (r=${dist.toFixed(2)})`);
+}
+
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASSED');
 process.exit(fails ? 1 : 0);
