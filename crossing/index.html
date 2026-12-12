@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1e1717">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Keep the Heartwell turning. Lead a frontier outpost through Double Noon beneath the twin suns of Ashes × Aether.">
+<link rel="icon" href="./seal.svg">
+<title>Almond Valley · Heartwell Crossing</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171316;color:#ffdfad;overflow:hidden}#world{width:100%;height:100%;position:fixed;inset:0;touch-action:none}
+#boot{background:radial-gradient(ellipse at center,#39272a,#100f14 70%);position:fixed;inset:0;display:flex;flex-flow:column;align-items:center;justify-content:center;z-index:100;text-align:center;transition:opacity .6s;pointer-events:none}
+#boot img{width:70px;filter:drop-shadow(0 0 24px #ee6c3266)}#boot h1{font:normal min(7.5vw,48px) Georgia;letter-spacing:.1em;margin:.7em 0 .6em}#boot div{font:600 12px system-ui;text-transform:uppercase;letter-spacing:.2em;color:#eda74e;padding:0 20px}
+#boot i{height:2px;width:150px;background:#65412e;margin:26px 0;overflow:hidden}#boot i:before{content:'';display:block;width:60%;height:100%;background:#ffbf53;animation:travel 1.2s alternate infinite}@keyframes travel{to{transform:translateX(70%)}}
+</style>
+</head>
+<body>
+<canvas id="world" aria-label="Almond Valley. Drag to pan, pinch to zoom, twist to orbit. Tap a building, resident or Clicker."></canvas>
+<main id="hud"></main>
+<div id="boot"><img src="./seal.svg" alt=""><h1>ALMOND VALLEY</h1><div>Heartwell Crossing</div><i></i></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
