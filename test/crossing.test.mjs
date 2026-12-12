@@ -170,3 +170,42 @@ test('Rim stores only reach town via carriers and reinforced roads take less dam
   maintain(d,24)
   assert(d.S.regions[3].integrity<d.S.regions[1].integrity)
 })
+
+test('Extended shifts bring a petition. Rest is visible, survives a save and buys quiet.',()=>{
+  const c=new Crossing(),s=c.S
+  c.repair('turA');c.build('farm',6);c.build('frontier',11);c.policy('long',true)
+  c.advance(96)
+  assert.equal(s.incident,'exhausted')
+  const d=new Crossing(JSON.parse(c.serialize()))
+  assert.equal(d.resolve(0),'')
+  const {witness,at}=d.S.decisions[0]
+  assert.equal(d.S.policy.long,false)
+  assert.equal(d.person(witness).activity,'resting')
+  assert(d.person(witness).restUntil>at)
+  d.advance(36)
+  assert.equal(d.S.incident,null)
+  assert.equal(d.S.decisions.length,1)
+})
+test('Reinforcement and reliable water can avert petitions. A real rupture offers real work.',async()=>{
+  const {seasonalEvents}=await import('../crossing/incidents.js')
+  const c=new Crossing(),s=c.S
+  Object.assign(s,{day:56,year:2,hour:10,time:1330,dust:0})
+  s.hw.aq=790;s.hw.drawn=24
+  for(const id of [41,44]){
+    Object.assign(s.regions[c.plot(id).zone],{stage:3,integrity:90})
+    s.buildings.push({id,type:'intake',fit:2})
+  }
+  c.index()
+  seasonalEvents(c)
+  assert.equal(s.incident,null)
+  s.regions[0].integrity=14;s.dust=.9
+  seasonalEvents(c)
+  assert.equal(s.incident,'crossing')
+  const iron=s.res.metal
+  assert.equal(c.resolve(0),'')
+  assert.equal(s.jobs[0].kind,'mend')
+  assert.equal(s.res.metal,iron-6)
+  s.time+=9*24;s.dust=0
+  seasonalEvents(c)
+  assert.equal(s.incident,'fault')
+})

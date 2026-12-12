@@ -198,6 +198,7 @@ export const campaigns={
     const S=this.S,j=S.jobs.find(j=>j.uid===uid)
     if(!j)return
     if(j.kind==='build')S.buildings=S.buildings.filter(b=>b.id!==j.id)
+    if(j.kind==='salvage')delete S.heard.salvage
     for(const [k,v] of Object.entries(j.cost))this.grant(k,Math.floor(v*(1-j.done/j.work)))
     S.jobs=S.jobs.filter(a=>a!==j)
     this.index();this.dirty=true;S.revision++
@@ -220,6 +221,9 @@ export const campaigns={
     if(j.kind==='build'){
       b.progress=null
       note=nameOf(b)+' ready.'
+    }else if(j.kind==='salvage'){
+      delete b.breach
+      note='The game fence stands again. The crew reused the old rails.'
     }else if(j.kind==='upgrade'){b.lv++;delete b.breach}
     else if(j.kind==='repair'){
       if(parts.includes(j.part)){

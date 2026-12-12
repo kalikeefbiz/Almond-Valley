@@ -232,6 +232,7 @@ export function industry(sim,dt){
       const floor=S.people.length*(S.policy.ration?.82:.18)
       amount=Math.min(amount,Math.max(0,S.res.water-floor)/wet)
       sim.flow('water',-amount*wet)
+      if(sim.active('market'))S.gleanings=Math.min(Math.ceil(S.people.length*.5),(S.gleanings||0)+amount*.09)
     }else {
       const deposit=b.type==='hunter'?'herd':def.resource
       amount=Math.min(amount,S.stocks[deposit])

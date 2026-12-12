@@ -8,4 +8,5 @@
 - **World** — canyon materials, desert vegetation, camp tents, water consoles, four stages of construction and articulated Clicker attachments. Repaired the extended pose texture and checked workers at street level.
 - **Survival** — 48-hour stock projection runs on a private copy of the actual simulation. Seven-day calendar, changing dust fronts, storm shutters, fuel reserve and filter maintenance. Eleven tests pass. Passive opening dries out in 22.5 game hours.
 - **Frontier** — four landmarks, surveys, timber or reinforced crossings, cargo in transit, repairs, hamlets and pressure lines. Tap a district to follow active crews. Twelve tests pass including save and delivery mid-route.
-- **Next** — conditional crises, mobile control and government. Release on the same public URL after integration.
+- **Decisions** — six situational petitions. Choices, witnesses and outcomes persist in Journal → Decisions. The minimum gap is eight days, with a three-per-year limit. Idle residents can rebuild the game fence and cooks collect farm trimmings for supper. Fourteen tests pass, with the managed run reaching day 69 and 42 residents.
+- **Next** — mobile controls and government. Release on the same public URL after integration.

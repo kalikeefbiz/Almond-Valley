@@ -103,6 +103,8 @@ function deed(app) {
     if(S.study&&b.type==='workshop')str+=need('Forging suspended during research.')
     if(b.type==='farm'&&S.res.water<S.people.length*(S.policy.ration?.82:.18))str+=need('Water held for households. Irrigation suspended.')
   }
+  if(b.breach)str+=need('Broken fence. Leave two free builders and an empty queue at 07:00 to salvage the rails.')
+  if(b.type==='market'&&b.fit)str+=line('Trimmings for a free supper',fmt(S.gleanings||0)+' / '+Math.ceil(S.people.length/2))
   if(b.type==='intake')str+=actions(action('region:'+plots[b.id].zone,'Crossing and outpost',false,'frontier'))+stats(['Buffer',fmt(b.tank||0)],['To plant / day',fmt(b.flow||0)])
   if(b.type==='station')str+=actions(action('trade','Rail contract',true,'rail'))
   if(b.type==='workshop'||b.type==='school')str+=actions(action('research','Research',true,'research'))
@@ -268,6 +270,10 @@ function journal(app){
   if(page.name==='memorial'){
     return S.memorial.length?S.memorial.map(p=>'<div class="row">'+portrait(p.modelIndex)+'<span class="grow">'+strong(p.name)+sub(p.role+' · Day '+p.day)+(p.mourners?.length?sub('Remembered by '+p.mourners.join(' and ')):'')+(p.legacy?sub(p.legacy):'')+'</span></div>').join(''):para('No names carved here. Everyone who came to the valley is still with us.')
   }
+  if(page.name==='ledger'&&page.tab==='Decisions'){
+    return (S.decisions||[]).slice().reverse().map(d=>box(kicker('Day '+d.day+' · '+d.title)+
+      '<h3>'+d.choice+'</h3>'+para(d.outcome)+(d.name?row(c.person(d.witness)?'person:'+d.witness:'memorial',d.name,icon('people')):''))).join('')||para('No petitions have reached you yet.')
+  }
   if(page.name==='ledger')return S.log.map(a=>'<div class="row"><span class="grow">'+kicker('Day '+a.day+' · '+time(a.hour))+'<span class="'+a.tone+'">'+a.text+'</span></span></div>').join('')
   if(page.name==='forecast')return outlookSheet(app)
   if(page.name==='jobs'){
@@ -292,7 +298,7 @@ const pages={
   well:['Heartwell','well',['Plant','Sources','Upgrades']],research:['Research','research',['Life','Industry','Water','Council']],
   fleet:['Clicker fleet','fleet'],frontier:['Beyond the rim','frontier'],region:['','frontier'],
   council:['Independence','book'],menu:['Almond Valley','well'],forecast:['Seven-day forecast','sun'],
-  jobs:['Work queue','build'],ledger:['Valley journal','book'],trade:['High Noon line','rail'],
+  jobs:['Work queue','build'],ledger:['Valley journal','book',['Journal','Decisions']],trade:['High Noon line','rail'],
   memorial:['In memory','heart'],resources:['Stock ledger','case'],person:['','people',['Life','Post']],
   building:['','home',['Site','Crew','Improve']],clicker:['','fleet',['Frame','Rigs']],
   plan:['','build'],study:['','research']

@@ -128,3 +128,29 @@ export function carried(sim,p){
   }
   if(p.activity==='working'&&sim.byId(p.post)?.type==='medical')return 'medical'
 }
+
+// A free crew can salvage its own rails, and a staffed kitchen saves farm
+// trimmings. Neither initiative spends the player's reserves or pauses play.
+export function initiatives(sim){
+  const S=sim.S
+  if(S.hour===7&&!S.heard.salvage&&!S.jobs.length&&S.spare>=2&&S.dust<.08){
+    const lodge=S.buildings.find(b=>b.type==='hunter'&&b.breach)
+    const volunteer=S.people.find(p=>p.post==null&&!p.sick&&!p.load&&!(p.restUntil>S.time))
+    if(lodge&&volunteer){
+      S.heard.salvage=true
+      sim.createJob('salvage',lodge.id,'Rebuild game fence',{},18,{volunteer:volunteer.id})
+      sim.memory(volunteer,'Gathered the fallen rails to rebuild the game fence.')
+      sim.log(volunteer.name+' rallied a crew to mend the fence with salvaged rails.','good',lodge.id)
+    }
+  }
+  if(S.hour!==16||S.policy.long||S.supper>S.time-8*24||S.dust>.1||S.res.food<S.people.length*2)return
+  const kitchen=S.buildings.find(b=>b.type==='market'&&b.here)
+  const need=Math.ceil(S.people.length*.5)
+  if(!kitchen||!(S.gleanings>=need))return
+  const chef=S.people.find(p=>p.post===kitchen.id&&!p.path.length&&p.activity==='working')
+  if(!chef)return
+  S.gleanings-=need
+  S.supper=S.time+2;S.supperAt=kitchen.id
+  sim.memory(chef,'Made the valley a meal from the harvest trimmings.')
+  sim.log(chef.name+' saved enough trimmings for a free supper at 18:00.','good',kitchen.id)
+}

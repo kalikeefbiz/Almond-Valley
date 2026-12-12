@@ -3,7 +3,7 @@ import {View} from './view.js'
 import {Crossing,DAY_SECONDS,STEP,SAVE} from './game.js'
 import {HUD,speeds} from './hud.js'
 import {Score} from './sound.js'
-import {plots,sourceId} from './land.js'
+import {plots,sourceId,radial} from './land.js'
 
 const get=key=>{try{return localStorage.getItem(key)}catch{return null}}
 const write=(key,text)=>{try{localStorage.setItem(key,text);return true}catch{return false}}
@@ -168,8 +168,13 @@ class Game {
           this.speed=1
           if(incident==='slip'){
             const lodge=S.buildings.find(b=>b.type==='hunter'&&b.fit)
-            if(lodge)this.focus('building',lodge.id)
+            if(lodge){
+              const p=plots[lodge.id]
+              cam.focus(radial(p.a,p.r-4.75),13.8,1.24,p.a+Math.PI+.9,.53)
+            }
           }else if(incident==='caravan'&&a===0)this.focus('person',S.people[S.people.length-1].id)
+          else if(incident==='exhausted')this.focus('person',S.decisions.at(-1).witness)
+          else if(incident==='crossing')this.focus('region',S.decisions.at(-1).zone)
           else cam.home()
         }
         break

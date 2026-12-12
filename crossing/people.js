@@ -210,6 +210,8 @@ export function walk(sim,dt){
       unload(sim,p);sim.dirty=true
     }else if(p.activity==='hauling'&&p.fetch){
       collect(sim,p,p.fetch,5);p.fetch=null;sim.dirty=true
+    }else if(p.activity==='hauling'&&p.fenceUntil>S.time){
+      p.face=plots[p.fence].a
     }else if(p.activity==='working'){
       const b=sim.byId(p.post)
       if(!b||p.post!==p.targetId)continue

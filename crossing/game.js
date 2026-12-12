@@ -1,4 +1,4 @@
-import {nextEvening} from './life.js'
+import {nextEvening,initiatives} from './life.js'
 import {YEAR} from '../src/data.js'
 import {plots,regions,starting,range,clamp} from './land.js'
 import {types,names,studies} from './book.js'
@@ -43,6 +43,7 @@ export class Crossing {
     }
     // Keep ongoing routes on reload. The BHWE roster shares the save's residents.
     schedule(this)
+    if(S.incident&&!incident(this))S.incident=null
     this.dirty=false
   }
   index(){
@@ -111,12 +112,16 @@ export class Crossing {
     return ''
   }
   resolve(i){
-    const S=this.S,option=incident(this)?.choices[i]
+    const S=this.S,event=incident(this),option=event?.choices[i]
     if(!option)return 'No decision pending'
     const issue=option.blocked
     if(issue)return issue
     this.pay(option.cost)
-    this.log(option.apply(),'info')
+    const outcome=option.apply(),p=event.witness
+    S.decisions??=[]
+    S.decisions.push({key:S.incident,at:S.time,day:S.day,witness:p?.id,name:p?.name,zone:event.zone,title:event.title,choice:option.label,outcome})
+    if(p)this.memory(p,option.label+'. '+outcome)
+    this.log(outcome,'info')
     S.incident=null;this.dirty=true
     schedule(this)
     return ''
@@ -148,11 +153,12 @@ export class Crossing {
     utility(this,STEP)
     const {drink,meal}=consume(this,STEP)
     industry(this,STEP)
+    if(hour===7||hour===16)initiatives(this)
     needs(this,STEP,drink,meal)
     if(this.dirty)staff(this)
     this.limits=null
-    if(!this.predicting)seasonalEvents(this)
     verdict(this,STEP)
+    if(!this.predicting)seasonalEvents(this)
   }
   charter(){return checks(this)}
   serialize(){return JSON.stringify(this.S)}
