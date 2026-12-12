@@ -1,0 +1,381 @@
+import {types,goods,names,buildTypes,studies,rigs,trades,patchCost,pipeCost,claimCost,expeditionCost,frameCost} from './book.js'
+import {nameOf,role,skills,shelterBeds} from './people.js'
+import {parts,partLabel,extras} from './projects.js'
+import {plots,regions,sourceId} from './land.js'
+import {weather,dilemmas,storms} from './seasons.js'
+import {net} from './adviser.js'
+import {icon,portrait,symbol,fmt,pc,time,signed,btn,tile,row,line,action,actions,option,toggle,meter,stats,kicker,h,small,cost,tabs,header} from './widgets.js'
+
+const box=body=>'<div class="box">'+body+'</div>'
+const para=body=>'<p>'+body+'</p>'
+const strong=text=>'<b>'+text+'</b>'
+const sub=text=>'<small>'+text+'</small>'
+const task=(act,label,items,S,desc='',primary=false)=>btn(act,'<span class="grow"><strong>'+label+'</strong>'+cost(items,S)+(desc?sub(desc):'')+'</span>'+icon('next'),'option '+(primary?'primary':'linebtn'))
+const need=txt=>txt?'<p class="small gold">'+txt+'</p>':''
+const pending=(c,id)=>c.S.jobs.filter(j=>j.id===id).map(j=>row('jobs',strong(j.label)+meter(j.done/j.work),icon('build'),pc(j.done/j.work))).join('')
+const face=(p,trace=true)=>row('person:'+p.id,strong(p.name)+sub(trace?p.observedNote:role(p)),portrait(p.modelIndex),p.sick?icon('medical'):'')
+const staffer=(b,c)=>{
+  const max=types[b.type].crew
+  if(!max)return ''
+  const S=c.S
+  return '<div class="row"><span class="grow">'+strong('Shift · '+b.fit+' / '+max)+sub(b.here+' on site · '+S.spare+' free builders')+'</span>'+
+    tile('slots:'+b.id+':-1','minus','Release worker')+strong(b.slots)+tile('slots:'+b.id+':1','plus','Assign worker')+'</div>'+
+    (b.fit<b.slots?need(b.assigned<b.slots?'A post is open. Release workers at another site.':'Someone on this shift is sick.'):'')
+}
+const studyItem=(key,S,c)=>{
+  const t=studies[key],done=S.tech[key],current=S.study?.key===key
+  const issue=c.techBlock(key)
+  return row('study:'+key,strong(t.name)+(done?sub('Discovered'):current?meter(S.study.done/t.hours):issue?.startsWith('First')?sub(issue):cost(t.cost,S)),
+    icon(done?'check':current?'clock':'research'),done?'':Math.ceil(t.hours/36*10)/10+'d')
+}
+const use=(app,title,detail,buttons)=>header('Confirm order',title,icon('alert'),false,false)+'<div class="scroll">'+para(detail)+buttons+'</div>'
+
+function waterworks(app) {
+  const {c,page}=app,S=c.S,hw=S.hw
+  const part=parts.find(k=>hw.broken[k])
+  let body=''
+  if(page.tab==='Plant'){
+    if(part&&!S.jobs.some(j=>j.part===part)){
+      body+='<div class="split">'+portrait(1)+'<div class="grow">'+kicker('Mina Shen · Well crew')+
+        '<p style="margin:2px 0">'+partLabel[part]+' seized. We’re pumping at a fraction of capacity.</p></div></div>'+
+        task('repair:'+part,'Send a repair crew',patchCost,S,'Uses builders and the Master Clicker.',true)
+      if(part==='turA'&&!S.bypass)body+=option('bypass','Force a bypass','Runs now, no parts. West starts at 21% and east loses 24 condition.','wrench')
+    }
+    body+=pending(c,0)+stats(['Water',fmt(S.res.water)+' / '+c.cap('water')],['Groundwater',pc(hw.aq/hw.size)],['Daily change',signed(net(S,'water')),net(S,'water')<0?'bad':'good'])
+    if(!S.res.wood)body+=need('Boiler cold. Restore timber production.')
+    body+=toggle('overdrive','Overdrive','+52% torque. Seven times the wear and double the fuel.',hw.overdrive)
+    body+=toggle('policy:ration','Ration water','Cut use by 32%. Trust falls. Farms lose water first.',S.policy.ration)
+    body+=staffer(c.byId(0),c)+h('Turbine condition')
+    for(const k of parts)body+=line(partLabel[k],hw.broken[k]?'Seized':fmt(hw.cond[k])+'%')+meter(hw.cond[k]/100,hw.cond[k]<35?'warn':'ok')+
+      (hw.cond[k]<92&&!hw.broken[k]&&!S.jobs.some(j=>j.part===k)?task('repair:'+k,'Rebuild '+partLabel[k].toLowerCase(),patchCost,S):'')
+    body+=small('A service yard handles preventive repairs. A crew can rebuild a wheel before it fails.')
+  }else if(page.tab==='Sources'){
+    body+='<h3>The first aquifer</h3>'+meter(hw.aq/hw.size,'cool')+
+      para(fmt(hw.aq)+' of '+hw.size+' groundwater left. From year two, fractures will drain it faster every season.')
+    body+=line('Natural recharge',fmt(hw.recharge??11)+'/day')+line('Drilling capacity',fmt(hw.capacity??9)+'/day')+
+      line('Purifier limit',fmt(hw.filter??50)+'/day')+line('Current ground draw',fmt(hw.drawn??9)+'/day')+line('New lines',fmt(hw.edge||0)+'/day')
+    body+=small('Connected sources feed the filters first. When storage fills the drill idles.')
+    body+=actions(action('frontier','Water map',true,'frontier'),action('plan:watertower','Add storage'))
+  }else for(const k of Object.keys(extras)){
+    const info=c.wellInfo(k)
+    body+=h(partLabel[k]+' · Level '+hw.lv[k])+para(extras[k])
+    if(info)body+=S.tech[info.tech]?task('wellUpgrade:'+k,'Fit level '+(hw.lv[k]+1),info.cost,S):option('study:'+info.tech,'Research '+studies[info.tech].name,'To unlock the next level.','research')
+    else body+=small('At maximum level.')
+  }
+  return body
+}
+function deed(app) {
+  const {c,page}=app,S=c.S,b=c.byId(page.id),def=types[b.type]
+  const upgrade=c.upgradeInfo(b.id),job=S.jobs.find(j=>j.id===b.id)
+  if(page.tab==='Crew'){
+    const residents=S.people.filter(p=>p.post===b.id||p.homeId===b.id||p.targetId===b.id)
+    return staffer(b,c)+(residents.map(p=>face(p)).join('')||para('Nobody here this shift.'))+actions(action('people:Shifts','All shifts'))
+  }
+  if(page.tab==='Improve'){
+    let str=pending(c,b.id)
+    if(upgrade&&!job){
+      str+=h(upgrade.name)+para(upgrade.text)
+      str+=S.tech[upgrade.tech]?task('upgrade:'+b.id,'Start retrofit',upgrade.cost,S,'Work continues during construction.',true):option('study:'+upgrade.tech,'Research '+studies[upgrade.tech].name,'Unlock this upgrade.','research')
+    }else if(!job)str+=para('This site is fully improved.')
+    if(!job&&def.group)str+=h('Reclaim plot')+option('remove:'+b.id,'Dismantle building','Receive 45% of the original materials.','build')
+    return str
+  }
+  let str=pending(c,b.id)
+  if(b.progress!=null)return str+para(def.desc)
+  if(b.type==='frontier')str+=stats(['Occupied',b.occupants+' / '+shelterBeds(b)],['Heat protection',['Low','Good','High'][b.lv-1]])+actions(action('tab:Improve','Retrofit',true,'home'))
+  if(def.crew)str+=staffer(b,c)
+  if(def.resource){
+    const stock=b.type==='hunter'?'herd':def.resource
+    const left=stock in S.stocks?fmt(S.stocks[stock]):null
+    str+=stats(['Current / hour',(b.output||0).toFixed(1)],['Base / shift',fmt(def.rate*(b.lv>1?1.4:1))],[left==null?'In store':'Left in wild',left??fmt(S.res[stock])])
+    if(left!=null&&left<60)str+=need(stock==='herd'?'Herd exhausted. Start farming.':'Low deposit. Secure new reserves on the frontier.')
+    if(S.study&&b.type==='workshop')str+=need('Forging suspended during research.')
+    if(b.type==='farm'&&S.res.water<S.people.length*(S.policy.ration?.82:.18))str+=need('Water held for households. Irrigation suspended.')
+  }
+  if(b.type==='intake')str+=stats(['Buffer',fmt(b.tank||0)],['To plant / day',fmt(b.flow||0)])
+  if(b.type==='station')str+=actions(action('trade','Rail contract',true,'rail'))
+  if(b.type==='workshop'||b.type==='school')str+=actions(action('research','Research',true,'research'))
+  if(b.type==='office')str+=actions(action('council','Town charter',true,'book'))
+  if(b.type==='fabrication'||b.type==='utility')str+=actions(action('fleet','Manage Clickers',true,'fleet'))
+  str+=para(b.type==='frontier'&&b.lv>1?'A cooled roof cuts heat exposure at home and protects the daily shift.':def.desc)
+  if(b.type!=='shade')str+=small(c.shaded(b)?'In reach of a mist arbor.':'Outside mist coverage.')
+  return str
+}
+
+function roster(app) {
+  const {c,page}=app,S=c.S
+  const tag=page.tab
+  let body=stats(['People',S.people.length+' / '+S.beds],['Sick',S.sick,S.sick?'bad':''],['Trust',fmt(S.trust)+'%'])
+  if(tag==='Residents'){
+    if(S.unhoused)body+=option('plan:frontier',S.unhoused+' sleeping rough','Put a roof over them before Double Noon.','home')
+    body+=actions(action('council','Town charter'),action('memorial','Memorial · '+S.memorial.length))
+    const active=[...S.people].sort((a,b)=>Number(b.sick)-Number(a.sick)||Number(!b.homeId)-Number(!a.homeId))
+    body+=active.map(p=>face(p)).join('')
+  }else if(tag==='Shifts'){
+    body+=small(S.spare+' free to build · '+S.unfilled+' vacant or sick. Lower slots to free up workers. Tap a workplace to find it.')
+    for(const b of S.buildings.filter(b=>types[b.type].crew&&b.progress==null)){
+      body+='<div class="row">'+btn(b.id?'building:'+b.id:'well',icon(symbol[b.type])+strong(nameOf(b)),'grow')+
+        tile('slots:'+b.id+':-1','minus','Release from '+nameOf(b))+strong(b.fit+'/'+b.slots)+tile('slots:'+b.id+':1','plus','Assign to '+nameOf(b))+'</div>'
+    }
+  }else{
+    const p=S.policy
+    body+=toggle('policy:rest','Noon curfew','Outdoor crews take shelter in peak heat. Shorter shifts.',p.rest)
+    body+=toggle('policy:long','Double shifts','Work from 05:00 to 21:00. More hunger, illness and discontent.',p.long)
+    body+=toggle('policy:ration','Ration water','Draw 32% less. Reduces trust and cuts irrigation first.',p.ration)
+    body+=toggle('policy:gates','Close the gates','Turn new arrivals away. Keep current families together.',p.gates)
+    body+=actions(action('trade','Rail schedule',false,'rail'))
+  }
+  return body
+}
+
+function region(app){
+  const {c,page}=app,S=c.S,i=page.id,r=S.regions[i],def=regions[i],id=sourceId(i)
+  const order=S.jobs.find(j=>j.id===id),stage=r.stage
+  let str=para(def.note)
+  if(stage>0){
+    str+='<h3>'+def.source+'</h3>'+stats(['Water / shift',def.water],['Timber',def.wood],['Iron',def.metal])
+    str+=small(stage>=2?'Claim held. Deposits added to camps and iron works. Two new sites are open.':'Securing the district gives camps and iron works access to the new deposits.')
+  }
+  if(order)str+=pending(c,id)
+  else if(stage===3)str+=option('building:'+id,'Manage intake','Check pumping shifts and header tank.','water')
+  else {
+    const tech=stage===0?'survey':stage===2?'pipes':null
+    if(tech&&!S.tech[tech])str+=option('study:'+tech,'Research '+studies[tech].name,'Required to proceed.','research',true)
+    else str+=task('voyage:'+i,['Send surveyors','Secure the claim','Run pressure main'][stage],[expeditionCost,claimCost,pipeCost][stage],S,
+      ['Dispatch builders or a Clicker to the rim.','Recover materials and stake two building sites.','Build a pump house and trunk line. Two workers needed.'][stage],true)
+  }
+  str+=actions(action('frontier','All districts'),action('locate:region:'+i,'Watch site',false,'focus'))
+  return str
+}
+function personSheet(app,p){
+  const {c,page}=app,S=c.S
+  if(!p)return para('This resident is no longer in the valley.')+actions(action('memorial','Memorial'))
+  if(page.tab==='Post'){
+    let body=para('Choose a new assignment. Changing trades costs some experience.')
+    if(p.post!=null)body+=row('transfer:'+p.id+':free','Release to building crew',icon('build'))
+    for(const b of S.buildings.filter(b=>types[b.type].crew&&b.progress==null&&p.post!==b.id)){
+      body+=row('transfer:'+p.id+':'+b.id,strong(nameOf(b))+sub(b.assigned+'/'+types[b.type].crew+' posts filled'),icon(symbol[b.type]))
+    }
+    return body
+  }
+  const home=c.byId(p.homeId)
+  let body=kicker(role(p)+' · '+skills(p))+para(p.observedNote)+
+    stats(['Health',fmt(p.health)+'%',p.health<60?'bad':''],['Trust',fmt(p.trust)+'%'],['Here since','Day '+p.joined])+
+    actions(action('follow:'+p.id,'Follow',true,'focus'),action('tab:Post','Reassign'))+
+    (home?row('building:'+home.id,strong(nameOf(home))+sub('Home · Plot '+home.id),icon('home')):option('plan:frontier','Needs a roof','Sleeping outside harms health and trust.','home'))
+  if(p.post!=null)body+=row('building:'+p.post,strong(nameOf(c.byId(p.post)))+sub('Workplace'),icon('wrench'))
+  if(p.health<86&&!p.sick)body+=option('rest:'+p.id,'Grant a day off','Rest at home to recover.','heart')
+  if(p.history.length)body+=h('Notebook')+p.history.map(a=>small('Day '+a.day+' · '+a.text)).join('')
+  if(home)body+=h('At home with')+S.people.filter(a=>a.homeId===p.homeId&&a!==p).map(a=>face(a,false)).join('')
+  return body
+}
+function resources(app){
+  const {c,page}=app,S=c.S
+  let body=small('In store / capacity · change over the last day. Before the first midnight, change is an estimate.')
+  for(const k of names){
+    const n=net(S,k)
+    body+=row('resources:'+k,strong(goods[k])+' '+fmt(S.res[k])+' / '+c.cap(k)+meter(S.res[k]/c.cap(k),k==='water'?'cool':''),icon(k),'<b class="'+(n<0?'bad':'good')+'">'+signed(n)+'</b>')
+    if(k===page.id){
+      const text={
+        water:'The drill draws from a finite aquifer. Keep the boiler fueled. Connect frontier intakes before year two.',
+        food:'One meal per person each day. '+fmt(S.stocks.herd)+' game left. Farms use water but never exhaust the land.',
+        wood:fmt(S.stocks.wood)+' standing timber. The boiler can burn up to six daily. Research coppicing to regrow trees.',
+        metal:fmt(S.stocks.metal)+' left in local seams. The Master Clicker also salvages iron between orders.',
+        parts:'The workshop turns timber and iron into parts when not researching. Save five for a breakdown.'
+      }
+      body+=small(text[k])
+      body+=actions(action(({water:'well',food:'plan:farm',wood:'frontier',metal:'plan:mine',parts:'research'})[k],({water:'Heartwell',food:'Plant a farm',wood:'Explore',metal:'Iron works',parts:'Workshop'})[k]),action('people:Shifts','Shifts'))
+    }
+  }
+  return body+actions(action('jobs','Work queue'),action('ledger','Journal'))
+}
+function fleet(app){
+  const {c}=app,S=c.S
+  let body=small('The Master handles orders around the clock. A specialized machine stays at its workplace.')
+  for(const f of S.clickers)body+=row('clicker:'+f.id,strong(rigs[f.rig].name+' · '+String(f.id+1).padStart(2,'0'))+sub(f.note)+meter(f.cond/100,f.cond<35?'warn':'ok'),icon('fleet'),fmt(f.cond)+'%')
+  body+=h('Assembly')
+  if(S.frame)body+=para('Building frame '+(S.clickers.length+1))+meter(S.frame.done/89)+small('Staff the foundry to keep assembly moving.')
+  else if(!c.count('fabrication'))body+=option('plan:fabrication','Clicker foundry','Assemble up to six machines.','build')
+  else body+=task('frame','Assemble a frame',frameCost,S,'89 hours of foundry labor.')
+  return body+actions(action('jobs','Work queue'))
+}
+function machine(app,f) {
+  const {c}=app,S=c.S
+  if(app.page.tab==='Rigs'){
+    let str=small('Fit a specialist tool for two parts. The Master, Hauler and Fitter rigs are free.')
+    for(const [k,r] of Object.entries(rigs)){
+      if(r.type&&!S.tech.rigs)continue
+      if(r.type){
+        const works=S.buildings.filter(b=>b.type===r.type&&b.progress==null)
+        for(const b of works)str+=option('fit:'+f.id+':'+k+':'+b.id,r.name+' · '+nameOf(b)+' '+b.id,r.action,symbol[b.type])
+      }else str+=option('fit:'+f.id+':'+k,r.name,r.action,'fleet')
+    }
+    if(!S.tech.rigs)str+=option('study:rigs','Swappable rigs','Unlock harvesting, excavation and agriculture.','research')
+    return str
+  }
+  return kicker(f.note)+para(rigs[f.rig].action)+line('Condition',fmt(f.cond)+'%')+meter(f.cond/100,f.cond<35?'warn':'ok')+
+    actions(action('watch:'+f.id,'Follow',true,'focus'),action('tab:Rigs','Fit rig'))+
+    (f.cond<92?task('repair:'+f.id,'Overhaul',patchCost,S,'Send builders with the parts.'):'')+actions(action('jobs','Work queue'))
+}
+function council(app){
+  const {c}=app,S=c.S
+  if(S.won)return para('On day '+S.won+' the council took the keys. Your outpost became a free settlement.')+stats(['Residents',S.people.length],['Summers',S.summers],['Remembered',S.memorial.length])+actions(action('retire','Retire',true),action('close','Keep playing'))
+  return para('Live through two summers. Give the council a healthy town that can run without you for six straight days.')+
+    meter(S.stable/144,'cool')+small('Independent for '+(S.stable/24).toFixed(1)+' of 6 days')+
+    (c.online('office')?toggle('delegate','Delegate to council','Automatically manages shifts, normal rations, gates and supply orders.',S.council):option(S.tech.charter?'plan:office':'study:charter','Valley charter','Unlock council stewardship.','book'))+
+    h('Conditions')+c.charter().map(([t,n,goal])=>'<div class="row '+(n>=goal?'good':'')+'">'+icon(n>=goal?'check':'flag')+'<span class="grow">'+t+'</span>'+(goal>1?fmt(n)+'/'+goal:'')+'</div>').join('')+
+    actions(action('ledger','Journal'),action('memorial','Memorial'))
+}
+function journal(app){
+  const {c,page}=app,S=c.S
+  let body=''
+  if(page.name==='memorial'){
+    return S.memorial.length?S.memorial.map(p=>'<div class="row">'+portrait(p.modelIndex)+'<span class="grow">'+strong(p.name)+sub(p.role+' · Day '+p.day)+'</span></div>').join(''):para('No names carved here. Everyone who came to the valley is still with us.')
+  }
+  if(page.name==='ledger')return S.log.map(a=>'<div class="row"><span class="grow">'+kicker('Day '+a.day+' · '+time(a.hour))+'<span class="'+a.tone+'">'+a.text+'</span></span></div>').join('')
+  if(page.name==='forecast'){
+    body+=para('Double Noon lasts ten days. Twin suns increase thirst and heat stress. Dust slows travel and work.')
+    for(let i=0;i<7;i++){
+      const d=S.day-1+i,weatherDay=weather(d+14/24)
+      const wind=storms.some(s=>s.from<d%48+1&&s.from+s.duration>d%48)
+      body+='<div class="row">'+icon(wind?'dust':'sun')+'<div class="grow">'+strong(i===0?'Today':'Day '+(d+1))+sub(weatherDay.season+(wind?' · Dust storm':''))+'</div><b class="'+(weatherDay.temp>=40?'bad':'')+'">'+Math.round(weatherDay.temp)+'°C</b></div>'
+    }
+    return body+actions(action('people:Orders','Heat orders'),action('plan:shade','Mist arbor'))
+  }
+  if(page.name==='jobs'){
+    body+=small('Free builders split between the first two orders. Master Clickers take the first, even at night.')
+    for(const [i,j] of S.jobs.entries()){
+      body+=box('<h3>'+j.label+'</h3>'+meter(j.done/j.work)+small(pc(j.done/j.work)+' · '+j.crew+' builders'+(j.rig?' + Clicker':'')+' · '+Math.ceil(j.work-j.done)+' hours of labor left')+
+      actions(action('locate:job:'+j.uid,'Watch'),i?action('priority:'+j.uid,'First'):'',action('cancel:'+j.uid,'Cancel')))
+    }
+    return body+(!S.jobs.length?para('The crew has no pending orders.'):'')+actions(action('build','Start building'),action('people:Shifts','Assign shifts'))
+  }
+  if(page.name==='trade'){
+    body+=para('The High Noon line stops every six days at 08:00. Free beds and trust bring new workers.')+line('Next stop',c.trainHere()?'At platform':'Day '+(S.day+c.nextTrain()))+
+      toggle('policy:gates','Close the gates','No new arrivals.',S.policy.gates)
+    if(S.skip)body+=need('Skipping '+S.skip+' trains for repairs.')
+    if(!c.online('station'))return body+option('plan:station','High Noon depot','Staff one to start trading.','rail')
+    for(const [key,t] of Object.entries(trades))body+=option('tradeSet:'+key,t.name,(c.costText(t.give)||'Free')+' for '+c.costText(t.take),S.trade===key?'check':'case',S.trade===key)
+    return body
+  }
+}
+const pages={
+  build:['Construction','build',['Shelter','Supply','Works']],people:['Our people','people',['Residents','Shifts','Orders']],
+  well:['Heartwell','well',['Plant','Sources','Upgrades']],research:['Research','research',['Life','Industry','Water','Council']],
+  fleet:['Clicker fleet','fleet'],frontier:['Beyond the rim','frontier'],region:['','frontier'],
+  council:['Independence','book'],menu:['Almond Valley','well'],forecast:['Seven-day forecast','sun'],
+  jobs:['Work queue','build'],ledger:['Valley journal','book'],trade:['High Noon line','rail'],
+  memorial:['In memory','heart'],resources:['Stock ledger','case'],person:['','people',['Life','Post']],
+  building:['','home',['Site','Crew','Improve']],clicker:['','fleet',['Frame','Rigs']],
+  plan:['','build'],study:['','research']
+}
+export function sheet(app) {
+  const {page:p,c}=app,S=c.S
+  let [title,key,options]=pages[p.name],pic=icon(key),text='',strap='Year '+S.year+' · Day '+S.day
+  if(options&&!p.tab)p.tab=options[0]
+  switch(p.name) {
+    case 'well':text=waterworks(app);strap='Groundwater · '+pc(S.hw.aq/S.hw.size);break
+    case 'people':text=roster(app);strap='Outpost · '+S.people.length+' residents';break
+    case 'building':{
+      const b=c.byId(p.id)
+      if(!b)return header('Reclaimed','Empty site',icon('build'))
+      title=nameOf(b);strap='Plot '+b.id+' · Level '+b.lv;pic=icon(symbol[b.type])
+      text=deed(app);break
+    }
+    case 'person':{
+      const person=c.person(p.id)
+      if(person){title=person.name;pic=portrait(person.modelIndex);strap=role(person)}
+      text=personSheet(app,person);break
+    }
+    case 'resources':text=resources(app);break
+    case 'fleet':text=fleet(app);break
+    case 'clicker':{
+      const f=S.clickers[p.id];title=rigs[f.rig].name+' Clicker'
+      strap='Frame '+String(f.id+1).padStart(2,'0');text=machine(app,f);break
+    }
+    case 'region':title=regions[p.id].name;text=region(app);strap='Frontier · '+['Unknown','Surveyed','Secured','Connected'][S.regions[p.id].stage];break
+    case 'frontier':
+      text=para('Find water before the old vein runs dry. Survey a district, secure it, then run a pressure main.')+
+        S.regions.map((r,i)=>row('region:'+i,strong(regions[i].name)+sub(r.stage?regions[i].source+' · '+regions[i].water+' water / shift':'Unsurveyed'),icon(r.stage?'water':'frontier'),['Survey','Secure','Pipe','Online'][r.stage])).join('')+
+        h('Local deposits')+stats(['Standing timber',fmt(S.stocks.wood)],['Iron in seams',fmt(S.stocks.metal)],['Game',fmt(S.stocks.herd)])+
+        actions(action('trade','Railway',false,'rail'),action('map','View map',true,'map'))
+      break
+    case 'build':
+      strap=p.plot!=null?'Plot '+p.plot+' · choose a plan':S.spare+' available builders'
+      text=(p.plot!=null?small('Construction at this site takes workers away from other orders.'):'')+
+        buildTypes.filter(k=>types[k].group===p.tab).map(k=>{
+          const d=types[k],locked=d.tech&&!S.tech[d.tech]
+          return row('plan:'+k,strong(d.name)+sub(locked?'Requires '+studies[d.tech].name:d.desc.split('. ')[0])+(!locked?cost(d.cost,S):''),icon(symbol[k]))
+        }).join('')+actions(action('jobs','Work queue · '+S.jobs.length))
+      break
+    case 'plan':{
+      const def=types[p.id],locked=def.tech&&!S.tech[def.tech]
+      title=def.name;pic=icon(symbol[p.id]);strap=def.group+' · '+(p.plot?'Plot '+p.plot:'Building plan')
+      text=para(def.desc)+stats(['Labor',def.work+' h'],['Crew',def.crew||'None'],['Free builders',S.spare])+
+        h('Materials')+cost(def.cost,S)+need(c.shortage(def.cost))+
+        (locked?option('study:'+def.tech,'Research '+studies[def.tech].name,'Needed to build this structure.','research',true):actions(action('place:'+p.id,'Choose site',true,'focus')))
+      break
+    }
+    case 'research':{
+      strap='Workshop · '+Object.keys(S.tech).length+' / '+Object.keys(studies).length
+      text=S.study?box(studyItem(S.study.key,S,c)):small('Engineers pause parts production during research. Estimates assume three engineers on a regular shift.')
+      text+=Object.entries(studies).filter(([k,v])=>v.branch===p.tab&&k!==S.study?.key).map(([k])=>studyItem(k,S,c)).join('')
+      if(p.tab==='Council')text+=actions(action('council','Victory conditions'))
+      break
+    }
+    case 'study':{
+      const t=studies[p.id],active=S.study?.key===p.id
+      title=t.name;strap=t.branch+' · '+t.hours+' hours of study'
+      text=para(t.text)
+      if(S.tech[p.id])text+=kicker('Researched')
+      else if(active)text+=meter(S.study.done/t.hours)+small(pc(S.study.done/t.hours)+' complete. Idle the study to resume making parts.')+
+        actions(action('endStudy','Abandon · 65% refund'))
+      else{
+        let issue=c.techBlock(p.id)
+        text+=h('Research cost')+cost(t.cost,S)+need(issue)
+        for(const key of [t.needs,...(t.also||[])].filter(k=>k&&!S.tech[k]))text+=row('study:'+key,studies[key].name,icon('research'))
+        if(!issue)text+=actions(action('begin:'+p.id,'Begin research',true,'research'))
+        if(S.study)text+=actions(action('study:'+S.study.key,'Current research'))
+      }
+      break
+    }
+    case 'council':text=council(app);break
+    case 'menu':
+      strap='Ashes × Aether · Heartwell Crossing'
+      text=option('council','The charter','Earn independence and retire.','book')+
+        row('jobs','Work queue · '+S.jobs.length,icon('build'))+row('ledger','Journal',icon('book'))+
+        row('forecast','Forecast',icon('sun'))+row('trade','Rail schedule',icon('rail'))+
+        toggle('audio','Sound','Wind, steel and strings',app.sound.enabled)+toggle('lite','Battery saver','Lower resolution and fewer shadows.',app.lite)+
+        actions(action('save','Save now'),action('clean','Hide controls'))+
+        small(app.saveError?'Storage unavailable. Keep this tab open.':'Autosaved on this device. Time stops when you leave.')+
+        h('Field controls')+small('Drag to pan. Pinch to zoom and twist to orbit. On desktop, scroll to zoom and right-drag to orbit. Tap people, machinery, buildings or open ground. Use the map to reach the rim.')+
+        actions(action('reset','New crossing'),action('close','Return',true))
+      break
+    default:text=journal(app)
+  }
+  return header(strap,title,pic,app.stack.length>0)+(options?tabs(options,p.tab):'')+'<div class="scroll">'+text+'</div>'
+}
+export function placement(app) {
+  const {place:p,c}=app,d=types[p.type],pt=plots[p.id]
+  const issue=pt?c.canBuild(p.type,p.id):c.shortage(d.cost)
+  return '<div class="strip">'+icon(symbol[p.type])+'<div class="grow"><h3>'+d.name+'</h3>'+cost(d.cost,c.S)+'</div>'+
+    tile('close','close','Cancel placement')+'</div><div class="split"><span class="small grow">'+
+    (issue||(!pt?'Tap a marked plot. Drag to move.':'Plot '+p.id+' · '+(pt.r<25?'Inner ring':pt.outpost?'Frontier':'Outer ring')+'<br>'+(c.shaded({id:p.id})?'Mist coverage':'Open to heat')))+
+    '</span>'+(pt?action('confirmSite','Build here',true,'check'):'')+'</div>'
+}
+export function dialog(app) {
+  const {c}=app,S=c.S
+  if(S.lost)return use(app,'The crossing fell',S.lost+' You held on for '+S.day+' days.',actions(action('review','See the valley'),action('restart','Try again',true)))
+  if(S.ending||S.retired)return header('Year '+S.year+' · Day '+S.day,S.retired?'Your watch is over':'A free valley',icon('well'),false,false)+
+    '<div class="scroll">'+para('This morning the council opened the sluices without asking. The baker sent breakfast to the early shift. Nobody knocked on your door.')+
+    stats(['Residents',S.people.length],['Double Noons',S.summers],['Lost',S.memorial.length])+
+    para(S.retired?'You left the seal on the table. The valley kept turning.':'Six days in balance. The crossing belongs to the people who built it.')+
+    actions(S.retired?action('reset','New crossing'):action('retire','Retire'),action('continue',S.retired?'Return to town':'Keep playing',true))+'</div>'
+  if(S.incident){
+    const d=dilemmas[S.incident]
+    return header('Day '+S.day+' · A decision',d.title,portrait(d.source),false,false)+'<div class="scroll">'+para(d.text)+
+      d.choices.map((o,i)=>option('resolve:'+i,o.label,o.detail+(c.shortage(o.cost)?' '+c.shortage(o.cost):''))).join('')+'</div>'
+  }
+  if(app.confirm?.name==='remove')return use(app,'Dismantle site?','Workers and residents will leave the site. You can rebuild on this plot.',actions(action('deny','Keep'),action('removeNow:'+app.confirm.id,'Dismantle',true)))
+  return use(app,'Start again?','The current crossing and its local save will be replaced.',actions(action('deny','Go back'),action('restart','New crossing',true)))
+}

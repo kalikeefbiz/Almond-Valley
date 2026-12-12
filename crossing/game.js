@@ -10,7 +10,7 @@ import {weather,seasonalEvents,dilemmas,train,daybreak,checks,verdict} from './s
 // an autosave never change which shift or weather event comes next.
 export const STEP=.25
 export const SAVE='almond-valley.crossing.1'
-export const DAY_SECONDS=54
+export const DAY_SECONDS=90
 export class Crossing {
   constructor(saved=null) {
     initPeople(this)

@@ -1,3 +1,5 @@
+import {scaffold,extras,lodge,headworks,trunk} from './structures.js'
+import {attachments,dress,operate} from './fleet.js'
 import {effects} from './air.js'
 import * as T from 'three'
 import {createHeartwell} from './heartwell/machine.js'
@@ -50,64 +52,167 @@ export class View {
     scene.add(this.well.root)
     this.buildings=new Map()
     this.models=new Map()
+    this.motion=new WeakMap()
     this.fleet=[]
+    this.ring=new T.RingGeometry(.943,1,64).rotateX(-Math.PI/2)
+    this.haloMat=new T.MeshBasicMaterial({transparent:true,opacity:.89,depthWrite:false,toneMapped:false})
+    this.ghostMat=new T.MeshBasicMaterial({transparent:true,opacity:.34,depthWrite:false,toneMapped:false})
     this.t=0;this.lastShadow=-1
+  }
+  reset(S){
+    for(const obj of this.buildings.values())obj.removeFromParent()
+    this.buildings.clear()
+    for(const f of this.fleet)f.root.removeFromParent()
+    this.motion=new WeakMap()
+    this.fleet=[]
+    this.sync(S)
+  }
+  setQuality(lite){
+    this.lite=lite
+    this.gpu.shadowMap.enabled=!lite
+    this.resize()
   }
   resize() {
     this.camera.resize()
     const {w,h}=this.camera
-    this.gpu.setPixelRatio(Math.min(2,window.devicePixelRatio,Math.sqrt(2170000/(w*h))))
+    this.gpu.setPixelRatio(Math.min(this.lite?1.1:2,window.devicePixelRatio,Math.sqrt((this.lite?840000:2170000)/(w*h))))
     this.gpu.setSize(w,h,false)
   }
   async load(S) {
     await Promise.all([
-      loadSettlers(96).then(h=>{this.humans=h;for(const m of h)this.scene.add(m.mesh)}),
+      loadSettlers(90).then(h=>{this.humans=h;for(const m of h)this.scene.add(m.mesh)}),
       loadMasterClicker(import.meta.env.BASE_URL+'models/master_clicker.glb','pbr').then(c=>this.clicker=c),
-      ...S.buildings.filter(b=>b.id).map(b=>this.asset(b.type))
+      ...S.buildings.filter(b=>b.id).map(b=>this.asset(b.type,b.lv,b.id))
     ])
+    this.gear=attachments()
+    this.plans={shore:scaffold(),extra:extras(),trunk:trunk(),sources:[0,1,2,3].map(headworks)}
     this.sync(S)
   }
-  asset(type) {
-    if(!this.models.has(type))this.models.set(type,loadBuildingModel(type).then(m=>{
-      const bb=m.geo.boundingBox.getSize(new T.Vector3())
-      m.scale=7.44/Math.max(bb.x,bb.z)
-      return m
-    }))
-    return this.models.get(type)
+  asset(type,lv=1,id=1) {
+    const slug=type==='frontier'?type+lv+'-'+id%3:type
+    if(!this.models.has(slug)){
+      let result
+      if(type==='intake')result={geo:this.plans?.sources[3]||headworks(3),material:this.mat,scale:1}
+      else if(type==='frontier')result={geo:lodge(lv,id%3),material:this.mat,scale:1}
+      else result=loadBuildingModel(type).then(m=>{
+        const bb=m.geo.boundingBox.getSize(new T.Vector3())
+        m.scale=7.44/Math.max(bb.x,bb.z)
+        return m
+      })
+      this.models.set(slug,Promise.resolve(result))
+    }
+    return this.models.get(slug)
   }
   sync(S) {
     this.S=S
+    this.revision=S.revision
     this.ground(S.buildings,this.dressing.lamps)
+    for(const [id,body] of this.buildings){
+      const b=S.buildings.find(b=>b.id===id)
+      if(!b||body.userData.key!==this.signature(b,S)){
+        body.removeFromParent()
+        this.buildings.delete(id)
+      }
+    }
     for(const b of S.buildings){
       if(b.id===0||this.buildings.has(b.id))continue
       const p=plots[b.id],body=new T.Group()
+      body.userData.key=this.signature(b,S)
       this.buildings.set(b.id,body)
       body.position.set(p.x,0,p.z)
       body.rotation.y=p.rot
       this.scene.add(body)
-      this.asset(b.type).then(({geo,material,scale})=>{
+      if(b.progress!=null||S.jobs.some(j=>j.id===b.id&&j.kind==='upgrade')){
+        body.add(new T.Mesh(this.plans.shore,this.mat))
+      }
+      this.asset(b.type,b.lv,b.id).then(({geo,material,scale})=>{
+        if(!body.parent)return
         const m=new T.Mesh(geo,material)
         m.scale.setScalar(scale)
         m.receiveShadow=m.castShadow=true
         body.add(m)
-        if(b.type!=="warehouse")body.userData.smoke=[p.x,geo.boundingBox.max.y*scale*.934,p.z]
+        if(b.lv>1&&b.type!=='frontier')body.add(new T.Mesh(this.plans.extra,this.mat))
+        body.userData.built=m
+        body.userData.scale=scale
+        if(b.progress!=null)m.scale.y=.02
+        else if(!['warehouse','farm','shade','intake','watertower'].includes(b.type)){
+          const v=geo.userData.smoke?.[0]||[0,geo.boundingBox.max.y*.97,0]
+          body.userData.smoke=body.localToWorld(new T.Vector3(...v).multiplyScalar(scale)).toArray()
+        }
         this.lastShadow=-1
       })
     }
+    for(const obj of this.pipes||[])obj.removeFromParent()
+    this.pipes=[]
+    S.regions.forEach((r,i)=>{
+      const id=41+i*3,p=plots[id]
+      const m=new T.Mesh(r.stage<3?this.plans.sources[r.stage]:this.plans.trunk,this.mat)
+      m.userData.source=id
+      if(r.stage===3)m.rotation.y=p.a
+      else {m.rotation.y=p.rot;m.position.set(p.x,0,p.z)}
+      m.receiveShadow=true;m.castShadow=true
+      this.scene.add(m)
+      this.pipes.push(m)
+    })
     this.lastShadow=-1
   }
-  actors(S,dt){
+  signature(b,S){
+    return b.type+b.lv+':'+(b.progress==null)+':'+S.jobs.some(j=>j.id===b.id&&j.kind==='upgrade')
+  }
+  select(p,kind,valid=true,type=null){
+    if(this.halo)this.halo.removeFromParent()
+    if(this.ghost){this.ghost.removeFromParent();this.ghost=null}
+    this.selection=p
+    if(!p)return
+    const radius=kind==='person'?.91:kind==='clicker'?3.21:p.id===0?14:4.73
+    this.halo=new T.Mesh(this.ring,this.haloMat)
+    this.halo.scale.setScalar(radius)
+    this.haloMat.color.set(valid?type?0x85ffc0:0xffca51:0xff542f)
+    this.scene.add(this.halo)
+    if(type)this.asset(type,1,p.id).then(({geo,scale})=>{
+      if(this.selection!==p)return
+      this.ghost=new T.Mesh(geo,this.ghostMat)
+      this.ghostMat.color.copy(this.haloMat.color)
+      this.ghost.scale.setScalar(scale)
+      this.ghost.rotation.y=p.rot
+      this.ghost.position.set(p.x,.07,p.z)
+      this.scene.add(this.ghost)
+    })
+  }
+  beforeStep(S){
+    for(const p of [S.people,S.clickers].flat()){
+      const state=this.motion.get(p)||{phase:0,x:p.x,z:p.z,face:p.face}
+      state.px=p.x;state.pz=p.z
+      this.motion.set(p,state)
+    }
+  }
+  pose(p,dt,alpha,isRig=false){
+    const v=this.motion.get(p)
+    if(!v)return p
+    const x=v.px+(p.x-v.px)*alpha,z=v.pz+(p.z-v.pz)*alpha
+    const d=Math.hypot(v.x-x,v.z-z)
+    v.moving=d>.0003
+    const delta=p.face-v.face
+    v.face+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-dt*14))
+    // The fast clocks intentionally abbreviate long walks. Cap animation rate
+    // at a readable gait rather than sampling many cycles per frame.
+    v.phase+=Math.min(isRig?11*dt:dt*31,d*(isRig?2.51:10))
+    v.x=x;v.z=z;v.stride=v.phase
+    return v
+  }
+  actors(S,dt,alpha){
     if(!this.humans)return
     for(const h of this.humans)h.mesh.count=0
     for (const p of S.people) {
       const h=this.humans[p.modelIndex]
       const index=h.mesh.count++
-      obj.position.set(p.x,0,p.z)
-      obj.rotation.set(0,p.face,0)
+      const pose=this.pose(p,dt,alpha)
+      obj.position.set(pose.x,0,pose.z)
+      obj.rotation.set(0,pose.face,0)
       obj.scale.setScalar((1.65+p.modelIndex%3*.047)/HEIGHT)
       obj.updateMatrix()
       h.mesh.setMatrixAt(index,obj.matrix)
-      h.frame.setX(index,p.moving?p.stride%FRAMES:FRAMES)
+      h.frame.setX(index,pose.moving?pose.stride%FRAMES:FRAMES)
     }
     for(const h of this.humans){
       h.mesh.instanceMatrix.needsUpdate=true
@@ -116,13 +221,16 @@ export class View {
     for (const [i,c] of S.clickers.entries()){
       if(!this.fleet[i]){
         const rig=this.fleet[i]=this.clicker.instantiate()
+        dress(rig,this.gear,this.mat)
         rig.root.scale.setScalar(1.49)
         this.scene.add(rig.root)
       }
       const inst=this.fleet[i]
-      inst.root.position.set(c.x,0,c.z)
-      inst.root.rotation.y=c.face
-      poseMasterClicker(inst,{walk:c.stride,moving:c.moving,act:this.t,acting:c.acting,broken:c.broken,carry:false,dt})
+      operate(inst,c,this.t)
+      const pose=this.pose(c,dt,alpha,true)
+      inst.root.position.set(pose.x,0,pose.z)
+      inst.root.rotation.y=pose.face
+      poseMasterClicker(inst,{walk:pose.stride,moving:pose.moving,act:this.t,acting:c.acting,broken:c.broken,carry:!!c.cargo,dt})
     }
   }
   illuminate(hour,heat,dust) {
@@ -148,12 +256,25 @@ export class View {
     U.uRim.value.set(0xffbd84).multiplyScalar(.1*day+.04)
     U.uTime.value=this.t
   }
-  render(S,dt) {
+  render(S,dt,alpha=1) {
+    if(this.revision!==S.revision)this.sync(S)
+    for(const b of S.buildings)if(b.progress!=null){
+      const info=this.buildings.get(b.id)?.userData
+      if(info?.built)info.built.scale.y=info.scale*(.04+.96*b.progress)
+    }
+    if(this.selection){const target=this.motion.get(this.selection)||this.selection;this.halo.position.set(target.x,.112,target.z)}
+    const train=this.dressing.train
+    let crossing=((S.day+2)%6)*24+S.hour
+    if(S.day===1)train.position.x=-4+(S.hour-6.25)*17
+    else train.position.x=crossing<8?15-22*(8-crossing):15+22*Math.max(0,crossing-14)
+    train.visible=Math.abs(train.position.x)<148
+    this.dressing.grove.count=Math.max(2,Math.floor(this.dressing.grove.instanceMatrix.count*Math.min(1,S.stocks.wood/310)))
     this.t+=dt
+    if(this.camera.follow)this.camera.tracking=this.motion.get(this.camera.follow)
     this.camera.update(dt)
     this.illuminate(S.hour,S.heat,S.dust)
     this.well.update(dt,S.machine)
-    this.actors(S,dt)
+    this.actors(S,dt,alpha)
     this.effects(this.t,S,this.dressing,this.buildings,this.canvas.height)
     if(this.t-this.lastShadow>.24){
       this.gpu.shadowMap.needsUpdate=true
@@ -163,12 +284,13 @@ export class View {
   }
   pick(x,y) {
     const pointer=this.camera.pointer(x,y)
-    const targets=[this.well.root,...this.buildings.values(),...this.fleet.map(f=>f.root)]
+    const targets=[this.well.root,...this.buildings.values(),...this.pipes,...this.fleet.map(f=>f.root)]
     const hit=pointer.intersectObjects(targets,true)[0]
     let distance=hit?.distance??1e6,result=null
     if(hit){
       let root=hit.object
       while(root.parent&&root.parent!==this.scene)root=root.parent
+      if(root.userData.source)result={kind:'source',id:root.userData.source}
       if(root===this.well.root)result={kind:'building',id:0}
       for(const [id,m] of this.buildings)if(m===root)result={kind:'building',id}
       const i=this.fleet.findIndex(f=>f.root===root)
@@ -176,10 +298,10 @@ export class View {
     }
     let score=Infinity
     for(const p of this.S.people){
-      const center=this.camera.project(p,1)
+      const center=this.camera.project(this.motion.get(p)||p,1)
       if(!center.visible)continue
       const d=range({x,z:y},{x:center.x,z:center.y})
-      const depth=this.camera.cam.position.distanceTo(vec.set(p.x,1,p.z))
+      const pose=this.motion.get(p)||p, depth=this.camera.cam.position.distanceTo(vec.set(pose.x,1,pose.z))
       if(d<Math.max(12,350/depth)&&d<score&&depth<distance+1){result={kind:'person',id:p.id};score=d}
     }
     if (result)return result

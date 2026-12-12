@@ -109,13 +109,18 @@ export class SurveyCamera {
   }
   update(dt) {
     const v=this.now,t=this.to
-    if(this.follow){t.x=this.follow.x;t.z=this.follow.z}
+    if(this.follow){const track=this.tracking||this.follow;t.x=track.x;t.z=track.z}
     const k=1-Math.exp(-dt*(this.preset?5:9))
     for (const f in t) {
       let delta=t[f]-v[f]
       if(f==='yaw')delta=wrap(delta)
       v[f]+=Math.abs(delta)>.0001?delta*k:delta
     }
+    const narrow=this.w<=890&&!(this.h<=610&&this.w>this.h)
+    this.shift=(this.shift||0)+((this.offset?1:0)-(this.shift||0))*k
+    if(this.shift>.0001)this.cam.setViewOffset(this.w,this.h,
+      narrow?0:-this.shift*Math.min(this.w*.24,214),narrow?this.shift*this.h*.167:0,this.w,this.h)
+    else if(this.cam.view?.enabled)this.cam.clearViewOffset()
     const d=v.r*Math.cos(v.pitch)
     this.cam.position.set(v.x+Math.sin(v.yaw)*d,v.y+Math.sin(v.pitch)*v.r,v.z+Math.cos(v.yaw)*d)
     this.cam.lookAt(v.x,v.y,v.z)

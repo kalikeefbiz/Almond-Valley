@@ -1,0 +1,144 @@
+import {goods,names} from './book.js'
+import {plots,sourceId,regions} from './land.js'
+import {icon,portrait,time,btn,tile,signed,fmt,kicker,header,stats,action,actions} from './widgets.js'
+import {outlook,net} from './adviser.js'
+import {sheet,dialog,placement} from './sheets.js'
+
+const el=id=>document.getElementById(id)
+const put=(id,html)=>{
+  const box=el(id)
+  if(box._last!==html){box.innerHTML=html;box._last=html}
+}
+const modes=[['build','Build'],['people','People'],['well','Heartwell'],['research','Research'],['frontier','Frontier']]
+export const speeds=[0,1,3,8]
+export class HUD{
+  constructor(app){
+    this.app=app
+    this.root=el('hud')
+    this.root.innerHTML=`
+      <div id="markers"></div>
+      <div id="head">
+        <button id="brand" class="plate" data-act="council" title="Valley charter"><span class="flag">${icon('well')}</span>
+          <span><b>ALMOND VALLEY</b><small id="calendar"></small></span>
+        </button>
+        <div id="stocks" class="plate"></div>
+        <div id="time" class="plate"><span id="hour"></span>${['pause','play','fast','faster'].map((k,i)=>btn('speed:'+i,icon(k),'',i?'Speed ×'+speeds[i]:'Pause')).join('')}</div>
+        ${tile('menu','menu','Menu')}
+      </div>
+      <button class="plate" id="weather" data-act="forecast"></button>
+      <div id="tools">
+       <button data-act="fleet" class="tile" aria-label="Clicker fleet">${icon('fleet')}<em id="fleetCount"></em></button>
+       ${tile('map','map','Overhead map')}${tile('orbit','spin','Orbit right')}${tile('home','focus','Heartwell view')}
+       ${tile('in','plus','Zoom in','zoom')}${tile('out','minus','Zoom out','zoom')}
+      </div>
+      <div id="dispatch"></div>
+      <nav id="controls" class="plate">${modes.map(([key,label])=>btn(key,(key==='well'?'<span class="badge">'+icon(key)+'</span>':icon(key))+'<span>'+label+'</span>','command')).join('')}</nav>
+      <aside id="panel" hidden></aside>
+      <aside id="placement" hidden></aside>
+      <div id="veil" hidden><div id="dialog" role="dialog" aria-modal="true"></div></div>
+      <div id="snack" hidden role="status"></div>
+      ${tile('restore','hide','Restore controls')}
+    `
+    this.root.querySelector('[data-act="restore"]').id='restore'
+    el('restore').hidden=true
+    this.root.addEventListener('click',e=>{
+      const btn=e.target.closest('[data-act]')
+      if(btn){this.app.command(btn.dataset.act);e.stopPropagation()}
+    })
+    this.pins=[]
+  }
+  toast(text){
+    clearTimeout(this.timeout)
+    el('snack').textContent=text
+    el('snack').hidden=false
+    this.timeout=setTimeout(()=>el('snack').hidden=true,3300)
+  }
+  refresh(){
+    const app=this.app,c=app.c,S=c.S,p=app.page
+    const index=app.rate()
+    const modal=!!app.modal()
+    this.root.classList.toggle('clean',app.clean&&!modal)
+    el('restore').hidden=!app.clean
+    put('hour',time(S.hour))
+    Array.from(el('time').querySelectorAll('button')).forEach((b,i)=>{
+      b.classList.toggle('lit',i===index)
+      b.setAttribute('aria-pressed',i===index)
+    })
+    put('calendar','Day '+S.day+' &nbsp;·&nbsp; '+S.season)
+    put('stocks',names.concat('people').map(key=>{
+      const pop=key==='people'
+      let n=pop?S.people.length:fmt(S.res[key])
+      const trend=net(S,key)
+      let label=pop?fmt(S.trust)+'%':signed(trend)
+      const status=pop?(S.trust<40?'bad':'gold'):trend>0.5?'good':trend<-.5?'bad':''
+      return btn(pop?'people':'resources:'+key,icon(key)+'<span>'+n+'<small class="'+status+'">'+label+'</small></span>','stock',pop?'People and trust':goods[key]+' and daily change')
+    }).join(''))
+    const until=Math.ceil((20-c.doy()+48)%48),hot=S.season==='Double Noon'
+    put('weather','<span class="narrowClock">'+time(S.hour)+' &nbsp;·</span>'+icon(S.dust>.15?'dust':'sun')+'<strong class="'+(S.temp>39?'hot':'')+'">'+Math.round(S.temp)+'°C</strong>'+
+      (S.dust>.15?'Dust storm':hot?'Double Noon · '+Math.ceil(30-c.doy())+'d left':'Double Noon in '+until+'d'))
+    put('fleetCount',String(S.clickers.length))
+    const o=outlook(c)
+    put('dispatch',btn(o.act,(o.face!=null?portrait(o.face):icon(o.key))+
+      '<span>'+kicker(o.danger?'Urgent · '+(o.face===1?'Heartwell':'Outpost'):S.jobs.length?'Work orders':'Valley journal')+
+      '<b>'+o.title+'</b><span class="note">'+o.note+'</span></span>'+icon('next'),'plate '+(o.danger?'urgent':'')))
+    el('controls').querySelectorAll('button').forEach(b=>b.classList.toggle('current',p?.name===b.dataset.act))
+    el('panel').hidden=!p||modal
+    this.root.classList.toggle('reading',!!p)
+    this.root.classList.toggle('placing',!!app.place)
+    el('placement').hidden=!app.place||modal
+    el('veil').hidden=!modal
+    if(p&&!modal){
+      el('panel').classList.toggle('inspect',!!p.inspect)
+      this.writePanel('panel',sheet(app),p)
+    }
+    if(app.place&&!modal)put('placement',placement(app))
+    if(modal)this.writePanel('dialog',dialog(app),app.modal())
+    this.markers()
+  }
+  writePanel(id,html,key){
+    const box=el(id)
+    const scroll=box.querySelector('.scroll')
+    const top=box._key===key?scroll?.scrollTop||0:0
+    box._key=key
+    put(id,html)
+    const n=box.querySelector('.scroll')
+    if(n&&n.scrollTop!==top)n.scrollTop=top
+  }
+  markers(){
+    const {c,place,page}=this.app,S=c.S
+    const pins=[]
+    const add=(tag,p,y,act,ico,label='',kind='')=>pins.push({tag,p,y,act,ico,label,kind})
+    if(place){
+      for(const p of plots){
+        if(!p.id||c.byId(p.id)||p.source)continue
+        if(p.r===33.5&&!S.tech.survey||p.outpost&&S.regions[p.zone].stage<2)continue
+        if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,'plus','','build')
+      }
+    }else if(!page){
+      const repair=S.jobs.find(j=>j.kind==='repair'&&j.id===0)
+      if(S.hw.broken.turA&&!repair)add('west',{x:-5.5,z:2.5},7.6,'well','wrench','','danger')
+      if(S.hw.broken.turB&&!repair)add('east',{x:5.5,z:2.5},7.6,'well','wrench','','danger')
+      for(const j of S.jobs)add(j.uid,j.id===0?{x:j.part==='turB'?5:-5,z:3}:plots[j.id],j.id===0?7.8:5.9,'jobs','build',Math.floor(j.done/j.work*100)+'%','work')
+      if(S.tech.survey||this.app.scene.camera.preset==='map')for(const [i,r] of S.regions.entries()){
+        const id=sourceId(i)
+        if(!S.jobs.some(j=>j.id===id)&&r.stage<3)add('s'+i,plots[id],5.8,'region:'+i,r.stage?'water':'frontier',regions[i].name,'source')
+      }
+      for(const b of S.buildings)if(b.progress==null&&b.fit<b.slots&&b.id)add('short'+b.id,plots[b.id],6.2,'building:'+b.id,'people','','work')
+    }
+    const key=pins.map(p=>p.tag+'/'+p.label).join(',')
+    if(key===this.pinKey)return
+    this.pinKey=key
+    this.pins=pins
+    put('markers',pins.map(p=>btn(p.act,'<span class="pin">'+icon(p.ico)+'</span>'+(p.label?'<span class="label">'+p.label+'</span>':''),'marker '+p.kind,p.kind==='build'?'Choose plot '+p.tag:p.label||'Inspect '+p.tag)).join(''))
+    this.pins.forEach((p,i)=>p.dom=el('markers').children[i])
+  }
+  project(){
+    const camera=this.app.scene.camera
+    for(const p of this.pins){
+      const pt=camera.project(p.p,p.y)
+      const visible=pt.visible&&pt.y>(camera.w<891?106:74)&&pt.y<camera.h-(this.app.place?145:100)
+      p.dom.hidden=!visible
+      if(visible)p.dom.style.transform='translate3d('+Math.round(pt.x-21)+'px,'+Math.round(pt.y-21)+'px,0)'
+    }
+  }
+}

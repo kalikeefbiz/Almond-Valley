@@ -1,24 +1,269 @@
+import './style.css'
 import {View} from './view.js'
-import {starting,radial} from './land.js'
+import {Crossing,DAY_SECONDS,STEP,SAVE} from './game.js'
+import {HUD,speeds} from './hud.js'
+import {Score} from './sound.js'
+import {plots,sourceId} from './land.js'
 
-async function start(){
-  const scene=new View(document.querySelector('canvas'),p=>console.log(p))
-  const S={hour:6.23,heat:.4,dust:0,machine:{broken:{turA:true},reserve:.29},
-    buildings:starting.map(([type,id])=>({type,id})),
-    people:Array.from({length:22},(_,i)=>({id:i,modelIndex:i%10,...radial(i*.31,14.82+(i%5)*.33),face:i*1.52})),
-    clickers:[{x:4,z:15.4,face:-1.08,stride:0,acting:true}]}
-  window.valley={scene,S}
-  await scene.load(S)
-  let prev=performance.now()
-  function frame(t){
-    const dt=Math.min(.12,(t-prev)*.001)
-    prev=t
-    scene.render(S,dt)
-    requestAnimationFrame(frame)
-  }
-  frame(prev)
-  const boot=document.getElementById('boot')
-  boot.style.opacity='0'
-  setTimeout(()=>boot.remove(),710)
+const get=key=>{try{return localStorage.getItem(key)}catch{return null}}
+const write=(key,text)=>{try{localStorage.setItem(key,text);return true}catch{return false}}
+const resume=()=>{
+  try{
+    const save=JSON.parse(get(SAVE))
+    if(save?.schema===1&&Number.isFinite(save.time)&&save.people.length)return new Crossing(save)
+  }catch(e){console.warn('Invalid local crossing',e)}
+  return new Crossing()
 }
-start().catch(e=>{console.error(e);document.querySelector('#boot div').textContent='Could not start. Check WebGL 2 and reload.'})
+const inspect=['building','person','well','region','clicker']
+const pages=['build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
+const tabbed=['build','people','well','research','frontier']
+const parse=x=>/^\d+$/.test(x)?Number(x):x
+class Game {
+  constructor(){
+    this.c=resume()
+    this.page=null;this.stack=[]
+    this.place=null;this.confirm=null
+    this.speed=0;this.first=this.c.S.time===6.25
+    this.clean=false;this.review=false;this.lite=get(SAVE+'.lite')==='true'
+    this.sound=new Score(get(SAVE+'.audio')!=='false')
+    this.acc=0;this.last=0;this.saved=this.c.S.time
+    this.scene=new View(document.getElementById('world'),hit=>this.tap(hit))
+    this.camera=this.scene.camera
+    this.hud=new HUD(this)
+    this.camera.manual=()=>{if(!this.page&&!this.place)this.scene.select(null)}
+    this.scene.setQuality(this.lite)
+    this.canvas=this.scene.canvas
+    this.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.save();this.speed=0;this.hud.toast('Graphics interrupted. Restoring the crossing…')})
+    this.canvas.addEventListener('webglcontextrestored',()=>location.reload())
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){this.save();this.sound.ctx?.suspend().catch(()=>{})}
+      else {this.last=performance.now();if(this.sound.enabled)this.sound.ctx?.resume().catch(()=>{})}
+    })
+    window.addEventListener('pagehide',()=>this.save())
+    window.addEventListener('keydown',e=>{
+      const key=e.key.toLowerCase()
+      if(e.target.matches('button')&&key===' ')return
+      const mapping={escape:this.clean?'restore':'close',' ':'speed:'+(this.rate()?0:1),'1':'speed:1','2':'speed:2','3':'speed:3',m:'map',b:'build',r:'research',c:'people',f:'fleet',h:'home','+':'in','-':'out'}
+      if(mapping[key]){e.preventDefault();this.command(mapping[key])}
+    })
+  }
+  get S(){return this.c.S}
+  modal(){return this.confirm||this.S.incident||(!this.review&&this.S.lost)||this.S.ending||this.S.retired}
+  rate(){return this.c.stopped()||this.place||this.page&&!this.runningSheet||this.confirm?0:this.speed}
+  save(){this.saveError=!write(SAVE,this.c.serialize());this.saved=this.S.time}
+  focus(name,id){
+    const cam=this.camera,S=this.S
+    let p
+    if(name==='well'){
+      cam.focus({x:0,z:1.8},this.camera.portrait>.5?44:31,4.4,-.33,.39)
+      return
+    }
+    if(name==='region')id=sourceId(id)
+    if(name==='person'||name==='clicker'){
+      p=name==='person'?this.c.person(id):S.clickers[id]
+      if(!p)return
+      cam.focus(p,name==='person'?8.4:13,1.15,Math.atan2(p.x,p.z)+.35,.53)
+      cam.follow=p
+    }else{
+      p=plots[id]
+      if(!p)return
+      cam.focus(p,name==='region'?28:17,1.4,p.a+Math.PI+.33,name==='region'?.91:.69)
+    }
+    this.scene.select(p,name)
+  }
+  tap(hit){
+    if(this.clean||this.modal())return
+    if(this.place){
+      if(hit?.kind==='plot')this.command('site:'+hit.id)
+      else if(hit)this.hud.toast('That ground is already in use.')
+      return
+    }
+    if(this.page){this.command('close');return}
+    if(!hit){this.scene.select(null);this.camera.follow=null;return}
+    if(hit.kind==='plot'){
+      const p=plots[hit.id]
+      if(p.source||p.outpost&&this.S.regions[p.zone].stage<2)return this.command('region:'+p.zone)
+      if(p.r===33.5&&!this.S.tech.survey)return this.command('study:survey')
+      if(this.c.byId(hit.id))return this.command('building:'+hit.id)
+      this.command('build')
+      this.page.plot=hit.id
+      this.hud.refresh()
+    }else if(hit.kind==='source')this.command('region:'+plots[hit.id].zone)
+    else this.command(hit.kind+':'+hit.id)
+  }
+  open(name,id){
+    if(name==='building'&&id===0)name='well'
+    if(this.page&&this.page.name!==name&&!tabbed.includes(name))this.stack.push(this.page)
+    else if(tabbed.includes(name))this.stack=[]
+    this.place=null
+    const p={name,inspect:inspect.includes(name)}
+    if(tabbed.includes(name))p.tab=id
+    else p.id=id
+    if(name==='plan')p.plot=this.page?.plot
+    this.page=p
+    this.runningSheet=false
+    this.scene.select(null)
+    if(p.inspect)this.focus(name,id)
+  }
+  clear(keep=false){
+    this.page=null;this.stack=[];this.place=null;this.runningSheet=false
+    if(!keep){this.scene.select(null);this.camera.follow=null}
+  }
+  command(code){
+    const [k,a,b,d]=code.split(':').map(parse)
+    const c=this.c,S=c.S,cam=this.camera,scene=this.scene,hud=this.hud
+    this.sound.unlock()
+    if(this.modal()&&!['deny','resolve','restart','review','retire','continue','reset','removeNow'].includes(k))return
+    let issue='',notice='',changed=false
+    const order=(result,msg,close=true)=>{
+      if(result){issue=result;return}
+      changed=true;notice=msg
+      if(close)this.clear()
+      if(this.first){this.first=false;this.speed=1}
+    }
+    if(pages.includes(k)){
+      if(this.page?.name===k&&a==null)this.clear()
+      else this.open(k,a)
+    }else switch(k){
+      case 'speed':
+        if(this.place){this.clear()}
+        if(this.page&&this.page.name==='menu')this.clear()
+        this.first=false
+        this.speed=a;this.runningSheet=!!a
+        break
+      case 'close': this.clear();break
+      case 'back':{
+        this.page=this.stack.pop()||null
+        if(this.page?.inspect)this.focus(this.page.name,this.page.id)
+        break
+      }
+      case 'tab':
+        this.page={...this.page,tab:a};break
+      case 'home':this.clear();cam.home();break
+      case 'map':{
+        this.clear()
+        if(cam.preset==='map')cam.home()
+        else cam.map()
+        break
+      }
+      case 'orbit':cam.control();cam.orbit(Math.PI/4,0);break
+      case 'in':case 'out':cam.control();cam.zoom(k==='in'?.78:1.29);break
+      case 'save':this.save();notice=this.saveError?'Device storage unavailable':'Crossing saved on this device.';break
+      case 'reset':this.confirm={name:'reset'};break
+      case 'remove':this.confirm={name:'remove',id:a};break
+      case 'removeNow':this.confirm=null;order(c.remove(a),'Plot cleared');break
+      case 'deny':this.confirm=null;break
+      case 'review':this.review=true;this.clear();cam.map();break
+      case 'restart':{
+        this.c=new Crossing()
+        this.save()
+        this.confirm=null;this.review=false;this.clear();this.first=true;this.speed=0;this.acc=0
+        scene.reset(this.S);cam.home();break
+      }
+      case 'resolve':order(c.resolve(a),S.log[0]?.text);this.speed=1;break
+      case 'retire':S.retired=true;S.ending=false;this.save();break
+      case 'continue':S.ending=false;S.retired=false;this.clear();this.speed=1;this.save();break
+      case 'audio':this.sound.toggle();write(SAVE+'.audio',String(this.sound.enabled));break
+      case 'lite':this.lite=!this.lite;scene.setQuality(this.lite);write(SAVE+'.lite',String(this.lite));break
+      case 'clean':this.clear();this.clean=true;break
+      case 'restore':this.clean=false;break
+      case 'place':{
+        const id=this.page.plot
+        this.clear();this.place={type:a,id}
+        if(id!=null)this.choose(id)
+        else cam.focus({x:0,z:0},cam.portrait>.5?95:84,0,0,1.36)
+        break
+      }
+      case 'site':this.choose(a);break
+      case 'confirmSite':{
+        const {type,id}=this.place
+        order(c.build(type,id),'Construction ordered')
+        if(!issue)this.focus('building',id)
+        break
+      }
+      case 'upgrade':order(c.upgrade(a),'Retrofit ordered');break
+      case 'wellUpgrade':order(c.wellUpgrade(a),'Heartwell upgrade ordered');break
+      case 'bypass':order(c.bypass(),'Bypass engaged');break
+      case 'repair':order(c.repair(a),'Repair crew dispatched');break
+      case 'overdrive':S.hw.overdrive=!S.hw.overdrive;order('',S.hw.overdrive?'Overdrive · heavy wear':'Normal pressure',false);break
+      case 'slots':c.slots(a,c.byId(a).slots+b);changed=true;break
+      case 'transfer':order(c.transfer(a,b==='free'?null:b),'Assignment changed');break
+      case 'rest':c.person(a).restUntil=S.time+24;order('','One day of leave');break
+      case 'policy':c.policy(a,!S.policy[a]);changed=true;break
+      case 'begin':order(c.study(a),'Research started');break
+      case 'endStudy':c.stopStudy();order('','Workshops returned to forging');break
+      case 'voyage':order(c.voyage(a),'Frontier order placed');break
+      case 'tradeSet':S.trade=a;order('','Contract updated');break
+      case 'priority':c.reorder(a);changed=true;break
+      case 'cancel':c.cancel(a);changed=true;break
+      case 'fit':order(c.fit(a,b,d),'New rig fitted');break
+      case 'frame':order(c.queueFrame(),'Assembly started');break
+      case 'delegate':order(c.delegate(),S.council?'Council in session':'Manual orders');break
+      case 'follow':case 'watch':
+        this.clear();this.focus(k==='follow'?'person':'clicker',a)
+        if(!this.speed)this.speed=1
+        this.first=false;break
+      case 'locate':{
+        this.clear()
+        if(a==='job'){
+          const j=S.jobs.find(j=>j.uid===b)
+          if(j)this.focus(j.id?'building':'well',j.id)
+        }else this.focus(a,b)
+        break
+      }
+    }
+    if(changed){this.save();if(scene.revision!==this.S.revision)scene.sync(this.S)}
+    if(notice||issue)hud.toast(issue||notice)
+    this.sound.fx(issue?'tap':changed?'order':'tap')
+    hud.refresh()
+  }
+  choose(id){
+    const {c,scene,place,camera}=this
+    place.id=id
+    const target=plots[id],issue=c.canBuild(place.type,id)
+    scene.select(target,'plot',!issue,place.type)
+    camera.focus(target,29,1,target.a+Math.PI+.27,1.02)
+  }
+  async run(){
+    await this.scene.load(this.S)
+    this.hud.refresh()
+    const frame=t=>{
+      const dt=Math.max(0,Math.min(.35,(t-(this.last||t))*.001))
+      this.last=t
+      const S=this.S,news=S.news
+      this.acc+=dt*speeds[this.rate()]*24/DAY_SECONDS
+      let dirty=false
+      while(this.acc>=STEP&&!this.c.stopped()){
+        this.scene.beforeStep(S)
+        this.c.step();this.acc-=STEP;dirty=true
+      }
+      if(dirty){
+        if(this.c.stopped()){this.acc=0;this.clear();this.clean=false}
+        if(news!==S.news){
+          const item=S.log[0]
+          if(!this.modal())this.hud.toast(item.text)
+          this.sound.fx(item.tone)
+        }
+        if(this.c.stopped()||S.time-this.saved>=3||news!==S.news)this.save()
+        this.hud.refresh()
+      }
+      this.sound.update(S)
+      this.camera.offset=this.page?.inspect&&!this.modal()
+      this.scene.render(S,dt,this.acc/STEP)
+      this.hud.project()
+      requestAnimationFrame(frame)
+    }
+    frame(performance.now())
+    const boot=document.getElementById('boot')
+    boot.style.opacity='0';setTimeout(()=>boot.remove(),710)
+  }
+}
+async function start(){
+  const app=new Game()
+  if(import.meta.env.DEV||location.hostname==='valley.local')window.valley=app
+  await app.run()
+}
+start().catch(e=>{
+  console.error(e)
+  document.querySelector('#boot div').textContent='Could not load the crossing. Check your connection and WebGL 2, then reload.'
+})
