@@ -1,5 +1,6 @@
+import {routes} from './landmarks.js'
 import {gestures,laborPose,equipment} from './crew.js'
-import {yard,worksites,canvasTent,wheelDesk,gameFence,scaffold,extras,lodge,headworks,trunk} from './structures.js'
+import {yard,worksites,canvasTent,wheelDesk,gameFence,scaffold,extras,lodge,headworks} from './structures.js'
 import {attachments,dress,operate} from './fleet.js'
 import {effects} from './air.js'
 import * as T from 'three'
@@ -86,6 +87,7 @@ export class View {
       ...S.buildings.filter(b=>b.id).map(b=>this.asset(b.type,b.lv,b.id))
     ])
     this.kit=equipment(this.scene,this.mat)
+    this.network=routes(this.scene,this.mat)
     this.gear=attachments()
     this.tents=new T.InstancedMesh(canvasTent(),this.mat,44)
     this.tents.castShadow=this.tents.receiveShadow=true
@@ -99,7 +101,7 @@ export class View {
     }
     desks.receiveShadow=desks.castShadow=true
     this.scene.add(desks)
-    this.plans={construction:[0,1,2].map(worksites),fence:[gameFence(false),gameFence(true)],shore:scaffold(),extra:extras(),trunk:trunk(),sources:[0,1,2,3].map(headworks)}
+    this.plans={construction:[0,1,2].map(worksites),fence:[gameFence(false),gameFence(true)],shore:scaffold(),extra:extras(),sources:[0,1,2,3].map(headworks)}
     this.sync(S)
   }
   asset(type,lv=1,id=1) {
@@ -178,10 +180,10 @@ export class View {
     this.pipes=[]
     S.regions.forEach((r,i)=>{
       const id=41+i*3,p=plots[id]
-      const m=new T.Mesh(r.stage<3?this.plans.sources[r.stage]:this.plans.trunk,this.mat)
+      if(r.stage===3)return
+      const m=new T.Mesh(this.plans.sources[r.stage],this.mat)
       m.userData.source=id
-      if(r.stage===3)m.rotation.y=p.a
-      else {m.rotation.y=p.rot;m.position.set(p.x,0,p.z)}
+      m.rotation.y=p.rot;m.position.set(p.x,0,p.z)
       m.receiveShadow=true;m.castShadow=true
       this.scene.add(m)
       this.pipes.push(m)
@@ -266,7 +268,7 @@ export class View {
       this.kit.rig(pose)
       inst.root.position.set(pose.x,0,pose.z)
       inst.root.rotation.y=pose.face
-      poseMasterClicker(inst,{walk:pose.stride,moving:pose.moving,act:this.t,acting:c.acting,broken:c.broken,carry:!!c.cargo,dt})
+      poseMasterClicker(inst,{walk:pose.stride,moving:pose.moving,act:this.t,acting:c.acting,broken:c.broken,carry:!!c.cargo||!!c.load,dt})
     }
     this.kit.finish()
   }
@@ -326,6 +328,7 @@ export class View {
     if(this.camera.follow)this.camera.tracking=this.motion.get(this.camera.follow)
     this.camera.update(dt)
     this.illuminate(S.hour,S.heat,S.dust)
+    this.network.update(S,this.t)
     this.well.update(dt,S.machine)
     this.actors(S,dt,alpha)
     this.effects(this.t,S,this.dressing,this.buildings,this.canvas.height)
@@ -337,8 +340,8 @@ export class View {
   }
   pick(x,y) {
     const pointer=this.camera.pointer(x,y)
-    const targets=[this.tents,this.well.root,...this.buildings.values(),...this.pipes,...this.fleet.map(f=>f.root)]
-    const hit=pointer.intersectObjects(targets,true)[0]
+    const targets=[this.tents,this.well.root,...this.buildings.values(),...this.pipes,...this.network.visible,...this.fleet.map(f=>f.root)]
+    const hit=pointer.intersectObjects(targets,true).find(a=>a.object.visible)
     let distance=hit?.distance??1e6,result=null
     if(hit){
       let root=hit.object

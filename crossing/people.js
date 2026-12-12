@@ -1,7 +1,8 @@
 import {households} from '../src/bhweCommunity.js'
 import {evening,companionship,carried,loss,tablePosition} from './life.js'
 import {ValleyWorldEngine} from '../src/bhwe.js'
-import {campSpot,door,radial,move,route,plots,range,clamp} from './land.js'
+import {collect,unload,supplyLabel,freight,depot} from './frontier.js'
+import {sourceId,campSpot,door,radial,move,route,plots,range,clamp} from './land.js'
 import {types,firstNames,lastNames} from './book.js'
 
 const origin='heart'
@@ -130,13 +131,16 @@ export function schedule(sim) {
   const care=new Map()
   for(const p of S.people)if(p.sick)care.set(p.id,beds.shift())
   const plans=evening(sim,care)
+  const cargo=freight(sim)
+  let porters=0
   const work=S.jobs.slice(0,2)
   let labor=0,campNumber=0
   for(const p of S.people){
     const bed=p.homeId==null?campNumber++:-1
     let target=p.targetId===origin?0:p.targetId,activity=p.activity,note=p.observedNote
     const plan=plans.get(p.id)
-    if(plan){
+    p.fetch=null
+    if(plan&&!p.load){
       target=plan.id;activity=plan.activity;note=plan.note;p.social=plan.with||null;p.atSupper=!!plan.feast
     }else if(p.sick){
       let clinic=care.get(p.id)
@@ -148,6 +152,11 @@ export function schedule(sim) {
       activity='hauling';target=p.fence;note='Holding the game fence until dusk'
     }else if(p.restUntil>S.time){
       target=p.homeId;activity='resting';note='Resting off shift'
+    }else if(p.load){
+      activity='hauling';target=depot(sim,p.load.key);note='Bringing '+supplyLabel(p.load)
+    }else if(cargo&&p.post==null&&porters<Math.min(2,S.spare-(work.length?2:0))&&S.hour>=6&&S.hour<15&&!w.curfewOn&&S.dust<.65){
+      p.fetch=cargo;porters++
+      activity='hauling';target=sourceId(cargo.zone);note='Fetching '+(cargo.key==='wood'?'logs':'ore')+' from the rim'
     }else if(shifts&&p.post!=null&&activity!=='sheltering'){
       activity='working';target=p.post;note='Extended shift at '+nameOf(sim.byId(target))
     }else if(p.post==null&&work.length&&(shifts||(S.hour>=6&&S.hour<18))&&!w.curfewOn){
@@ -182,7 +191,7 @@ export function schedule(sim) {
     p.activity=activity;p.targetId=target
     p.observedNote=p.path.length?'Walking · '+note:note
     p.note=note
-    p.carry=carried(sim,p)
+    p.carry=p.load?(p.load.key==='wood'?'wood':'parts'):p.fetch?null:carried(sim,p)
   }
 }
 
@@ -197,7 +206,11 @@ export function walk(sim,dt){
     p.moving=meters>.02
     p.observedNote=p.path.length?'Walking · '+p.note:p.note
     if(p.path.length)continue
-    if(p.activity==='working'){
+    if(p.activity==='hauling'&&p.load&&p.targetId===depot(sim,p.load.key)){
+      unload(sim,p);sim.dirty=true
+    }else if(p.activity==='hauling'&&p.fetch){
+      collect(sim,p,p.fetch,5);p.fetch=null;sim.dirty=true
+    }else if(p.activity==='working'){
       const b=sim.byId(p.post)
       if(!b||p.post!==p.targetId)continue
       p.face=plots[b.id].a

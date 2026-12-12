@@ -217,7 +217,11 @@ class Game {
       case 'policy':c.policy(a,!S.policy[a]);if(this.page)delete this.page.projection;changed=true;break
       case 'begin':order(c.study(a),'Research started');break
       case 'endStudy':c.stopStudy();order('','Workshops returned to forging');break
-      case 'voyage':order(c.voyage(a),'Frontier order placed');break
+      case 'outpost':this.open('build');this.page.plot=a;break
+      case 'voyage':case 'mend':
+        order(k==='mend'?c.mend(a,b==='raised'):c.voyage(a,b==='raised'),'Frontier order placed')
+        if(!issue)this.focus('region',a)
+        break
       case 'tradeSet':S.trade=a;order('','Contract updated');break
       case 'priority':c.reorder(a);changed=true;break
       case 'cancel':c.cancel(a);changed=true;break
@@ -232,7 +236,10 @@ class Game {
         this.clear()
         if(a==='job'){
           const j=S.jobs.find(j=>j.uid===b)
-          if(j)this.focus(j.id?'building':'well',j.id)
+          if(j){
+            if(j.zone!=null)this.focus('region',j.zone)
+            else this.focus(j.id?'building':'well',j.id)
+          }
         }else this.focus(a,b)
         break
       }

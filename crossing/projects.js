@@ -1,3 +1,4 @@
+import {discovery,openRoad,frontierOffer,reinforced} from './frontier.js'
 import {clamp,plots,sourceId,regions} from './land.js'
 import {types,goods,studies,patchCost,expeditionCost,claimCost,pipeCost,frameCost,jobNames,rigs} from './book.js'
 import {nameOf,staff,schedule} from './people.js'
@@ -108,12 +109,13 @@ export const campaigns={
     this.dirty=true
     return ''
   },
-  voyage(zone){
+  mend(zone,raised){return frontierOffer(this,zone,raised)},
+  voyage(zone,raised=false){
     const r=this.S.regions[zone],def=regions[zone],id=sourceId(zone)
     if(this.S.jobs.some(j=>j.id===id))return 'Crew dispatched'
     if(!this.S.tech.survey)return 'Research Sounding rod'
     if(r.stage===0)return this.createJob('scout',id,'Survey '+def.name,expeditionCost,34,{zone})
-    if(r.stage===1)return this.createJob('claim',id,'Secure '+def.name,claimCost,57,{zone})
+    if(r.stage===1)return this.createJob('claim',id,'Secure '+def.name,raised?reinforced:claimCost,raised?72:57,{zone,raised})
     if(r.stage===2){
       if(!this.S.tech.pipes)return 'Research Pressure mains'
       return this.createJob('connect',id,'Pipe '+def.source,pipeCost,88,{zone})
@@ -230,15 +232,15 @@ export const campaigns={
     }else if(j.kind==='clean'){
       S.hw.clog=0;note='The crew cleared the screens.'
     }else if(j.kind==='well')S.hw.lv[j.part]++
-    else if(j.zone!=null) {
+    else if(j.kind==='mend'){
+      const r=S.regions[j.zone]
+      if(j.raised)r.raised=true
+      r.integrity=100
+    }else if(j.zone!=null) {
       const def=regions[j.zone]
       S.regions[j.zone].stage++
-      if(j.kind==='scout')note=def.source+' found. Secure '+def.name+' to harvest the claim.'
-      if(j.kind==='claim'){
-        S.stocks.wood+=def.wood
-        S.stocks.metal+=def.metal
-        note=def.name+' secured. New building sites and deposits.'
-      }
+      if(j.kind==='scout')note=discovery(this,j)
+      if(j.kind==='claim')note=openRoad(this,j)
       if(j.kind==='connect'){
         S.buildings.push(structure('intake',j.id))
         this.trust(6)

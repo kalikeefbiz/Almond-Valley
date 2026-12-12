@@ -1,4 +1,5 @@
-import {clamp,route,door,move,radial,regions} from './land.js'
+import {collect,unload,freight,depot,maintain,supplyLabel,lineEfficiency} from './frontier.js'
+import {sourceId,clamp,route,door,move,radial,regions} from './land.js'
 import {parts,clicker,partLabel} from './projects.js'
 import {types,studies,rigs} from './book.js'
 
@@ -41,7 +42,12 @@ function workRig(sim,c,dt) {
   const job=c.rig==='master'&&S.jobs[0]
   const at=sim.byId(c.target)
   const salvaging=(c.rig==='hauling'||c.rig==='master')&&S.scrap>0&&S.res.metal<sim.cap('metal')-5
-  if(job){
+  const errand=!job&&!c.cargo&&(c.rig==='master'||c.rig==='hauling')&&freight(sim,c.rig==='hauling'?216:128)
+  if(c.load){
+    c.note='Delivering '+supplyLabel(c.load)
+    const at=depot(sim,c.load.key)
+    if(drive(sim,c,'drop'+at,door(at),dt))unload(sim,c)
+  }else if(job){
     c.note=job.label
     const dest=job.id===0?radial(-.42,15.36):door(job.id)
     if(drive(sim,c,'job'+job.uid,dest,dt)){
@@ -62,6 +68,9 @@ function workRig(sim,c,dt) {
       service(sim,dt*.36)
       if(!S.res.parts)c.note='Waiting for parts'
     }
+  }else if(errand){
+    c.note='Loading '+(errand.key==='wood'?'logs':'ore')+' at '+regions[errand.zone].name
+    if(drive(sim,c,'cache'+errand.zone,door(sourceId(errand.zone)),dt))collect(sim,c,errand,c.rig==='hauling'?66:36)
   }else if(c.cargo||salvaging||(c.rig==='hauling'&&sim.online('station'))){
     if(!c.cargo){
       c.note='Collecting rail salvage'
@@ -94,6 +103,8 @@ function workRig(sim,c,dt) {
 
 export function works(sim,dt){
   const S=sim.S
+  maintain(sim,dt)
+  for(const j of S.jobs)j.rig=false
   for(const c of S.clickers)workRig(sim,c,dt)
   for(const j of S.jobs){
     j.done+=j.rate*dt
@@ -150,12 +161,13 @@ export function utility(sim,dt) {
   let edge=0
   for(const b of S.buildings){
     if(b.type!=='intake')continue
-    const def=regions[sim.plot(b.id).zone]
-    b.output=def.water*b.labor/12/2*(b.lv===1?1:1.4)
+    const zone=sim.plot(b.id).zone,def=regions[zone]
+    const mult=lineEfficiency(S.regions[zone])
+    b.output=def.water*mult*b.labor/12/2*(b.lv===1?1:1.4)
     // The header tank fills on the day shift and keeps gravity-feeding the
     // line overnight. If pressure backs up, the small tank can spill over.
     b.tank=Math.min(def.water*1.5,(b.tank||0)+b.output*dt)
-    b.flow=Math.min(b.tank*24/dt,def.water*(b.lv===1?1:1.4))
+    b.flow=Math.min(b.tank*24/dt,def.water*mult*(b.lv===1?1:1.4))
     edge+=b.flow
   }
   // Always take renewable sources first, and leave the oldest reservoir alone

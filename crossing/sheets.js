@@ -1,3 +1,4 @@
+import {districts,reinforced,mendCost} from './frontier.js'
 import {story} from './life.js'
 import {types,goods,names,buildTypes,studies,rigs,trades,patchCost,pipeCost,claimCost,expeditionCost,frameCost} from './book.js'
 import {nameOf,role,skills,shelterBeds} from './people.js'
@@ -102,7 +103,7 @@ function deed(app) {
     if(S.study&&b.type==='workshop')str+=need('Forging suspended during research.')
     if(b.type==='farm'&&S.res.water<S.people.length*(S.policy.ration?.82:.18))str+=need('Water held for households. Irrigation suspended.')
   }
-  if(b.type==='intake')str+=stats(['Buffer',fmt(b.tank||0)],['To plant / day',fmt(b.flow||0)])
+  if(b.type==='intake')str+=actions(action('region:'+plots[b.id].zone,'Crossing and outpost',false,'frontier'))+stats(['Buffer',fmt(b.tank||0)],['To plant / day',fmt(b.flow||0)])
   if(b.type==='station')str+=actions(action('trade','Rail contract',true,'rail'))
   if(b.type==='workshop'||b.type==='school')str+=actions(action('research','Research',true,'research'))
   if(b.type==='market')str+=S.supper>S.time-3.5?need(S.supper>S.time?'Tables reserved for 18:00.':'Supper is being served.'):task('supper','Set a common table',{food:Math.ceil(S.people.length*.5),water:Math.ceil(S.people.length*.25)},S,'18:00 · Guests gain trust and recover from fatigue. Regular shifts only.',true)
@@ -142,18 +143,37 @@ function roster(app) {
 function region(app){
   const {c,page}=app,S=c.S,i=page.id,r=S.regions[i],def=regions[i],id=sourceId(i)
   const order=S.jobs.find(j=>j.id===id),stage=r.stage
-  let str=para(def.note)
-  if(stage>0){
-    str+='<h3>'+def.source+'</h3>'+stats(['Water / shift',def.water],['Timber',def.wood],['Iron',def.metal])
-    str+=small(stage>=2?'Claim held. Deposits added to camps and iron works. Two new sites are open.':'Securing the district gives camps and iron works access to the new deposits.')
+  const district=districts[i]
+  let str=para(stage?district.catalogue:def.note)
+  if(stage){
+    str+=h(def.source+(r.finder?' · '+r.finder:''))+stats(['Water / shift',def.water],['Timber',r.cache?.wood??(stage===1?def.wood:0)],['Iron',r.cache?.metal??(stage===1?def.metal:0)])
   }
+  const walker=S.people.find(p=>p.load?.zone===i||p.fetch?.zone===i||(order&&p.task===order.uid))
+  const rig=S.clickers.find(m=>!m.broken&&(m.load?.zone===i||m.task==='cache'+i||(order&&m.task==='job'+order.uid)))
   if(order)str+=pending(c,id)
-  else if(stage===3)str+=option('building:'+id,'Manage intake','Check pumping shifts and header tank.','water')
+  else if(stage===3)str+=option('building:'+id,'Manage intake','Check tending shifts and pressure.','water')
   else {
     const tech=stage===0?'survey':stage===2?'pipes':null
     if(tech&&!S.tech[tech])str+=option('study:'+tech,'Research '+studies[tech].name,'Required to proceed.','research',true)
-    else str+=task('voyage:'+i,['Send surveyors','Secure the claim','Run pressure main'][stage],[expeditionCost,claimCost,pipeCost][stage],S,
-      ['Dispatch builders or a Clicker to the rim.','Recover materials and stake two building sites.','Build a pump house and trunk line. Two workers needed.'][stage],true)
+    else str+=task('voyage:'+i,['Send surveyors','Secure · timber crossing','Run pressure main'][stage],[expeditionCost,claimCost,pipeCost][stage],S,
+      ['Send free builders or a Clicker to the rim.','A quick route. Vulnerable to dust.','Connect to the Heartwell. Needs two tenders.'][stage],true)
+    if(stage===1)str+=task('voyage:'+i+':raised','Secure · reinforced crossing',reinforced,S,'Takes longer. Resists 71% of storm damage.')
+  }
+  if(walker||rig)str+=actions(...[
+    walker&&action('follow:'+walker.id,'Follow '+walker.name.split(' ')[0],false,'focus'),
+    rig&&action('watch:'+rig.id,'Follow Clicker '+(rig.id+1),false,'focus')
+  ].filter(Boolean))
+  if(stage>=2){
+    str+=h(district.crossing+(r.raised?' · Reinforced':''))+meter(r.integrity/100,r.integrity<40?'warn':'ok')
+    str+=line(r.integrity<=0?'Route closed':r.integrity<40?'Low pressure':'Road open',fmt(r.integrity)+'%')
+    str+=small((r.delivered||0)+' raw materials delivered. Builders and Clickers haul when town supplies run low.')
+    if(!order&&r.integrity<96)str+=task('mend:'+i,'Repair crossing',mendCost,S)
+    if(!order&&!r.raised)str+=task('mend:'+i+':raised','Reinforce crossing',reinforced,S)
+    str+=h(r.hamlet?'Satellite settlement':'Frontier sites')+small(r.hamlet?'Settled · +20% flow. The road wears more slowly.':'Pair a staffed workplace with an occupied home for 20% more flow and a stronger route.')
+    for(const k of [id+1,id+2]){
+      const b=c.byId(k)
+      str+=b?row('building:'+k,nameOf(b),icon(symbol[b.type])):row('outpost:'+k,'Build on plot '+k,icon('plus'))
+    }
   }
   str+=actions(action('frontier','All districts'),action('locate:region:'+i,'Watch site',false,'focus'))
   return str
@@ -195,7 +215,7 @@ function resources(app){
       const text={
         water:'The drill draws from a finite aquifer. Keep the boiler fueled. Connect frontier intakes before year two.',
         food:'One meal per person each day. '+fmt(S.stocks.herd)+' game left. Farms use water but never exhaust the land.',
-        wood:fmt(S.stocks.wood)+' standing timber. The boiler can burn up to six daily. Research coppicing to regrow trees.',
+        wood:fmt(S.stocks.wood)+' timber available near town. The boiler can burn up to six daily. Research coppicing to regrow trees.',
         metal:fmt(S.stocks.metal)+' left in local seams. The Master Clicker also salvages iron between orders.',
         parts:'The workshop turns timber and iron into parts when not researching. Save five for a breakdown.'
       }

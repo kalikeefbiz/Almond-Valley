@@ -7,4 +7,5 @@
 - **Verified** — mobile viewport and save checks, reciprocal friendships, recovery visits, loss and a managed campaign past independence. Physical iPhone performance unverified.
 - **World** — canyon materials, desert vegetation, camp tents, water consoles, four stages of construction and articulated Clicker attachments. Repaired the extended pose texture and checked workers at street level.
 - **Survival** — 48-hour stock projection runs on a private copy of the actual simulation. Seven-day calendar, changing dust fronts, storm shutters, fuel reserve and filter maintenance. Eleven tests pass. Passive opening dries out in 22.5 game hours.
-- **Next** — frontier routes, conditional crises, mobile control and government. Release on the same public URL after integration.
+- **Frontier** — four landmarks, surveys, timber or reinforced crossings, cargo in transit, repairs, hamlets and pressure lines. Tap a district to follow active crews. Twelve tests pass including save and delivery mid-route.
+- **Next** — conditional crises, mobile control and government. Release on the same public URL after integration.

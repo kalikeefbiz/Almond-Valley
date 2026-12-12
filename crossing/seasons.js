@@ -30,7 +30,7 @@ export function checks(sim) {
   const S=sim.S,n=S.people.length
   return [
     ['Survive two Double Noons',S.summers,2],
-    ['Maintain working spring lines',S.buildings.filter(b=>b.type==='intake'&&b.fit===2).length,2],
+    ['Maintain working spring lines',S.buildings.filter(b=>b.type==='intake'&&b.fit===2&&S.regions[sim.plot(b.id).zone].integrity>=40).length,2],
     ['Reach 40 residents',n,40],
     ['A bed for everyone',S.beds,n],
     ['Staff the clinic and service yard',Number(sim.online('medical'))+Number(sim.online('utility')),2],

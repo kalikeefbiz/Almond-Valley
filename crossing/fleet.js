@@ -104,7 +104,7 @@ export function operate(inst,c,t) {
   const spin=working?t:0
   const parts={auger:'excavation',tines:'agriculture',left:'harvesting',right:'harvesting',spool:'maintenance'}
   for(const [k,m] of Object.entries(inst.fittings)){
-    m.visible=(parts[k]||k)===active||(k==='cargo'&&!!c.cargo)||(k==='logs'&&active==='harvesting'&&working)
+    m.visible=(parts[k]||k)===active||(k==='cargo'&&(!!c.cargo||c.load?.key==='metal'))||(k==='logs'&&(active==='harvesting'&&working||c.load?.key==='wood'))
     if(!m.visible)continue
     if(k==='auger')m.rotation.set(1.929,spin*6,0,'XYZ')
     if(k==='tines')m.rotation.x=spin*3.21

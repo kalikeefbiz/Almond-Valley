@@ -152,3 +152,21 @@ test('A storm shutters order protects the filters at the cost of pressure',()=>{
   assert.equal(a.S.hw.clog,0)
   assert.equal(a.S.res.water,wet-12)
 })
+
+test('Rim stores only reach town via carriers and reinforced roads take less damage', async()=>{
+  const {collect,unload,openRoad,maintain}=await import('../crossing/frontier.js')
+  const c=new Crossing(),s=c.S,actor=s.clickers[0],stock=s.stocks.wood
+  for(const zone of [1,3]){
+    s.regions[zone].stage=2
+    openRoad(c,{zone,raised:zone===1})
+  }
+  assert.equal(s.stocks.wood,stock)
+  collect(c,actor,{zone:3,key:'wood'},36)
+  assert.equal(s.stocks.wood,stock)
+  const d=new Crossing(JSON.parse(c.serialize()))
+  unload(d,d.S.clickers[0])
+  assert.equal(d.S.stocks.wood,stock+36)
+  d.S.dust=1
+  maintain(d,24)
+  assert(d.S.regions[3].integrity<d.S.regions[1].integrity)
+})
