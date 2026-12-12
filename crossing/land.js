@@ -36,6 +36,13 @@ export const door = (id, offset=0) => {
   const p=plots[id]
   return radial(p.a+offset/p.street,p.street)
 }
+// Two bedrolls per canvas shelter, off the tread of the south road.
+// Overflow households shelter on the verge of the outer track.
+export function campSpot(i){
+  const s=i%2===0?1:-1
+  return i<2?{x:1.32*s,z:18.55,a:Math.PI-s*.27}:radialTent(.163*s*(1+Math.floor((i-2)*.5)))
+}
+function radialTent(a){return {...radial(a,43.82),a:a+Math.PI}}
 const nodes=[], links=[]
 function join(a,b) {
   const d=range(nodes[a],nodes[b])

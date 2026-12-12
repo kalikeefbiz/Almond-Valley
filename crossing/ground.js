@@ -14,24 +14,30 @@ export function ground(scene, u) {
   mat.onBeforeCompile=sh=>{
     Object.assign(sh.uniforms,u,{mask:{value:mask}})
     sh.vertexShader='varying vec3 point;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\npoint=position;')
-    sh.fragmentShader='varying vec3 point; uniform sampler2D field,mask; uniform float day,heat,dust;\n'+sh.fragmentShader
+    sh.fragmentShader='varying vec3 point; uniform sampler2D field,mask,stone; uniform float day,heat,dust;\n'+sh.fragmentShader
     .replace('#include <color_fragment>',`
       vec2 p=point.xz;
       vec4 rock=texture2D(field,p*.0095);
       vec4 grit=texture2D(field,p*.058);
       vec4 sand=texture2D(field,p*.341);
       vec3 ink=texture2D(mask,(p+(grit.rg-.5)*.29)/160.+.5).rgb;
-      float rough=rock.r*.8+grit.r*.56+sand.a*.63+sand.b*.25;
+      vec4 cracks=texture2D(stone,p*.094+(grit.ar-.5)*.023);
+      vec4 grains=texture2D(stone,p.yx*.319);
+      float rough=rock.r*.71+grit.r*.58+sand.a*.55+sand.b*.24;
+      float broken=mix(.46,1.,smoothstep(.17,.68,grit.a));
       float dirt=smoothstep(.18,.84,ink.r+.32*(grit.g-.5));
-      vec3 tint=mix(vec3(.172,.063,.032),vec3(.312,.138,.085),rock.a);
-      tint=mix(tint,vec3(.43,.244,.139),dirt);
+      vec3 tint=mix(vec3(.186,.079,.047),vec3(.359,.157,.089),rock.a);
+      tint=mix(tint,vec3(.409,.234,.139),dirt);
+      tint*=.69+cracks.a*.46+grains.a*.17;
       float ripple=sin(grit.a*26.+p.x*.61+p.y*.22);
-      diffuseColor.rgb = tint*(.41+.51*rough+.053*ripple)*(.98+.84*(rough-1.));
+      diffuseColor.rgb = tint*(.47+.52*rough+.023*ripple)*(.98+.54*(rough-1.));
+      diffuseColor.rgb*=max(.18,1.+(cracks.r-.49)*broken*1.44+(grains.r-.485)*1.07);
+      diffuseColor.rgb*=.94+.07*clamp(ink.r*4.,0.,1.);
       diffuseColor.rgb*=1.-.79*ink.g;
       diffuseColor.rgb*=mix(.6+.56*smoothstep(.23,.58,grit.a),1.,dirt);
     `)
     .replace('#include <normal_fragment_maps>',`
-      vec3 dv=normalize(vec3((sand.rg-.5)*.46+vec2(dFdx(rough),dFdy(rough))*.22,1.));
+      vec3 dv=normalize(vec3((sand.rg-.5)*.46+(grains.gb-.5)*.55+(cracks.gb-.5)*.92,1.));
       normal=normalize(normal+vec3(dv.xy,0.));
     `)
     .replace('#include <emissivemap_fragment>',`

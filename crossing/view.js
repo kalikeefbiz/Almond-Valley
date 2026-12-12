@@ -1,5 +1,5 @@
 import {gestures,laborPose,equipment} from './crew.js'
-import {gameFence,scaffold,extras,lodge,headworks,trunk} from './structures.js'
+import {yard,worksites,canvasTent,wheelDesk,gameFence,scaffold,extras,lodge,headworks,trunk} from './structures.js'
 import {attachments,dress,operate} from './fleet.js'
 import {effects} from './air.js'
 import * as T from 'three'
@@ -12,7 +12,7 @@ import {loadSettlers,HEIGHT,FRAMES} from '../src/settlerModels.js'
 import {SurveyCamera} from './camera.js'
 import {horizon} from './horizon.js'
 import {ground} from './ground.js'
-import {plots,clamp,range} from './land.js'
+import {plots,clamp,range,campSpot,radial} from './land.js'
 import {scenery} from './scenery.js'
 
 const vec=new T.Vector3(),obj=new T.Object3D()
@@ -47,12 +47,12 @@ export class View {
     this.ground=ground(scene,this.sky)
     initSurface(gpu)
     this.mat=makeMaterial()
-    this.dressing=scenery(scene,this.mat)
+    this.dressing=scenery(scene,this.mat,this.sky)
     this.well=createHeartwell({quality:0})
     this.well.root.scale.setScalar(.955)
     scene.add(this.well.root)
     this.buildings=new Map()
-    this.models=new Map()
+    this.models=new Map();this.yards=new Map()
     this.motion=new WeakMap()
     this.fleet=[]
     this.ring=new T.RingGeometry(.943,1,64).rotateX(-Math.PI/2)
@@ -87,7 +87,19 @@ export class View {
     ])
     this.kit=equipment(this.scene,this.mat)
     this.gear=attachments()
-    this.plans={fence:[gameFence(false),gameFence(true)],shore:scaffold(),extra:extras(),trunk:trunk(),sources:[0,1,2,3].map(headworks)}
+    this.tents=new T.InstancedMesh(canvasTent(),this.mat,44)
+    this.tents.castShadow=this.tents.receiveShadow=true
+    this.tents.frustumCulled=false;this.tents.count=0
+    this.scene.add(this.tents)
+    const desks=new T.InstancedMesh(wheelDesk(),this.mat,4)
+    for(let i=0;i<4;i++){
+      const a=(i-1.5)*.105,q=radial(a,13.91+(i%3)*.15)
+      obj.position.set(q.x,.022,q.z);obj.rotation.set(0,a,0);obj.scale.setScalar(.84)
+      obj.updateMatrix();desks.setMatrixAt(i,obj.matrix)
+    }
+    desks.receiveShadow=desks.castShadow=true
+    this.scene.add(desks)
+    this.plans={construction:[0,1,2].map(worksites),fence:[gameFence(false),gameFence(true)],shore:scaffold(),extra:extras(),trunk:trunk(),sources:[0,1,2,3].map(headworks)}
     this.sync(S)
   }
   asset(type,lv=1,id=1) {
@@ -125,8 +137,14 @@ export class View {
       body.position.set(p.x,0,p.z)
       body.rotation.y=p.rot
       this.scene.add(body)
+      if(b.progress!=null){
+        const site=new T.Mesh(this.plans.construction[0],this.mat)
+        site.receiveShadow=site.castShadow=true
+        body.add(site)
+        body.userData.site=site
+      }
       if(b.progress!=null||S.jobs.some(j=>j.id===b.id&&j.kind==='upgrade')){
-        body.add(new T.Mesh(this.plans.shore,this.mat))
+        const shore=body.userData.shore=new T.Mesh(this.plans.shore,this.mat);body.add(shore)
       }
       this.asset(b.type,b.lv,b.id).then(({geo,material,scale})=>{
         if(!body.parent)return
@@ -134,6 +152,12 @@ export class View {
         m.scale.setScalar(scale)
         m.receiveShadow=m.castShadow=true
         body.add(m)
+        if(b.progress==null&&!['intake','frontier','shade','watertower'].includes(b.type)){
+          if(!this.yards.has(b.type))this.yards.set(b.type,yard(b.type))
+          const apron=new T.Mesh(this.yards.get(b.type),this.mat)
+          apron.castShadow=apron.receiveShadow=true
+          body.add(apron)
+        }
         if(b.type==='hunter'&&b.progress==null){
           const fence=new T.Mesh(this.plans.fence[Number(!!b.breach)],this.mat)
           fence.castShadow=fence.receiveShadow=true
@@ -142,7 +166,7 @@ export class View {
         if(b.lv>1&&b.type!=='frontier')body.add(new T.Mesh(this.plans.extra,this.mat))
         body.userData.built=m
         body.userData.scale=scale
-        if(b.progress!=null)m.scale.y=.02
+        if(b.progress!=null)m.visible=b.progress>.86
         else if(!['warehouse','farm','shade','intake','watertower'].includes(b.type)){
           const v=geo.userData.smoke?.[0]||[0,geo.boundingBox.max.y*.97,0]
           body.userData.smoke=body.localToWorld(new T.Vector3(...v).multiplyScalar(scale)).toArray()
@@ -251,7 +275,7 @@ export class View {
     let elev=Math.sin((hour-6)*Math.PI/12)
     let day=smooth(elev,-.27,.17),noon=smooth(elev,.14,.9)
     u.day.value=day;u.noon.value=noon;u.dust.value=dust;u.heat.value=heat;u.time.value=this.t
-    u.sun.value.set(.322+.52*(1-Math.cos((hour-6)*Math.PI/12)),elev*.89,-1)
+    u.sun.value.set(.322+.52*(1-Math.cos((hour-6)*Math.PI/12)),elev*.89-.014,-1)
     this.key.position.set(-43,31+46*noon,2)
     this.key.target.position.set(0,0,0)
     this.rim.position.set(30,18,-42)
@@ -273,7 +297,22 @@ export class View {
     if(this.revision!==S.revision)this.sync(S)
     for(const b of S.buildings)if(b.progress!=null){
       const info=this.buildings.get(b.id)?.userData
-      if(info?.built)info.built.scale.y=info.scale*(.04+.96*b.progress)
+      if(!info?.site)continue
+      info.site.visible=b.progress<.86
+      info.site.geometry=this.plans.construction[b.progress<.25?0:b.progress<.62?1:2]
+      info.shore.visible=b.progress>.25
+      if(info.built)info.built.visible=b.progress>=.86
+    }
+    const camps=Math.ceil(S.unhoused/2)
+    if(this.tents.count!==camps){
+      this.tents.count=camps
+      for(let i=0;i<camps;i++){
+        const p=campSpot(i)
+        obj.position.set(p.x,0,p.z);obj.rotation.set(0,p.a,0);obj.scale.setScalar(.94);obj.updateMatrix()
+        this.tents.setMatrixAt(i,obj.matrix)
+      }
+      this.tents.instanceMatrix.needsUpdate=true
+      this.tents.boundingSphere=null
     }
     if(this.selection){const target=this.motion.get(this.selection)||this.selection;this.halo.position.set(target.x,.112,target.z)}
     const train=this.dressing.train
@@ -298,13 +337,14 @@ export class View {
   }
   pick(x,y) {
     const pointer=this.camera.pointer(x,y)
-    const targets=[this.well.root,...this.buildings.values(),...this.pipes,...this.fleet.map(f=>f.root)]
+    const targets=[this.tents,this.well.root,...this.buildings.values(),...this.pipes,...this.fleet.map(f=>f.root)]
     const hit=pointer.intersectObjects(targets,true)[0]
     let distance=hit?.distance??1e6,result=null
     if(hit){
       let root=hit.object
       while(root.parent&&root.parent!==this.scene)root=root.parent
       if(root.userData.source)result={kind:'source',id:root.userData.source}
+      if(root===this.tents)result={kind:'people',id:'Residents'}
       if(root===this.well.root)result={kind:'building',id:0}
       for(const [id,m] of this.buildings)if(m===root)result={kind:'building',id}
       const i=this.fleet.findIndex(f=>f.root===root)

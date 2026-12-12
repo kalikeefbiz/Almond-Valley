@@ -5,4 +5,5 @@
 - **Resume** — `npm ci` then `npm run crossing`. Test with `npm run test:crossing` or `node test/crossing-run.mjs`. Build via `npm run build:crossing` for the independent static Site. Existing v1 saves use local storage on that origin.
 - **Playable on branch** — first campaign plus sibling and friendship networks, evening visits, bereavement, fatigue, common suppers, character tracking, kit and new animated work and social poses. Optional BHWE extension in `src/bhweCommunity.js`. Tapping a resident opens Life and Post. Pin or follow to track the individual.
 - **Verified** — mobile viewport and save checks, reciprocal friendships, recovery visits, loss and a managed campaign past independence. Physical iPhone performance unverified.
-- **Next** — environment and construction, survival forecasts, frontier routes, conditional crises, mobile control and government. Release on the same public URL after integration.
+- **World** — canyon materials, desert vegetation, camp tents, water consoles, four stages of construction and articulated Clicker attachments. Repaired the extended pose texture and checked workers at street level.
+- **Next** — survival forecasts, frontier routes, conditional crises, mobile control and government. Release on the same public URL after integration.

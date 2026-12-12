@@ -92,14 +92,25 @@ export function effects(scene,u) {
     }
     smoke(props.train.position.x+1.6,16.8,-62,1.1,true)
     if(S.machine.fuel!==0)smoke(-5.11,11.18,-4,.94)
-    if(S.machine.broken.turA) {
-      smoke(-5.87,4.59,2.2,.79,true,true)
+    for(const [id,plant] of body)if(plant.userData.site){
+      const p=plots[id]
+      const t=time*2
+      for(const [s,a,d] of trails){
+        const h=(t+s)%1
+        const x=p.x+Math.sin(a)*3.27,z=p.z+Math.cos(a)*3.18
+        if(s<.18)gas.put(x+h*1.5,.46+h*2,z,1.+h*1.3,.58,.32,.16,.195*(1.-h))
+        if(s>.6&&Math.sin(2*time+d)>.39)light.put(x+d*h,h+2.38-1.57*h*h,z+.37*h,.086,1,.41,.063,1.-h)
+      }
+    }
+    for(const wheel of ['turA','turB'])if(S.machine.broken[wheel]) {
+      const side=wheel==='turA'?-1:1
+      smoke(side*5.87,4.59,2.2,.79,true,true)
       const power=.67+.32*Math.sin(8*time)
-      light.put(-5.87,4.59,3.1,6.45,1,.19,.034,power)
+      light.put(side*5.87,4.59,3.1,6.45,1,.19,.034,power)
       for(let i=0;i<20;i++){
         const [f,angle,dist]=trails[i]
         const t=(time*1.24+f)%1
-        light.put(-5.9+t*Math.sin(angle)*2,4.7+t*(3+dist*3)-t*t*6,3+t*dist*2,.2,1,.42,.12,1-t)
+        light.put(side*5.9+t*Math.sin(angle)*2,4.7+t*(3+dist*3)-t*t*6,3+t*dist*2,.2,1,.42,.12,1-t)
       }
     }
     for(const [x,y,z,q] of motes){

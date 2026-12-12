@@ -48,7 +48,41 @@ function juniper(rnd) {
   return g.done()
 }
 
-export function scenery(scene,mat) {
+function saltbrush(){
+  // Rosettes with tapered, bent leaves. One inexpensive mesh is shared by
+  // hundreds of plants, including the sheltered pockets between houses.
+  const points=[],colors=[]
+  for(let j=0;j<20;j++){
+    const a=j*2.399
+    const h=.22+.017*(j%17),r=.52-h*.64
+    const x=Math.sin(a),z=Math.cos(a),dx=z*.042,dz=-x*.042
+    const leaf=[[-dx,0,-dz],[dx,0,dz],[x*r*.38,h*.57,z*r*.38],[x*r,h,z*r]]
+    for(const k of [0,1,2,0,2,3,1,3,2]){
+      points.push(...leaf[k])
+      const light=[.21,.34,.57,.96][k]
+      colors.push(.53*light,.63*light,.38*light)
+    }
+  }
+  const geo=new T.BufferGeometry()
+  for(const [key,data] of [['position',points],['color',colors]])geo.setAttribute(key,new T.Float32BufferAttribute(data,3))
+  geo.computeVertexNormals()
+  return geo
+}
+
+function cactus() {
+  const g=new G()
+  g.cyl(0,0,0,.2,2.5,0x596c39,{rt:.156,seg:7})
+  g.sphere(0,2.5,0,.148,0x83904c,{seg:6,half:true})
+  for(const s of [-1,1]){
+    const y=s>0?1.42:.83
+    g.pipe(0,y,0,s*.47,y+.21,0,.11,0x495e2d,{bare:true,seg:5})
+    g.cyl(s*.47,y+.19,0,.12,.7,0x647842,{rt:.088,seg:6})
+    g.sphere(s*.47,y+.88,0,.093,0x962b18,{seg:5,half:true})
+  }
+  return g.done()
+}
+
+export function scenery(scene,mat,sky) {
   const rnd=randomStream(392)
   const place=(geo,x=0,y=0,z=0)=>{
     const m=new T.Mesh(geo,mat)
@@ -122,7 +156,32 @@ export function scenery(scene,mat) {
   const grove=groupOf(scene,trees,mat,forest,true)
   groupOf(scene,trees,mat,woods)
   groupOf(scene,new T.OctahedronGeometry(1),new T.MeshLambertMaterial(),chips)
-  groupOf(scene,rock,new T.MeshLambertMaterial(),stones)
+  const cliffs=new T.MeshLambertMaterial({flatShading:true})
+  cliffs.onBeforeCompile=sh=>{
+    sh.uniforms.clay=sky.stone
+    sh.vertexShader='varying vec3 gritP;\n'+sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\ngritP=(instanceMatrix*vec4(position,1.)).xyz;')
+    sh.fragmentShader='varying vec3 gritP; uniform sampler2D clay;\n'+sh.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec4 seam=texture2D(clay,vec2(gritP.x-gritP.z,.66*gritP.y)*.084);
+      diffuseColor.rgb*=(.33+seam.r*.79+seam.a*.44)*(.73+.5*smoothstep(-.76,.36,sin(gritP.y*5.1+gritP.z*.3+seam.b)));
+    `)
+  }
+  groupOf(scene,rock,cliffs,stones)
+  const agaves=[],cacti=[]
+  for(let i=0;i<372;i++){
+    const a=rnd()*TAU,rr=18+rnd()*49
+    const {x,z}=radial(a,rr)
+    if(Math.min(Math.abs(x),Math.abs(z),Math.abs(rr-27.5),Math.abs(rr-41))<2)continue
+    if(plots.some(p=>Math.hypot(x-p.x,z-p.z)<3.85))continue
+    const h=.4+rnd()*.96
+    if(rr>46&&i%4===1)cacti.push([x,0,z,h,h,h,a,0xfff1d3])
+    for(let j=0;j<3;j++){
+      const w=h*(.43+rnd()*.75)
+      agaves.push([x+rnd()-.45,0,z+rnd()-.45,w,w,w,rnd()*6.28,j?0xd9b663:0x9dbc7c])
+    }
+  }
+  groupOf(scene,saltbrush(),new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),agaves)
+  groupOf(scene,cactus(),mat,cacti,true)
   groupOf(scene,grass(rnd),new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),plants)
   const g=new G()
   const lamps=[]

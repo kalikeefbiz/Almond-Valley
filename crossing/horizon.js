@@ -1,3 +1,4 @@
+import {sediment} from './sediment.js'
 // Sky and mesas derived from BHLab's Heartwell/canyon inspection environment.
 // Moving twin discs and high cloud layers share a transform across the whole sky.
 import * as T from 'three'
@@ -18,8 +19,10 @@ const skyShader = `
     float edge=1.-smoothstep(.974,1.03,q);
     vec2 uv=(d.xy-normalize(v).xy)/r;
     float fire=cloud(uv*.355);
+    fire=clamp(.18+(fire-.23)*1.3,0.,1.);
+    vec3 crust=mix(col*.33,col*2.67,smoothstep(.27,.7,fire));
     float flare=1.54/(1.+q*q*2.8)+.179/(.75+q*q*.1);
-    return col*(flare+(1.6+fire*fire*10.)*edge)+vec3(2.7,1.6,1.05)*exp(-abs(q-.98)*27.);
+    return col*.7*flare+crust*edge*1.34+vec3(3.2,1.93,1.29)*exp(-abs(q-.98)*29.);
   }
   void main(){
     vec3 d=normalize(dir);
@@ -29,7 +32,7 @@ const skyShader = `
     vec3 zenith=mix(vec3(.065,.046,.14),vec3(.036,.21,.42),noon);
     vec3 sky=mix(horizon,zenith,1.-exp(-h*4.6));
     vec3 night=mix(vec3(.114,.077,.156),vec3(.004,.011,.044),1.-exp(-h*7.));
-    sky+=dawn*vec3(.814,.264,.058);
+    sky+=dawn*vec3(.41,.131,.043);
     sky=mix(night,sky,day);
     vec2 uv=d.xz/(.16+h)*.36+vec2(time*.00068,0.);
     float c=cloud(uv);
@@ -42,8 +45,18 @@ const skyShader = `
     float stars=texture2D(field,d.xy*.611+d.zz*.157).b;
     sky+=pow(stars,63.)*(1.-day)*smoothstep(.07,.48,h)*1.53;
     vec3 cold=sun+vec3(-.135*(1.-heat*.4),.041,.001);
-    sky+=solar(d,cold,.033,vec3(.085,.29,1.1))*(1.-overcast*.38);
-    sky+=solar(d,sun,.043,vec3(1.57,.29,.009))*(1.-overcast*.4);
+    sky+=solar(d,cold,.033,vec3(.091,.19,1.27))*(1.-overcast*.38);
+    sky+=solar(d,sun,.043,vec3(1.72,.188,.006))*(1.-overcast*.4);
+    // Beyond the trestle the canyon opens to a range of distant broken ridges.
+    float height=cloud(d.xz*.32+vec2(.417,.129));
+    float mass=cloud(d.xz*.73+vec2(.221,.428));
+    float distant=-.027+.081*height+.048*(mass-.45);
+    float back=1.-smoothstep(distant-.001,distant+.001,d.y);
+    vec3 ranges=mix(vec3(.039,.042,.081),mix(vec3(.44,.175,.133),vec3(.58,.439,.35),noon),day);
+    sky=mix(sky,ranges*(1.23+.23*mass),back*.81);
+    float front=-.063+.123*mass+.013*height;
+    sky=mix(sky,ranges*(.48+height*.62),.94*(1.-smoothstep(front-.002,front+.002,d.y)));
+    sky+=vec3(1.,.48,.15)*day*exp(-16.*length(d-normalize(sun)));
     sky=mix(sky,vec3(.69,.254,.077)*(.11+day*.92),dust*(.89-.21*h));
     gl_FragColor=vec4(sky,1.);
     #include <tonemapping_fragment>
@@ -52,7 +65,7 @@ const skyShader = `
 `
 
 export function horizon(scene) {
-  const u={field:{value:weatherMap()}, time:{value:0}, day:{value:1}, noon:{value:0},
+  const u={stone:{value:sediment()},field:{value:weatherMap()}, time:{value:0}, day:{value:1}, noon:{value:0},
     heat:{value:0},dust:{value:0},sun:{value:new T.Vector3()}}
   const sky=new T.Mesh(new T.SphereGeometry(280,36,24), new T.ShaderMaterial({
     side:T.BackSide, depthWrite:false, uniforms:u,
@@ -148,10 +161,13 @@ function mesas(u, random) {
     `,
     fragmentShader: `
       varying vec3 p,tint;
-      uniform sampler2D field; uniform float day, noon, dust;
+      uniform sampler2D field,stone; uniform float day, noon, dust;
       void main(){
         vec3 n=normalize(cross(dFdx(p),dFdy(p)));
         vec2 uv=vec2(p.x-p.z*.806,p.y);
+        vec2 plane=vec2((abs(n.z)>.48?p.x:p.z),p.y);
+        vec4 face=texture2D(stone,plane*vec2(.015,.021));
+        vec4 cut=texture2D(stone,(plane+face.gb*.164)*vec2(.023,.0074));
         vec4 layers=texture2D(field,uv*vec2(.037,.269));
         vec4 plates=texture2D(field,uv*vec2(.004,.061));
         vec4 pockets=texture2D(field,uv*vec2(.353,.153));
@@ -161,11 +177,16 @@ function mesas(u, random) {
         float faults=smoothstep(.241,.58,cuts.a)*(.064+layers.r*1.61);
         float ledge=smoothstep(.361,.56,plates.r)*(.6+.45*seam);
         n=normalize(n+vec3(cuts.a-.53,1.45*layers.a-.66,grain.a-.51)*1.48);
-        float light=max(0.,dot(n,normalize(vec3(.61,.24,-.48)))+grain.a*.34-.17);
-        vec3 c=tint*(.019+.78*faults+grain.r*.21)*(.194+light*1.58)*(.42+.71*ledge);
+        n=normalize(n+vec3(cut.g-.5,face.b-.5,cut.b-.5)*1.58);
+        float light=max(0.,dot(n,normalize(vec3(.88,.42,-.17)))+grain.a*.54-.178);
+        float slabs=clamp(.09+1.34*face.r+.57*cut.r,.18,1.82);
+        vec3 c=tint*(.165+1.2*faults+grain.r*.34)*(.254+light*1.53)*(.57+.79*ledge)*slabs;
+        c*=mix(vec3(.66,.59,.65),vec3(1.16,1.36,1.44),face.a);
+        c+=vec3(.144,.073,.055)*smoothstep(.57,.86,n.y);
         c*=smoothstep(.135,.61,pockets.r)*.48+.52;
         c+=vec3(.026,.014,.029);
-        float haze=clamp(.246-.012*p.y+.007*(distance(p,cameraPosition)-129.),.017,.81);
+        float range=distance(p,cameraPosition);
+        float haze=clamp(.19-.009*p.y+.0059*(range-125.),.065,.68);
         c=mix(c,vec3(.411,.124,.054)*(.524+.51*max(0.,-normalize(p).z)),haze);
         c*=mix(vec3(.094,.139,.37),vec3(1.329,1.14,1.03)+vec3(.2,.37,.51)*noon,day);
         gl_FragColor=vec4(mix(c,vec3(.69,.254,.077)*(.11+day*.92),dust*.92),1.);

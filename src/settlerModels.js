@@ -81,7 +81,7 @@ function bake(gltf, max, poses) {
       grips.push(new THREE.Vector3((hand.x-center.x)*s, hand.y*s-floor, (hand.z-center.z)*s));
     }
   }
-  const tex = new THREE.DataTexture(data, TW, rows * (FRAMES + 1), THREE.RGBAFormat, THREE.FloatType);
+  const tex = new THREE.DataTexture(data, TW, data.length / (4 * TW), THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
   const geo = new THREE.BufferGeometry(); geo.setIndex(src.index);
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), vid = new Float32Array(n);

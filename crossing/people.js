@@ -1,7 +1,7 @@
 import {households} from '../src/bhweCommunity.js'
 import {evening,companionship,carried,loss,tablePosition} from './life.js'
 import {ValleyWorldEngine} from '../src/bhwe.js'
-import {door,radial,move,route,plots,range,clamp} from './land.js'
+import {campSpot,door,radial,move,route,plots,range,clamp} from './land.js'
 import {types,firstNames,lastNames} from './book.js'
 
 const origin='heart'
@@ -131,8 +131,9 @@ export function schedule(sim) {
   for(const p of S.people)if(p.sick)care.set(p.id,beds.shift())
   const plans=evening(sim,care)
   const work=S.jobs.slice(0,2)
-  let labor=0
+  let labor=0,campNumber=0
   for(const p of S.people){
+    const bed=p.homeId==null?campNumber++:-1
     let target=p.targetId===origin?0:p.targetId,activity=p.activity,note=p.observedNote
     const plan=plans.get(p.id)
     if(plan){
@@ -173,8 +174,11 @@ export function schedule(sim) {
       end=radial(lot.a+(p.fenceOffset||0)/16.7,lot.r-4.82)
     }
     if(p.task&&target===0)end=radial(-.65+(p.index%6)*.091,14.2)
-    if(camp)end=radial(p.index%2?-.09:.09,17+(p.index%5)*.4)
-    changeTarget(p,(camp?'camp':target)+':'+(p.task||(p.fenceUntil>S.time?'fence':'')),end)
+    if(camp){
+      const spot=campSpot(Math.floor(Math.max(0,bed)/2))
+      end={x:spot.x+Math.sin(spot.a)*1.22+(bed%2?.33:-.33),z:spot.z+Math.cos(spot.a)*1.22}
+    }
+    changeTarget(p,(camp?'camp'+bed:target)+':'+(p.task||(p.fenceUntil>S.time?'fence':'')),end)
     p.activity=activity;p.targetId=target
     p.observedNote=p.path.length?'Walking · '+note:note
     p.note=note

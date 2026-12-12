@@ -182,3 +182,118 @@ export function gameFence(open){
   g.barrel(-2.06,0,3.51,.32,.65)
   return g.done()
 }
+
+// Four separate construction states. None of the finished architecture needs
+// to be flattened while the crew are still laying foundations.
+export function worksites(stage){
+  const g=new G()
+  for(const s of [-1,1]){
+    for(const x of [-2.79,0,2.79]){
+      g.box(x,0,2.6*s,.77,.38,.8,P.stoneD)
+      g.box(x,.37,2.6*s,.68,.11,.71,P.stone)
+      g.box(x,.48,2.6*s,.22,stage?2.98:.37,.22,P.timberD)
+      g.box(x,.53,2.6*s,.28,.19,.28,P.alloy)
+    }
+    g.box(0,.28,s*2.6,5.84,.28,.25,P.plank)
+    if(stage){
+      g.box(0,3.18,2.6*s,6.02,.24,.27,P.timber)
+      g.box(s*2.79,3.18,0,.24,.24,5.79,P.timber)
+      g.box(1.36*s,1.81,2.61*s,3.54,.18,.14,P.timberD,{rz:.746*s})
+      g.box(2.73*s,1.77,.58,.15,.2,4.4,P.timber,{rx:.635})
+      for(let i=0;i<5;i++)g.box(2.63*s,.52+.22*i,-.3,.11,.212,4.77,P.plank)
+    }
+    if(stage===2){
+      for(const x of [-2.77,0,2.77])g.box(x,3.87,1.31*s,.18,.18,3.05,P.plank,{rx:.412*s})
+      g.box(0,3.93,s*1.38,5.96,.13,2.95,P.tin,{rx:.412*s})
+    }
+  }
+  for(let i=0;i<8;i++)g.box(0,.34,-2.31+i*.63,5.78,.15,.53,P.timber)
+  if(stage===2)g.box(0,4.46,0,6.38,.22,.22,P.timberD)
+  g.hazard(.1,.4,3.23,1.37,.31,.12)
+  g.lamp(-3.04,0,3.32,1.94)
+  g.crates(2.07,3.14,3)
+  for(let i=0;i<4;i++)g.box(-2,.07+i*.16,3.31,1.94,.136,.51,P.plank)
+  return g.done()
+}
+
+export function canvasTent(){
+  const g=new G()
+  for(const s of [-1,1]){
+    g.box(s*.42,.62,0,1.62,.054,2.43,s<0?0xac6848:0xbf906a,{rz:-s*.994,layer:7})
+    for(const z of [-1.17,1.17]){
+      g.box(0,0,z,.061,1.54,.06,P.timber)
+      g.pipe(.73*s,.25,z,.98*s,0,z+.14,.019,P.tan)
+      g.box(.95*s,0,z,.084,.26,.07,P.plank)
+      g.box(.416*s,.62,z,1.59,.038,.089,P.timberD,{rz:-s*.994})
+    }
+  }
+  g.box(0,1.32,0,.12,.11,2.61,P.timberD)
+  g.box(0,.04,-.1,1.42,.06,2.02,P.timberD)
+  g.cyl(-.25,.21,.43,.15,.83,P.tan,{rz:Math.PI/2,seg:7})
+  g.lamp(-.81,0,1.13,.82)
+  g.barrel(.85,0,1.08,.222,.57)
+  return g.done()
+}
+
+export function wheelDesk(){
+  const g=new G()
+  g.box(0,0,0,1.25,.14,.62,P.stoneD)
+  g.box(0,.14,0,.96,.72,.46,P.alloy)
+  g.box(0,.86,0,1.22,.13,.65,P.yellowD)
+  g.box(0,.94,0,1.15,.089,.6,P.iron,{rx:.33})
+  for(let i=0;i<4;i++)g.box(-.33+i*.16,1.03,.05,.103,.036,.33,i===2?P.cyan:P.brass,{rx:.33,glow:1})
+  g.pipe(.35,.96,0,.35,1.23,.081,.024,P.alloy)
+  g.sphere(.35,1.26,.08,.063,P.red)
+  g.hazard(0,.31,.246,.71,.17,.046)
+  return g.done()
+}
+
+export function yard(type){
+  const g=new G()
+  if(type==='farm'){
+    for(const x of [-3.51,3.51]){
+      g.pipe(x,.32,-3.2,x,.32,3.23,.113,P.iron)
+      for(let j=0;j<6;j++)g.cyl(x,.29,j*1.13-2.91,.161,.128,P.brass)
+    }
+    g.tank(-3.11,0,3.07,.54,1.72,P.iron,true)
+    g.pipe(-3.16,1.6,3.07,-2.01,1.6,3.07,.087,P.yellow)
+    g.pipe(-2.01,1.6,3.07,-2.01,.1,3.07,.094,P.iron)
+  }else if(type==='hunter'||type==='lumber'){
+    for(const s of [-1,1]){
+      const x=s*3.04
+      g.box(x,0,3.31,.17,2.43,.182,P.timberD)
+      g.box(x,.24,3.31,.212,.231,.221,P.yellow)
+      g.box(x,2.21,3.31,.213,.19,.221,P.alloy)
+      g.box(x*.907,1.84,3.31,.89,.137,.148,P.plank,{rz:-s*.784})
+      g.box(x*.5,2.35,3.17,3.12,.08,1.84,s<0?P.tin:P.rust,{rx:.21})
+    }
+    g.box(0,2.17,3.31,6.53,.19,.17,P.timberD)
+    g.box(0,2.13,4.04,6.32,.093,.15,P.yellowD)
+    if(type==='lumber'){
+      for(let i=0;i<3;i++)g.cyl(2.19,.25+i*.37,3.67,.187,1.91,P.timber,{rz:1.571})
+      g.crates(-2.61,3.59,2)
+    }
+    for(let i=-4;i<=4;i++)g.box(i*.69,2.39,3.17,.048,.047,1.97,P.iron,{rx:.21})
+  }else if(type==='medical'){
+    g.box(-2.96,0,3.63,.14,3.5,.14,P.alloy)
+    g.box(-2.96,2.43,3.63,1.07,1.07,.095,P.white)
+    g.box(-2.96,2.82,3.687,.83,.259,.07,P.red)
+    g.box(-2.96,2.55,3.696,.26,.81,.07,P.red)
+    g.barrel(2.8,0,3.54,.35,.97)
+  }else{
+    g.box(-3.42,0,2.73,.18,4.86,.18,P.alloy)
+    g.box(-3.42,4.56,2.73,.254,.28,.25,P.brass)
+    g.banner(-2.74,3.1,2.8,1.31,1.63)
+    g.crates(-2.76,3.22,3)
+    g.barrel(2.39,0,3.62,.27,.67)
+    g.barrel(1.75,0,3.51,.25,.53)
+    if(!['market','warehouse','school','station','office'].includes(type)){
+      g.tank(3.1,.02,2.91,.58,2.81,P.iron,true)
+      g.pipe(3.1,3.45,2.91,3.1,3.87,2.91,.125,P.yellow)
+      g.pipe(3.1,3.87,2.91,3.1,3.87,-.4,.134,P.alloy)
+      for(const z of [-.4,.74,2.11])g.cyl(3.1,3.87,z,.171,.119,P.yellow,{rx:Math.PI/2})
+      g.pipe(3.1,3.87,-.4,1,3.87,-.4,.132,P.alloy)
+    }
+  }
+  return g.done()
+}
