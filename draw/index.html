@@ -1,0 +1,107 @@
+<!doctype html><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Almond Valley • Last Draw</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:610px;background:#0d1013;color:#fff0d3;font:15px/1.4 system-ui}main{height:100dvh;display:flex;flex-direction:column;background:#191817;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}header,footer,nav,section{display:flex;align-items:center;justify-content:space-between;gap:6px}header,footer,article,section{padding:12px 16px}header,b,small{color:#ffc16d}header,small,nav{font:bold 11px system-ui;letter-spacing:1.3px;text-transform:uppercase}strong,h2{font: bold 23px Georgia;color:#fff1cf}#view{position:relative;height:32%;min-height:115px;background:#45352a;touch-action:pan-y}canvas{width:100%;height:100%;display:block}#tag{position:absolute;bottom:6px;left:12px;background:#100e0ccb;padding:6px 10px;color:#ffd99f;font-size:12px;pointer-events:none}section{background:#101316;border-block:1px solid #64482d;text-align:center}section strong{display:block;font: bold 19px system-ui}em{font:13px system-ui;color:#8edbb7}i{color:#ff9173;font-style:normal}nav button{flex:1;background:none;border:0;border-bottom:2px solid transparent;padding:12px 0;border-radius:0;font:inherit;letter-spacing:.4px}button{background:#302822;border:1px solid #765333;color:#ffe2ac;border-radius:6px;padding:11px;font:bold 14px system-ui;min-height:43px;touch-action:manipulation}button:active,.on{background:#513721;border-color:#ffae45}button:disabled{opacity:.48}article{flex:1;overflow:auto;background:linear-gradient(130deg,#29231e,#161719)}h2,p{margin:5px 0 10px}p{color:#e4d5bf}article button{display:block;width:100%;text-align:left;margin:6px 0}footer{background:#101214;font-size:13px}footer button{background:#ffb543;color:#221707;padding-inline:20px}hr{border:0;border-top:1px solid #59442f} @media(max-height:700px){#view{height:23%}section,header,footer{padding-block:6px}}
+</style>
+<main><header><strong>Almond Valley</strong><span id=dateLine></span></header><div id=view><canvas></canvas><div id=tag></div></div><section id=stocks></section><nav id=tabs></nav><article id=panel></article><footer id=foot></footer></main>
+<script type=module>
+import {ValleyWorldEngine} from '../src/bhwe.js'
+import * as T from 'three'
+import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js'
+import {createHeartwell} from './machine.js'
+import {makeCanyon} from './canyon.js'
+let s=JSON.parse(localStorage.lastDraw||'null')||{t:0,w:22,f:46,m:22,h:59,a:100,p:84,crew:new ValleyWorldEngine(8).residents.map((r,j)=>({name:r.name,d:r.traits.diligence,c:r.traits.heatCaution,j:j%4,stress:0})),lv:[0,0,0,0],route:[0,0,0],history:[],streak:0},tab=0
+const jobs=['Heartwell','Orchards','Foundry','Infirmary'],places=['Salt Steps','Moth Ravine','Cloud Mesa'],names=['Water','Food','Steel','Trust'],keys=['w','f','m','h'],gain=[17,21,15],month=()=>s.t%12,heat=()=>[5,6,7].includes(month()),season=()=>['Frost','Bloom','Double Noon','Harvest'][Math.floor((month()+1)%12/3)],linked=()=>s.route.filter(x=>x===3).length
+function rates(){
+ let power=jobs.map((_,j)=>s.crew.reduce((n,r)=>n+(r.j===j&&r.stress<5?0.8+r.d*.45:0),0))
+ let need=Math.ceil(s.p/4),water=s.route.reduce((v,x,j)=>v+(x===3?gain[j]:0),0)
+ return [Math.floor(water+Math.min(32,5+power[0]*9+s.lv[0]*6)*s.a/100)-need-(heat()?12:0)-(s.boost?4:0),Math.floor(2+power[1]*9+s.lv[1]*7)-need-(heat()?4:0),Math.floor(power[2]*4)+s.lv[2]*4-3-linked(),Math.floor(power[3]*2)+s.lv[3]*2-3-(s.boost?3:0)]
+}
+function log(x){s.history.unshift('M'+(s.t+1)+' · '+x);s.history.length=Math.min(40,s.history.length)}
+function change(v){keys.forEach((k,j)=>s[k]=Math.min(j===3?100:160,s[k]+v[j]))}
+const cases=[
+['The intake split at dawn','“The nursery has one barrel left. The orchard has twelve. I planted those trees with my father.”','Strip the irrigation lines',[24,-20,0,-6],'Weld the fracture under pressure',[18,0,-16,2]],
+['The southbound train','“They have children sleeping in the coal tender. We could take eight.”','Open eight beds · +8 people',[-10,-10,0,10],'Trade tools and wave them on',[0,14,-6,-6]],
+['A bell in the mine','“My brother is still down there. Give me a Clicker and one shift.”','Send the diggers',[0,-6,-12,12],'Seal the shaft',[0,0,5,-16]],
+['White rust','“The lower cistern tastes of pennies. We can flush it or buy charcoal.”','Flush the tank',[-20,0,0,3],'Import filters',[0,-8,-8,0]],
+['Lantern night','“We kept the old songs. Let the children hear them.”','Hold a feast',[0,-18,0,11],'Sell the lanterns',[0,0,10,-7]],
+['The last orchard','“The grafts survived. We can take cuttings or bring in fruit today.”','Plant another row · farm +1',[-15,0,-8,0],'Pick the fruit',[0,20,0,-4]]]
+function issue(){return !s.done&&s.t%3===0&&!s.won?cases[s.t?1+(s.t/3-1)%5:0]:null}
+function advance(){
+ let v=rates();change(v)
+ let loss=0
+ if(s.t%4===2){let lead=s.crew.filter(r=>r.stress<5&&r.j>=0).sort((a,b)=>b.d-a.d)[0];if(lead){let j=lead.j; s[keys[j]]=Math.min(j===3?100:160,s[keys[j]]+5);log(lead.name+[" reclaimed runoff from the laundry."," saved seed from the mice."," salvaged rail offcuts."," opened a free clinic."][j]+" +5 "+names[j])}}
+ for(let k of ['w','f','m'])if(s[k]<0){let n=Math.ceil(-s[k]/3);s.h-=n*3+4;if(k==='m')s.a=Math.max(0,s.a-12);else loss+=n;s[k]=0}
+ if(loss){s.p-=loss;log(loss+' died in the shortage. The clinic posted their names.')}
+ for(let r of s.crew){
+ if(r.stress>=5){r.stress=0;log(r.name+' returned from sick leave.')}
+ else if(r.j<0)r.stress=0
+ else if((heat()&&r.c<.65)||s.boost||loss)r.stress++
+ else r.stress=Math.max(0,r.stress-1)
+ if(r.stress===5)log(r.name+' collapsed. Off next month.')
+ }
+ if(s.t>=12)s.a=Math.max(0,s.a-Math.max(0,5+Math.floor((s.t-12)/5)+Math.floor((s.p-84)/8)-linked()*4))
+ s.t++;s.done=false;s.boost=false
+ if(s.t%4===0&&s.h>=55&&Math.min(s.f,s.w)>=30&&s.p<116){s.p+=4;log('Four new neighbours moved into the railway cottages.')}
+ if(s.h<=0||s.p<60)s.end='The last train out'
+ let safe=linked()>=2&&s.p>=100&&s.h>=70&&s.w>=50&&s.f>=50&&s.lv.every(x=>x)&&rates().every(x=>x>=0)&&s.t>=13
+ s.streak=safe?s.streak+1:0
+ if(s.streak>=6&&!s.won){s.won=true;s.end='The valley governs itself'}
+ tab=0
+}
+function btn(label,fn,no=false){return '<button '+(no?'disabled':'')+' onclick="'+fn+'">'+label+'</button>'}
+window.act=(a,j,k)=>{
+ if(a==='tab')tab=j
+ if(a==="pass"){s.done=true;s.h-=12;log('Council refused relief.')}
+ if(a==='resolve'){let e=issue();if(!e)return;change(e[j]);if(e===cases[1]&&j===3)s.p+=8;if(e===cases[5]&&j===3)s.lv[1]++;log(e[j-1]);s.done=true}
+ if(a==='job')s.crew[j].j=k
+ if(a==='build'){s.m-=12+s.lv[j]*8;s.lv[j]++}
+ if(a==='route'){s.m-=[6,12,22][s.route[j]];s.route[j]++;log(places[j]+['',' surveyed',' secured',' connected'][s.route[j]])}
+ if(a==='boost'&&!s.boost){s.boost=true;s.m+=10;s.w+=10}
+ if(a==='next'&&!issue()&&!s.end)advance()
+ if(a==='continue')s.end=null
+ if(a==='retire')s.end='Retired at Cloud Mesa'
+ if(a==='reset'&&confirm('Erase this valley and start again?')){localStorage.removeItem('lastDraw');location.reload();return}
+ render();if(['next','tab','resolve'].includes(a))panel.scrollTop=0
+}
+const sign=n=>n<0?'<i>'+n+'</i>':'<em>+'+n+'</em>'
+function render(){
+ localStorage.lastDraw=JSON.stringify(s)
+ let v=rates(),e=issue(),r=s.crew[(s.t*3)%8]
+ dateLine.innerHTML='Year '+(1+Math.floor(s.t/12))+' · '+new Date(2020,month()).toLocaleString('en',{month:'short'})
+ tag.innerHTML=season()+'　◆　Aquifer '+s.a+'%　◆　'+s.p+' residents'
+ stocks.innerHTML=names.map((n,j)=>'<div><small>'+n+'</small><strong>'+s[keys[j]]+' '+sign(v[j])+'</strong></div>').join('')
+ tabs.innerHTML=['Council','Crews','Works','Frontier','Charter'].map((x,j)=>btn(x,'act(\'tab\','+j+')').replace('<button','<button class="'+(j===tab?'on':'')+'"')).join('')
+ let html='<small>'+r.name+' • Council chair</small>'
+ if(e)html+='<h2>'+e[0]+'</h2><p>'+e[1]+'</p>'+[3,5].map(j=>btn(e[j-1]+'<br>'+e[j].map((x,k)=>x?names[k]+' '+sign(x):'').filter(Boolean).join(' · '),"act('resolve',"+j+")",e[j].some((x,k)=>k<3&&x+s[keys[k]]<0))).join('')+btn('Refuse both · −12 trust',"act('pass')")
+ else html+='<h2>'+(heat()?'Two suns overhead':s.a<60?'The bore is running dry':'The monthly dispatch')+'</h2><p>'+(heat()?'June through August costs 12 extra water and 4 food each month.':month()<5?'Double Noon begins in '+(5-month())+' months. Bank water and food.':'Stock up before the next heatwave.')+' After year one the aquifer falls faster with growth. Connect outside springs.</p>'
+ html+=btn(s.boost?'Night shift active':'Night shift · +10 water & steel now<br>−4 water, −3 trust at close · fatigue',"act('boost')",s.boost)+'<hr>'+s.history.map(x=>'<p>'+x+'</p>').join('')
+ if(tab===1)html='<small>Tap to change assignment</small><p>At 5 strain a lead misses one month. Rest clears strain. Care protects trust.</p>'+s.crew.map((x,j)=>'<b>'+x.name+'</b> · '+Math.round(80+x.d*45)+'% · '+(x.c<.65?'heat sensitive':'acclimated')+' · '+x.stress+'/5<div style="display:flex;gap:3px">'+['Well','Farm','Mill','Care','Rest'].map((n,k)=>btn(n,"act('job',"+j+','+(k===4?-1:k)+")").replace('<button','<button style="padding:6px;text-align:center" class="'+(x.j===(k===4?-1:k)?'on':'')+'"')).join('')+'</div>').join('')
+ if(tab===2)html='<h2>Clicker yard</h2><p>Permanent automation. Each installation runs without a crew.</p>'+jobs.map((n,j)=>btn(n+' · '+s.lv[j]+'/3 — '+['+6 before depletion (cap 32)','+7 food','+4 steel','+2 trust'][j]+'<br>'+ (s.lv[j]>=3?'Complete':(12+8*s.lv[j])+' steel'),"act('build',"+j+")",s.lv[j]>=3||s.m<12+8*s.lv[j])).join('')
+ if(tab===3)html='<h2>Beyond the trestle</h2><p>Survey → secure → connect. Each line needs 1 steel monthly and slows depletion.</p>'+places.map((n,j)=>{let x=s.route[j],cost=[6,12,22][x];return btn(n+' · '+(x?'+'+gain[j]+' water':'Uncharted')+'<br>'+(x===3?'Connected':['Survey','Secure','Connect'][x]+' · '+cost+' steel'),"act('route',"+j+")",x===3||s.m<cost)}).join('')
+ if(tab===4)html='<h2>Leave the keys behind</h2><p>After year one, sustain six consecutive closes with two lines, automation in all four works, 100 residents, 70 trust, 50 water and food each, and no negative monthly forecast.</p><b>'+s.streak+' / 6 months</b><p>Four arrivals every fourth month with 55 trust and 30 food and water. Storage caps at 160. Shortages kill or damage the bore. Below 60 people or at zero trust the settlement falls.</p>'+(s.won?btn('Retire',"act('retire')"):'')+btn('Start again',"act('reset')")
+ if(s.end)html='<h2>'+s.end+'</h2><p>'+s.p+' people · '+s.t+' months<br>'+(s.won?'Maren hangs your keys beside the pump. Tomorrow the crews will open the gates themselves.':'The station bell rings once. Nobody comes to light the furnaces.')+'</p>'+(s.end==='The valley governs itself'?btn('Retire',"act('retire')")+btn('Continue',"act('continue')"):btn('New valley',"act('reset')"))
+ panel.innerHTML=html
+ foot.innerHTML=s.end?'Almond Valley • Last Draw':(e?'Decision pending':v.some((x,j)=>s[keys[j]]+x<0)?'<i>Shortage forecast</i>':'Monthly balance above')+btn(e?'Council':'End month ›',e?"act('tab',0)":"act('next')")
+}
+render()
+let renderer=new T.WebGLRenderer({canvas:document.querySelector('canvas'),antialias:true}),scene=new T.Scene(),cam=new T.PerspectiveCamera(38,1,.2,400),well=createHeartwell({quality:0,includeBore:false})
+scene.environment=new T.PMREMGenerator(renderer).fromScene(new RoomEnvironment()).texture
+scene.environmentIntensity=.65
+let sun=new T.DirectionalLight(0xffdfae,3);sun.position.set(10,16,8)
+scene.add(makeCanyon(),well.root,sun,new T.HemisphereLight(0xffefdc,0xab6655,1))
+renderer.toneMapping=T.ACESFilmicToneMapping
+let angle=.38,last=0,drag
+view.onpointerdown=e=>{drag=e.clientX;view.setPointerCapture(e.pointerId)}
+view.onpointermove=e=>{if(drag!=null){angle+=(drag-e.clientX)*.009;drag=e.clientX}}
+view.onpointerup=view.onpointercancel=()=>drag=null
+function frame(t){
+ requestAnimationFrame(frame)
+ if(t-last<50)return
+ let w=view.clientWidth,h=view.clientHeight
+ if(cam.aspect!==w/h){renderer.setSize(w*1.4,h*1.4,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+ cam.position.set(Math.sin(angle)*32,13,Math.cos(angle)*32);cam.lookAt(0,4,0)
+ well.update(Math.min(.1,(t-last)/1000),{aquifer:s.a/100,reserve:s.w/160,overdrive:!!s.boost,ext:s.a/100,heat:+heat()})
+ last=t;renderer.render(scene,cam)
+}
+frame(100)
+</script>
