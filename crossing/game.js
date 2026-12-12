@@ -1,0 +1,131 @@
+import {YEAR} from '../src/data.js'
+import {plots,regions,starting,range,clamp} from './land.js'
+import {types,names,studies} from './book.js'
+import {campaigns,structure,clicker} from './projects.js'
+import {arrive,initPeople,schedule,walk,needs,staff} from './people.js'
+import {utility,industry,consume,works} from './industry.js'
+import {weather,seasonalEvents,dilemmas,train,daybreak,checks,verdict} from './seasons.js'
+
+// The calendar uses integral quarter hours. Frame cadence, pauses and loading
+// an autosave never change which shift or weather event comes next.
+export const STEP=.25
+export const SAVE='almond-valley.crossing.1'
+export const DAY_SECONDS=54
+export class Crossing {
+  constructor(saved=null) {
+    initPeople(this)
+    this.S=saved||{
+      schema:1,time:6.25,...weather(6.25/24),serial:0,order:0,revision:0,
+      people:[],buildings:starting.map(([type,id])=>structure(type,id)),jobs:[],
+      clickers:[clicker(0,4,15)],history:[],memorial:[],log:[],
+      res:{water:18,food:78,wood:106,metal:40,parts:10},net:{},yesterday:{},
+      stocks:{wood:325,metal:386,herd:143},scrap:74,
+      hw:{aq:1960,size:2090,steam:1.25,cond:{turA:0,turB:69},broken:{turA:true},
+        lv:{pool:1,ext:1,tur:1,pur:1},overdrive:false},
+      tech:{},study:null,trade:'scrap',regions:regions.map(()=>({stage:0})),
+      policy:{long:false,rest:false,ration:false,gates:false},
+      council:false,frame:null,skip:0,despair:0,summers:0,stable:0,
+      incident:null,heard:{},lost:null,won:0,retired:false,ending:false,lastShortage:-888,
+      machine:{broken:{turA:true},cond:{turA:0,turB:69},turB:.87,ext:.16,reserve:.13}
+    }
+    this.index()
+    const S=this.S
+    if(!saved){
+      arrive(this,24,true)
+      this.log('A burst bearing stopped the west wheel at dawn.','bad',0)
+    }
+    // Keep ongoing routes on reload. The BHWE roster shares the save's residents.
+    schedule(this)
+    this.dirty=false
+  }
+  index(){
+    this.byPlot=new Map(this.S.buildings.map(b=>[b.id,b]))
+    this.arbors=this.S.buildings.filter(b=>b.type==='shade'&&b.progress==null)
+  }
+  byId(id){return this.byPlot.get(id)}
+  person(id){return this.S.people.find(p=>p.id===id)}
+  plot(id){return plots[id]}
+  doy(){return (this.S.time/24+15)%YEAR}
+  count(type){return this.S.buildings.filter(b=>b.type===type&&b.progress==null).length}
+  online(type){return this.S.buildings.some(b=>b.type===type&&b.progress==null&&b.fit>0)}
+  active(type){return this.S.buildings.some(b=>b.type===type&&b.here>0)}
+  onDuty(type){return this.S.buildings.reduce((a,b)=>b.type===type?a+b.labor/(types[type].crew||1):a,0)}
+  shaded(b){return this.arbors.some(a=>range(plots[a.id],plots[b.id])<17)}
+  cap(k) {
+    if(k==='water')return 170+160*(this.S.hw.lv.pool-1)+180*this.count('watertower')
+    return {food:160,wood:180,metal:120,parts:45}[k]+this.count('warehouse')*{food:200,wood:160,metal:120,parts:50}[k]
+  }
+  flow(k,v){
+    const S=this.S
+    const after=clamp(S.res[k]+v,0,this.limits?.[k]??this.cap(k))
+    S.net[k]=(S.net[k]||0)+(after-S.res[k]);S.res[k]=after
+  }
+  grant(k,v){this.S.res[k]=Math.min(this.cap(k),this.S.res[k]+v)}
+  log(text,tone='info',focus=null) {
+    const S=this.S
+    S.log.unshift({day:S.day,hour:S.hour,text,tone,focus,index:S.news=(S.news||0)+1})
+    if(S.log.length>60)S.log.pop()
+  }
+  trust(delta){for(const p of this.S.people)p.trust=clamp(p.trust+delta,0,100)}
+  memory(p,text){
+    p.history.unshift({day:this.S.day,text})
+    if(p.history.length>5)p.history.pop()
+  }
+  trainHere(){const S=this.S;return S.day%6===4&&S.hour>=8&&S.hour<14&&!S.skip}
+  nextTrain(){const S=this.S;return (4-S.day%6+6)%6|| (S.hour<8?0:6)}
+  policy(key,value){
+    const S=this.S
+    if(!(key in S.policy))return
+    S.policy[key]=value
+    if(key==='long'&&value)S.policy.rest=false
+    if(key==='rest'&&value)S.policy.long=false
+    this.dirty=true
+  }
+  delegate(){
+    if(!this.online('office'))return 'Staff a council hall'
+    this.S.council=!this.S.council
+    return ''
+  }
+  resolve(i){
+    const S=this.S,option=dilemmas[S.incident]?.choices[i]
+    if(!option)return 'No decision pending'
+    const issue=this.shortage(option.cost)
+    if(issue)return issue
+    this.pay(option.cost)
+    this.log(option.apply(this),'info')
+    S.incident=null;this.dirty=true
+    staff(this)
+    return ''
+  }
+  stopped(){
+    const s=this.S
+    return !!(s.lost||s.ending||s.incident||s.retired)
+  }
+  advance(hours) {
+    for(let i=0;i<Math.floor(hours/STEP)&&!this.stopped();i++)this.step()
+  }
+  step(){
+    const S=this.S
+    if(this.stopped())return
+    S.time+=STEP
+    Object.assign(S,weather(S.time/24))
+    const hour=S.hour
+    if(!hour)daybreak(this)
+    if(hour===8&&S.day%6===4)train(this)
+    if(this.dirty||hour%.5===0){schedule(this);this.dirty=false}
+    walk(this,STEP)
+    this.limits=Object.fromEntries(names.map(k=>[k,this.cap(k)]))
+    works(this,STEP)
+    utility(this,STEP)
+    const {drink,meal}=consume(this,STEP)
+    industry(this,STEP)
+    needs(this,STEP,drink,meal)
+    if(this.dirty)staff(this)
+    this.limits=null
+    seasonalEvents(this)
+    verdict(this,STEP)
+  }
+  charter(){return checks(this)}
+  serialize(){return JSON.stringify(this.S)}
+}
+Object.assign(Crossing.prototype,campaigns)

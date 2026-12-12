@@ -1,7 +1,7 @@
 # Heartwell Crossing · development checkpoint
 
-Independent campaign on `codex/heartwell-crossing` from `main` at 3c63b2d. The original game, save and Pages deployment are preserved. Run `npm ci`, then `npm run crossing` or `npm run build:crossing` for the standalone bundle in `crossing/dist`.
+`codex/heartwell-crossing` from `main` at 3c63b2d. Original game, save and Pages deployment preserved. Run `npm ci`, then `npm run crossing` or `npm run build:crossing` for a standalone bundle in `crossing/dist`.
 
-- Done — live BHLab assembly, canyon, roads and lots, weather, mobile camera, original models and animated rigs, resident portrait sheet. The latest brief calls for a vulnerable, equipped **outpost**. Survival, research, building, upgrades and expansion drive play. Pause only for rare crises.
-- Playable — interactive scene study with a failed west turbine, touch camera and picking. Builds and renders on phone and desktop dimensions in headless Chromium. Actors and time are staged. No management yet.
-- Next — connect resident travel and work via BlackHouse World Engine. Add working fleet, resources, research, expanding water network, crisis and autonomy endgame. Then mobile controls, playtest, tune and publish independently.
+- Done — BHLab assembly, canyon, surveyed roads and lots, camera, animated rigs. The campaign engine in `crossing/game.js` starts with 24 people, 20 beds and a failed wheel. BHWE schedules and actual travel control labor, health and production. Added building, research, mechanical wear, fleet orders, rail, four independent water claims, seasonal events, council and a sustained victory test.
+- Playable — browser still shows a staged scene. The full simulation runs headlessly via `node test/crossing-run.mjs`. A managed run reached independence on day 69, then ran unaided two more years. Inaction loses within days. Original tests and `npm run test:crossing` pass.
+- Next — wire live state to touch controls, visual construction, attachments, residents, expansion, audio and saves. Playtest on phone layouts, tune the difficulty curve and publish separately.

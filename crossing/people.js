@@ -1,0 +1,229 @@
+import {ValleyWorldEngine} from '../src/bhwe.js'
+import {door,radial,move,route,plots,range,clamp} from './land.js'
+import {types,firstNames,lastNames} from './book.js'
+
+const origin='heart'
+const occupations={heartwell:'Well keeper',farm:'Grower',medical:'Medic',hunter:'Hunter',lumber:'Sawyer',mine:'Miner',
+  utility:'Fitter',office:'Steward',market:'Cook',school:'Teacher',intake:'Pump tender',station:'Porter',
+  workshop:'Engineer',fabrication:'Machinist',reclaim:'Filter worker'}
+export const role=p=>p.post==null?'Builder':p.role
+export const skills=p=>p.practice>110?'Veteran':p.practice>36?'Skilled':'Apprentice'
+export const outdoor=['farm','hunter','mine','lumber','intake']
+export const shelterBeds=b=>b.progress==null&&b.type==='frontier'?[4,7,9][b.lv-1]:0
+export const nameOf=b=>b.type==='frontier'?['Bunkhouse','Cooled home','Valley house'][b.lv-1]:types[b.type].name
+
+export function arrive(sim,count,founders=false){
+  const S=sim.S
+  for(let i=0;i<count&&S.people.length<88;i++){
+    const index=S.serial++,m=index%10
+    const berth=founders?radial((i+.47)*6.28/count,14.41+(i*7%5)*.49):{x:2.2*(i%2?1:-1),z:-48.4+i*.48}
+    const traits=sim.roster[index%sim.roster.length].traits
+    const p={index,id:'s'+index,modelIndex:m,name:firstNames[m][Math.floor(index/10)%10]+' '+lastNames[(index*7+Math.floor(index/9))%lastNames.length],
+      ...berth,face:i*2.13,active:true,traits,post:null,practice:0,health:94+index%7,trust:61+index*7%11,
+      path:[],dest:null,homeId:null,stride:0,history:[],joined:S.day,activity:'arriving',observedNote:founders?'Awaiting the first shift':'Just off the train'}
+    if(founders&&index===1){Object.assign(p,{name:'Mina Shen',x:-3.4,z:15.1,face:.2,practice:42})}
+    S.people.push(p)
+  }
+}
+
+export function initPeople(sim) {
+  sim.engine=new ValleyWorldEngine(100,4207)
+  sim.roster=sim.engine.residents
+  // BHWE uses truthy building IDs. Keep the Heartwell at plot zero in saved games.
+  sim.world={
+    S:{},byId:id=>{const b=sim.byId(id===origin?0:id);return b?.type==='intake'?{...b,type:'reclaim',name:'Intake'}:b},
+    bname:b=>b.name||nameOf(b),hour:()=>sim.S.hour,seasonName:()=>sim.S.season,
+    sites:[]
+  }
+}
+
+export function staff(sim){
+  const S=sim.S
+  let rooms=[], vacant=[]
+  for(const b of S.buildings){
+    b.here=0;b.labor=0;b.assigned=0;b.fit=0;b.occupants=0
+    for(let i=0;i<shelterBeds(b);i++)rooms.push(b)
+  }
+  // Preserve homes and chosen jobs. A family never moves just because a newer
+  // building was added, and a bereavement leaves a vacancy on that shift.
+  S.beds=rooms.length
+  for(const p of S.people){
+    const i=rooms.findIndex(b=>b.id===p.homeId)
+    if(i>=0) rooms.splice(i,1)[0].occupants++
+    else p.homeId=null
+    const b=sim.byId(p.post)
+    if(!b||b.assigned>=b.slots||b.progress!=null){
+      p.post=null
+      if(!p.sick)vacant.push(p)
+    }else{
+      b.assigned++
+      if(!p.sick)b.fit++
+    }
+  }
+  for(const p of S.people)if(p.homeId===null&&rooms.length){
+    const b=rooms.shift()
+    b.occupants++
+    p.homeId=b.id
+    if(S.day>1)sim.memory(p,'Moved into '+nameOf(b)+' '+b.id+'.')
+  }
+  const ordered=S.buildings.filter(b=>b.slots&&b.progress==null).sort((a,b)=>(b.priority||0)-(a.priority||0))
+  for(const b of ordered){
+    while(b.assigned<b.slots&&vacant.length){
+      const p=vacant.shift()
+      if(p.lastPost!==b.type)p.practice*=.42
+      p.lastPost=b.type
+      p.post=b.id;b.assigned++;b.fit++
+    }
+  }
+  S.unfilled=ordered.reduce((sum,b)=>sum+b.slots-b.fit,0)
+  S.spare=vacant.length
+  S.unhoused=Math.max(0,S.people.length-S.beds)
+  S.sick=S.people.filter(p=>p.sick).length
+  S.trust=S.people.reduce((a,p)=>a+p.trust,0)/Math.max(1,S.people.length)
+}
+
+function changeTarget(p,dest,end) {
+  if(dest!==p.dest){
+    p.path=route(p,end,(p.index*13%9-4)*.183)
+    p.dest=dest
+  }
+}
+
+function siteEnd(b,index){
+  const p=plots[b]
+  const angle=b===0?((index*5)%10-4.5)*.289:p.a
+  const lateral=(index*17%11-5)*.417
+  const r=b===0?14.15+(index%3)*.5:p.street+1.69-(index%4)*.33
+  return radial(angle+lateral/r,r)
+}
+
+// Translate the schedules, heat shelters and social sessions of BHWE into
+// actual walking destinations. Jobs only count on the far end of the walk.
+export function schedule(sim) {
+  const S=sim.S,w=sim.world
+  staff(sim)
+  w.T=S.temp
+  w.curfewOn=S.policy.rest&&S.temp>=35
+  w.trainHere=sim.trainHere()
+  w.S.buildings=S.buildings.map(b=>!b.id?{...b,id:origin}:b)
+  w.S.hw=S.hw
+  for(const p of S.people){
+    p.workId=p.post===0?origin:p.post
+    p.role=occupations[sim.byId(p.post)?.type]||'Builder'
+    p.task=null;p.treatment=false
+  }
+  sim.engine.residents=S.people
+  sim.engine.tick(w)
+  const shifts=S.policy.long&&S.hour>=5&&S.hour<21
+  let clinics=S.buildings.filter(b=>b.type==='medical'&&b.progress==null&&b.fit)
+  let beds=clinics.flatMap(b=>Array(b.fit*(b.lv===1?2:4)).fill(b))
+  const work=S.jobs.slice(0,2)
+  let labor=0
+  for(const p of S.people){
+    let target=p.targetId===origin?0:p.targetId,activity=p.activity,note=p.observedNote
+    if(p.sick){
+      let clinic=beds.shift()
+      target=clinic?.id??p.homeId
+      p.treatment=!!clinic
+      activity='recovering'
+      note=clinic?'Under care at the infirmary':'Sick without a clinic bed'
+    }else if(p.restUntil>S.time){
+      target=p.homeId;activity='resting';note='On medical leave'
+    }else if(shifts&&p.post!=null&&activity!=='sheltering'){
+      activity='working';target=p.post;note='Extended shift at '+nameOf(sim.byId(target))
+    }else if(p.post==null&&work.length&&(shifts||(S.hour>=6&&S.hour<18))&&!w.curfewOn){
+      const job=work[(labor++%3===2&&work[1])?1:0]
+      target=job.id
+      p.task=job.uid
+      activity='building'
+      note=job.label
+    }else if(p.post==null&&activity==='resting'&&S.hour>=7&&S.hour<17&&!w.curfewOn){
+      activity='hauling'
+      // Idle hands ferry supplies between the landing, stores and the well.
+      const docks=S.buildings.filter(b=>['warehouse','heartwell','hunter','farm','lumber'].includes(b.type)&&b.progress==null)
+      target=docks[(Math.floor((S.hour+p.index%4)/3)+p.index)%docks.length].id
+      note='Moving supplies to '+nameOf(sim.byId(target))
+    }
+    const camp=target==null
+    if(camp){
+      target=p.index%2?16:1
+      note=p.sick?'Feverish in the open':'Sleeping rough by the south road'
+    }
+    let end=siteEnd(target,p.index)
+    if(p.task&&target===0)end=radial(-.65+(p.index%6)*.091,14.2)
+    if(camp)end=radial(p.index%2?-.09:.09,17+(p.index%5)*.4)
+    changeTarget(p,(camp?'camp':target)+':'+(p.task||''),end)
+    p.activity=activity;p.targetId=target
+    p.note=note
+  }
+}
+
+export function walk(sim,dt){
+  const S=sim.S
+  for(const b of S.buildings){b.here=0;b.labor=0}
+  for(const j of S.jobs){j.crew=0;j.rate=0}
+  for(const p of S.people){
+    const pace=(p.sick?11:21)*(1-S.dust*.46)
+    const meters=move(p,dt*pace)
+    p.stride+=meters*10
+    p.moving=meters>.02
+    p.observedNote=p.path.length?'Walking · '+p.note:p.note
+    if(p.path.length)continue
+    if(p.activity==='working'){
+      const b=sim.byId(p.post)
+      if(!b||p.post!==p.targetId)continue
+      p.face=plots[b.id].a
+      if(!b.id)p.face=Math.atan2(-p.x,-p.z)
+      p.practice+=dt/12*(sim.taught?1.8:1)
+      b.here++
+      const heat=outdoor.includes(b.type)?S.heat*(sim.shaded(b)?.06:.19):0
+      b.labor+=(.94+.12*p.traits.diligence+Math.min(.24,p.practice*.004))*(p.health<65?.78:1)*(1-heat)*(1-S.dust*(outdoor.includes(b.type)?.64:.11))
+    }else if(p.task){
+      const job=S.jobs.find(j=>j.uid===p.task)
+      if(job){job.crew++;job.rate+=1-S.dust*.63}
+      p.face=plots[p.targetId].a
+    }else if(p.activity==='gathering')p.face=Math.atan2(plots[p.targetId].x-p.x,plots[p.targetId].z-p.z)
+  }
+}
+
+export function needs(sim,dt,drink,meal){
+  const S=sim.S,h=S.heat
+  const community=sim.online('market'),hour=S.hour
+  const med=sim.active('medical')
+  const relief=S.policy.rest&&h>.22
+  for(const p of S.people){
+    const home=sim.byId(p.homeId)
+    const outside=!!p.task||p.activity==='hauling'||(p.activity==='working'&&outdoor.includes(sim.byId(p.post)?.type))
+    const shaded=sim.arbors.some(b=>range(plots[b.id],p)<=17)
+    const risk=(1.23-.45*p.traits.heatCaution)*(p.index%7===0?1.25:1)
+    let heat=h*(outside?20:10)*(shaded?.28:1)*(p.activity==='sheltering'?.22:1)
+    heat*=(home?.lv===3?.28:home?.lv===2?.51:home?1:1.55)
+    const sleeping=p.activity==='resting'&&!p.path.length
+    const hunger=(1-meal),thirst=(1-drink)
+    const overtime=S.policy.long&&p.activity==='working'
+    const care=p.treatment&&!p.path.length&&(med||hour<6||hour>=18)
+    const recovery=(care?31:p.sick?1.5:sleeping?14:4.1)*(home||care?1:.45)
+    const damage=heat*risk+(overtime?7:0)+(!home?5:0)+S.dust*(outside?24:6)
+                  +(S.policy.ration?2.6:0)+thirst*57+hunger*24
+    p.health=clamp(p.health+(recovery*meal*drink-damage)*dt/24,0,100)
+    if(p.health<53&&!p.sick) {
+      p.sick=true;sim.memory(p,'Fell ill during '+S.season+'.')
+      if(!S.sick)sim.log(p.name+' fell ill. A medic can get them back on shift.','bad',p.id)
+      sim.dirty=true
+    }
+    if(p.health>=81&&p.sick) {
+      p.sick=false;sim.memory(p,'Back on my feet.');sim.dirty=true
+    }
+    const wants=clamp(71+(home?2*home.lv:-22)+(community?8:0)+(p.activity==='gathering'?11:0)
+        + (relief?4:0) - (S.policy.ration?18:0)-(S.policy.long?14:0)-(p.sick?23:0)
+        -thirst*139-hunger*95-(S.hw.broken.turA?7:0)-Math.max(0,80-p.health)*.27,0,100)
+    p.trust=clamp(p.trust+(wants-p.trust)*(dt/24)*(thirst||hunger?.59:.21),0,100)
+  }
+  for(const p of S.people.filter(p=>p.health<=0)) {
+    sim.log(p.name+' died. '+(drink<1?'The taps ran dry.':meal<1?'The pantry was empty.':'We couldn’t bring the fever down.'),'bad')
+    S.memorial.push({name:p.name,day:S.day,modelIndex:p.modelIndex,role:p.role})
+    S.people.splice(S.people.indexOf(p),1)
+    sim.trust(-6)
+    sim.dirty=true
+  }
+}

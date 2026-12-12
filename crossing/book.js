@@ -1,0 +1,79 @@
+// Production rates are for a full crew over a 12-hour working day.
+// Water, timber for the boiler and personal needs run round the clock.
+export const goods={
+  water:'Water',food:'Meals',wood:'Timber',metal:'Iron',parts:'Parts'
+}
+export const names=Object.keys(goods)
+export const types={
+  heartwell:{name:'Heartwell',crew:4,desc:'Twin turbines lift and filter the aquifer. Burns timber even during a shortage.'},
+  frontier:{name:'Bunkhouse',group:'Shelter',cost:{wood:24,metal:3},work:22,beds:4,desc:'Four beds. A roof keeps the heat out and leaves space on the next train.'},
+  medical:{name:'Infirmary',group:'Shelter',cost:{wood:32,metal:9,parts:2},work:34,crew:2,desc:'Two beds per medic. Treatment brings sick workers back to their feet.'},
+  shade:{name:'Mist arbor',group:'Shelter',cost:{wood:18,metal:8},work:18,desc:'Cuts heat stress within 17 m, including nearby works. Draws 3 water on hot days.'},
+  market:{name:'Commons',group:'Shelter',tech:'commons',cost:{wood:54,metal:12,parts:3},work:52,crew:2,desc:'Evening meals, company and a voice in town. Lifts trust and attracts more settlers.'},
+  office:{name:'Council hall',group:'Shelter',tech:'charter',cost:{wood:86,metal:38,parts:14},work:95,crew:2,desc:'Elected stewards can manage shifts, settle new families and keep the valley running.'},
+  hunter:{name:'Hunting lodge',group:'Supply',crew:4,rate:27,resource:'food',work:29,cost:{wood:35,metal:4},desc:'Hunts the common herd. Game recovers slowly. A second lodge shares the same stock.'},
+  farm:{name:'Terrace farm',group:'Supply',crew:4,rate:34,resource:'food',work:37,cost:{wood:38,metal:9,parts:2},desc:'Grows 34 meals per full shift. Draws 16 water, more in the heat. Irrigation cuts the bill.'},
+  lumber:{name:'Timber camp',group:'Supply',crew:4,rate:31,resource:'wood',work:33,cost:{wood:32,metal:5},desc:'Works the remaining junipers. Claim new stands on the frontier before these run out.'},
+  mine:{name:'Iron works',group:'Supply',crew:3,rate:16,resource:'metal',work:38,cost:{wood:34,parts:2},desc:'Recovers iron from the old workings and claimed seams. Essential for parts and upgrades.'},
+  warehouse:{name:'Storehouse',group:'Supply',cost:{wood:33,metal:8},work:23,desc:'Sheltered storage. Adds 200 meals, 160 timber, 120 iron and 50 parts.'},
+  watertower:{name:'Water tower',group:'Supply',cost:{wood:34,metal:18,parts:3},work:41,desc:'Adds 180 water storage. A buffer against hot days and turbine faults.'},
+  workshop:{name:'Workshop',group:'Works',crew:3,rate:6,resource:'parts',cost:{wood:50,metal:20},work:48,desc:'Forges 6 parts from 6 iron and 3 timber per full shift. Research takes priority.'},
+  school:{name:'Field school',group:'Works',crew:2,cost:{wood:38,metal:10},work:40,desc:'Speeds research and trains all workers on shift. Learned hands do more with less time.'},
+  utility:{name:'Service yard',group:'Works',crew:2,tech:'service',cost:{wood:45,metal:25,parts:5},work:54,desc:'Machinists service turbines and Clickers with spare parts. Repairs continue while you plan.'},
+  fabrication:{name:'Clicker foundry',group:'Works',tech:'rigs',crew:3,cost:{wood:55,metal:36,parts:9},work:73,desc:'Assembles more four-legged machines. Order frames in Fleet, then fit them for work.'},
+  reclaim:{name:'Reclaimer',group:'Works',tech:'reclaim',crew:2,cost:{wood:45,metal:28,parts:6},work:55,desc:'Purifies greywater. Returns up to 25% of household consumption with a full crew.'},
+  station:{name:'High Noon depot',group:'Works',tech:'rail',crew:2,cost:{wood:50,metal:25,parts:6},work:60,desc:'Establishes a standing exchange with the railway. Supply deliveries every six days.'},
+  intake:{name:'Intake',crew:2,desc:'An independent supply. Crew on shift pump fresh water along a trunk line to the Heartwell.'}
+}
+
+export const studies={
+  insulation:{name:'Cooled homes',branch:'Life',hours:44,cost:{wood:8,metal:3},text:'Retrofit huts for seven people and better heat protection.'},
+  irrigation:{name:'Drip lines',branch:'Life',hours:56,cost:{metal:6,parts:2},text:'Farms need half the water. Hot weather takes a smaller toll on crops.'},
+  forestry:{name:'Coppicing',branch:'Life',hours:78,needs:'irrigation',cost:{water:30,wood:10},text:'Replant for a sustained 18 timber each day. Draws 4 water daily.'},
+  commons:{name:'Public kitchens',branch:'Life',hours:60,needs:'insulation',cost:{food:24},text:'Unlocks the Commons. Workers get together after their shifts.'},
+  service:{name:'Field repairs',branch:'Industry',hours:47,cost:{metal:7},text:'Unlocks the service yard. Reinforce workshops, mines, clinics, camps and farms.'},
+  rigs:{name:'Swappable rigs',branch:'Industry',hours:75,needs:'service',cost:{metal:14,parts:4},text:'Opens Clicker production and specialized tools for farms, mines and timber.'},
+  rail:{name:'Rail contract',branch:'Industry',hours:66,cost:{wood:10,metal:8},text:'Build a depot. Exchange surplus and receive scrap from the High Noon Railway.'},
+  governor:{name:'Engine governor',branch:'Industry',hours:105,needs:'rigs',cost:{metal:20,parts:7},text:'Turbines and Clickers wear half as fast. Cuts boiler fuel use by a third.'},
+  survey:{name:'Sounding rod',branch:'Water',hours:57,cost:{metal:6,parts:2},text:'Send survey crews into the districts. See their water and claim deposits.'},
+  pipes:{name:'Pressure mains',branch:'Water',hours:71,needs:'survey',cost:{metal:12,parts:3},text:'Run permanent lines from frontier springs to the Heartwell.'},
+  reclaim:{name:'Condensers',branch:'Water',hours:88,needs:'pipes',cost:{metal:10,parts:5},text:'Unlocks the reclaimer and a second level of Heartwell upgrades.'},
+  charter:{name:'Valley charter',branch:'Council',hours:135,needs:'commons',also:['governor','pipes'],cost:{food:65,parts:12},text:'Transfer day-to-day operations to an elected council. Opens a path to retirement.'}
+}
+
+export const rigs={
+  master:{name:'Master',action:'Follows the work queue, then hauls spare supplies from the rail salvage.'},
+  agriculture:{name:'Cultivator',type:'farm',action:'Tends one farm through the night. Needs irrigation water.'},
+  excavation:{name:'Excavator',type:'mine',action:'Cuts the seam for extra iron, even at night.'},
+  harvesting:{name:'Harvester',type:'lumber',action:'Fells junipers and drags logs to camp.'},
+  maintenance:{name:'Fitter',action:'Repairs the turbines and other Clickers using spare parts.'},
+  hauling:{name:'Hauler',action:'Collects scrap from the viaduct. Needs a working depot after the wrecks are cleared.'}
+}
+
+export const trades={
+  scrap:{name:'Rail salvage',give:{},take:{metal:30,wood:12}},
+  tools:{name:'Parts consignment',give:{food:44},take:{parts:14,metal:10}},
+  food:{name:'Grain wagon',give:{metal:19},take:{food:96}},
+  water:{name:'Water tender',give:{wood:30},take:{water:150}},
+  iron:{name:'Smelter contract',give:{food:60},take:{metal:72}},
+}
+export const buildTypes=Object.keys(types).filter(k=>types[k].group)
+export const patchCost={parts:5}
+export const frameCost={wood:28,metal:38,parts:12}
+export const expeditionCost={food:17,water:9}
+export const claimCost={wood:27,parts:4}
+export const pipeCost={wood:28,metal:32,parts:6}
+export const jobNames={build:'Build',upgrade:'Retrofit',scout:'Survey',claim:'Secure',connect:'Lay pipe',repair:'Repair',well:'Improve'}
+export const firstNames=[
+  ['Tomas','Emil','Joaquin','Rafael','Vance','Abel','Alonzo','Claude','Ellis','Reed'],
+  ['Mina','Yuna','Mei','Lin','Vera','Sol','Esme','Sora','Nia','Emmeline'],
+  ['Orson','Alden','Silas','Horus','Ernest','Abraham','Gus','Bill','Graham','Myles'],
+  ['Ruth','Jessa','May','Hattie','Asha','Anya','Ida','Olive','Ezra','Alice'],
+  ['Diego','Miguel','Bruno','Pedro','Carlos','Juan','Dax','Ivo','Jon','Kito'],
+  ['Nell','Emilia','Grace','Frances','Cate','Ana','Hester','Elke','Tess','Florence'],
+  ['Noah','Luka','Zach','Henry','George','Kade','Leon','Vern','Eli','Basil'],
+  ['Iris','Celia','Joni','Rosa','Kit','Anna','Amira','April','Jane','Thea'],
+  ['Della','Rina','Henrietta','Eva','Maren','Bella','Beth','Irene','Mabel','Fern'],
+  ['Harlan','Bram','Jack','Otis','James','Angus','Seth','Wes','Zane','Pablo']
+]
+export const lastNames=['Rowe','Shen','Pike','Cross','Reyes','Mercer','Sloan','Bell','Dunn','Voss','Shaw','Hayes','Oak','Hale','Ford','Carter','Frost','Ash','Ridge','Gold','Grant','Hughes','Vega','Miller']
