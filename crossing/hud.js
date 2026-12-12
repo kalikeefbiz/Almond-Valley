@@ -45,6 +45,9 @@ export class HUD{
       const btn=e.target.closest('[data-act]')
       if(btn){this.app.command(btn.dataset.act);e.stopPropagation()}
     })
+    // Keep a touched control attached until its click arrives, even at 8×.
+    this.root.addEventListener('pointerdown',()=>{this.touched=true})
+    for(const name of ['pointercancel','pointerup'])window.addEventListener(name,()=>{this.touched=false})
     this.pins=[]
   }
   toast(text){
@@ -78,8 +81,8 @@ export class HUD{
       (S.dust>.15?'Dust storm':hot?'Double Noon · '+Math.ceil(30-c.doy())+'d left':'Double Noon in '+until+'d'))
     put('fleetCount',String(S.clickers.length))
     const o=outlook(c)
-    put('dispatch',btn(o.act,(o.face!=null?portrait(o.face):icon(o.key))+
-      '<span>'+kicker(o.danger?'Urgent · '+(o.face===1?'Heartwell':'Outpost'):S.jobs.length?'Work orders':'Valley journal')+
+    put('dispatch',btn(o.act,(o.face!=null&&S.people.some(p=>p.modelIndex===o.face)?portrait(o.face):icon(o.key))+
+      '<span>'+kicker(o.danger?'Urgent · '+(o.act==='well'?'Heartwell':'Outpost'):S.jobs.length?'Work orders':'Valley journal')+
       '<b>'+o.title+'</b><span class="note">'+o.note+'</span></span>'+icon('next'),'plate '+(o.danger?'urgent':'')))
     el('controls').querySelectorAll('button').forEach(b=>b.classList.toggle('current',p?.name===b.dataset.act))
     el('panel').hidden=!p||modal
@@ -134,9 +137,10 @@ export class HUD{
   }
   project(){
     const camera=this.app.scene.camera
+    this.root.classList.toggle('surveying',camera.preset==='map')
     for(const p of this.pins){
       const pt=camera.project(p.p,p.y)
-      const visible=pt.visible&&pt.y>(camera.w<891?106:74)&&pt.y<camera.h-(this.app.place?145:100)
+      const visible=pt.visible&&pt.y>(camera.h<=610&&camera.w>camera.h?55:camera.w<891?106:74)&&pt.y<camera.h-(this.app.place?145:camera.h<=610?61:90)
       p.dom.hidden=!visible
       if(visible)p.dom.style.transform='translate3d('+Math.round(pt.x-21)+'px,'+Math.round(pt.y-21)+'px,0)'
     }

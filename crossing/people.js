@@ -127,8 +127,10 @@ export function schedule(sim) {
       p.treatment=!!clinic
       activity='recovering'
       note=clinic?'Under care at the infirmary':'Sick without a clinic bed'
+    }else if(p.fenceUntil>S.time&&sim.byId(p.fence)?.type==='hunter'){
+      activity='hauling';target=p.fence;note='Holding the game fence until dusk'
     }else if(p.restUntil>S.time){
-      target=p.homeId;activity='resting';note='On medical leave'
+      target=p.homeId;activity='resting';note='Resting off shift'
     }else if(shifts&&p.post!=null&&activity!=='sheltering'){
       activity='working';target=p.post;note='Extended shift at '+nameOf(sim.byId(target))
     }else if(p.post==null&&work.length&&(shifts||(S.hour>=6&&S.hour<18))&&!w.curfewOn){
@@ -150,9 +152,13 @@ export function schedule(sim) {
       note=p.sick?'Feverish in the open':'Sleeping rough by the south road'
     }
     let end=siteEnd(target,p.index)
+    if(p.fenceUntil>S.time&&activity==='hauling'){
+      const lot=plots[target]
+      end=radial(lot.a+(p.fenceOffset||0)/16.7,lot.r-4.82)
+    }
     if(p.task&&target===0)end=radial(-.65+(p.index%6)*.091,14.2)
     if(camp)end=radial(p.index%2?-.09:.09,17+(p.index%5)*.4)
-    changeTarget(p,(camp?'camp':target)+':'+(p.task||''),end)
+    changeTarget(p,(camp?'camp':target)+':'+(p.task||(p.fenceUntil>S.time?'fence':'')),end)
     p.activity=activity;p.targetId=target
     p.note=note
   }

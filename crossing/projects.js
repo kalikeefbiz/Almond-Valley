@@ -100,9 +100,10 @@ export const campaigns={
   },
   bypass(){
     const S=this.S
-    if(!S.hw.broken.turA||S.bypass||S.jobs.some(j=>j.part==='turA'))return 'Bypass unavailable'
+    if(!S.hw.broken.turA||S.hw.cond.turB<=24||S.bypass||S.jobs.some(j=>j.part==='turA'))return 'Bypass unavailable'
     S.bypass=true;S.hw.cond.turA=21;delete S.hw.broken.turA
-    S.hw.cond.turB-=24
+    S.hw.cond.turB=Math.max(0,S.hw.cond.turB-24)
+    if(!S.hw.cond.turB)S.hw.broken.turB=true
     this.log('Bypass holding. Both housings are strained.','warn',0)
     this.dirty=true
     return ''
@@ -217,7 +218,7 @@ export const campaigns={
     if(j.kind==='build'){
       b.progress=null
       note=nameOf(b)+' ready.'
-    }else if(j.kind==='upgrade')b.lv++
+    }else if(j.kind==='upgrade'){b.lv++;delete b.breach}
     else if(j.kind==='repair'){
       if(parts.includes(j.part)){
         S.hw.cond[j.part]=100;delete S.hw.broken[j.part]

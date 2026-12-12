@@ -160,7 +160,19 @@ class Game {
         this.confirm=null;this.review=false;this.clear();this.first=true;this.speed=0;this.acc=0
         scene.reset(this.S);cam.home();break
       }
-      case 'resolve':order(c.resolve(a),S.log[0]?.text);this.speed=1;break
+      case 'resolve':{
+        const incident=S.incident
+        order(c.resolve(a),S.log[0]?.text)
+        if(!issue){
+          this.speed=1
+          if(incident==='slip'){
+            const lodge=S.buildings.find(b=>b.type==='hunter'&&b.fit)
+            if(lodge)this.focus('building',lodge.id)
+          }else if(incident==='caravan'&&a===0)this.focus('person',S.people[S.people.length-1].id)
+          else cam.home()
+        }
+        break
+      }
       case 'retire':S.retired=true;S.ending=false;this.save();break
       case 'continue':S.ending=false;S.retired=false;this.clear();this.speed=1;this.save();break
       case 'audio':this.sound.toggle();write(SAVE+'.audio',String(this.sound.enabled));break
@@ -171,7 +183,11 @@ class Game {
         const id=this.page.plot
         this.clear();this.place={type:a,id}
         if(id!=null)this.choose(id)
-        else cam.focus({x:0,z:0},cam.portrait>.5?95:84,0,0,1.36)
+        else {
+          const radius=S.regions.some(r=>r.stage>=2)?50:S.tech.survey?37:26
+          const half=Math.max(86,Math.min(cam.w*.427,cam.h*.5-156))
+          cam.focus({x:0,z:0},Math.min(298,radius*cam.h/(2*half*Math.tan(cam.cam.fov*Math.PI/360))),0,0,1.45)
+        }
         break
       }
       case 'site':this.choose(a);break
@@ -245,7 +261,7 @@ class Game {
           this.sound.fx(item.tone)
         }
         if(this.c.stopped()||S.time-this.saved>=3||news!==S.news)this.save()
-        this.hud.refresh()
+        if(!this.hud.touched||this.modal())this.hud.refresh()
       }
       this.sound.update(S)
       this.camera.offset=this.page?.inspect&&!this.modal()

@@ -17,68 +17,10 @@ export function weather(day) {
   return {dust,temp,heat,season:seasonName(doy),hour,year:year+1,day:Math.floor(day)+1}
 }
 
-export const dilemmas={
-  slip:{
-    title:'The wash is giving way',source:5,
-    text:'The wind has peeled the roof off the hunting lodge. Nell can lead a salvage party through the storm. She’s asking for four hands.',
-    choices:[
-      {label:'Call them to shelter',detail:'Lose the cached game. Keep the hunters safe.',apply(sim){sim.S.stocks.herd*=.42;sim.trust(4);return 'The party made it back. Sand took the hides and half the game.'}},
-      {label:'Send a rescue party',detail:'Bring home 36 meals. Four people risk fever.',apply(sim){
-        sim.grant('food',36)
-        for(const p of [...sim.S.people].sort((a,b)=>Number(b.post===14)-Number(a.post===14)).slice(0,4)){
-          p.health=Math.max(3,p.health-28);sim.memory(p,'Went into the wash to save the harvest.')
-        }
-        return 'Covered in ash, the hunters dragged the last crate through the gate.'
-      }}
-    ]
-  },
-  caravan:{
-    title:'Shelter at the viaduct',source:7,
-    text:'Six people walked here from a dry basin. Iris has brought them to the tracks. They can work immediately. They will also need to eat tonight.',
-    choices:[
-      {label:'Open the gates',detail:'Six new residents, whether or not beds are ready.',apply(sim){arrive(sim,6);sim.trust(4);return 'Iris led six people down the rail road.'}},
-      {label:'Give them provisions',detail:'Send them on with 26 meals and 20 water. Gain trust.',cost:{food:26,water:20},apply(sim){sim.trust(9);return 'They left for the western pass with full canteens.'}},
-      {label:'Keep the gates shut',detail:'Preserve stores. The valley loses trust.',apply(sim){sim.trust(-11);return 'The lamps outside the gate went out one by one.'}}
-    ]
-  },
-  boiler:{
-    title:'A whistle in the dark',source:9,
-    text:'The bearing shells are scarred. Harlan wants to strip the old freight engine for spares. For the next two stops the train would have to pass us by.',
-    choices:[
-      {label:'Break down the engine',detail:'Receive 24 parts and 70 iron. Miss two trains.',apply(sim){sim.S.skip=2;sim.grant('parts',24);sim.grant('metal',70);return 'The platform is dark. The foundry has what it needs.'}},
-      {label:'Keep the rail open',detail:'Leave the engine in place. Pay for new bearings.',cost:{metal:18},apply(){return 'The High Noon line stays open.'}},
-      {label:'Let them run hot',detail:'Both wheels lose 22 condition.',apply(sim){for(const k in sim.S.hw.cond)sim.S.hw.cond[k]=Math.max(0,sim.S.hw.cond[k]-22);return 'We hear the hum of the bearings in our sleep.'}}
-    ]
-  },
-  fault:{
-    title:'The old vein has split',source:1,
-    text:'A year of drilling has cracked the rock under our feet. The old water table is draining into the fault. The survey crew has one proposal.',
-    choices:[
-      {label:'Pack the fissure',detail:'Recover 340 groundwater once. Depletion will continue.',cost:{metal:30,parts:9},apply(sim){sim.S.hw.aq=Math.min(sim.S.hw.size,sim.S.hw.aq+340);return 'The fissure still leaks. We bought a little time.'}},
-      {label:'Salvage the lower casing',detail:'Recover 26 iron and 8 parts. Lose 20% of remaining groundwater.',apply(sim){sim.S.hw.aq*=.8;sim.grant('metal',26);sim.grant('parts',8);return 'The salvaged iron is ready for new pipes.'}}
-    ]
-  }
-}
-
-export function seasonalEvents(sim) {
-  const S=sim.S
-  if(S.year>2||S.won)return
-  const match=(d,key,test=true)=>{
-    if(S.day===d&&S.hour>=9&&test&&!S.heard[key]){
-      S.heard[key]=true;S.incident=key
-      sim.log(dilemmas[key].title,'bad')
-    }
-  }
-  match(4,'slip',!!sim.byId(14)&&sim.byId(14).type==='hunter')
-  match(17,'caravan',S.people.length<65)
-  match(34,'boiler')
-  match(49,'fault')
-}
-
 export function train(sim){
   const S=sim.S
   if(S.skip>0){
-    S.skip--
+    S.skip--;S.missedDay=S.day
     sim.log('Platform closed for repairs. The train ran through.','warn')
     return
   }
@@ -160,13 +102,12 @@ export function daybreak(sim) {
 
 export function verdict(sim,dt){
   const S=sim.S
-  if(S.won)return
   S.despair=S.trust<18?S.despair+dt:0
   if(S.people.length<10||S.despair>=24){
     S.lost=S.people.length<10?'Too few hands remain to run the Heartwell. The last families take the trail out.':'The people have lost faith in the crossing. They board the next train together.'
     return
   }
-  if(S.summers>=2) {
+  if(!S.won&&S.summers>=2) {
     const ready=checks(sim).every(([,n,t])=>n>=t)
     if(ready)S.stable+=dt
     else S.stable=0

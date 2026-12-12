@@ -29,6 +29,7 @@ const stamp={
   sound:'<path d="M2 12h6l9-8v24l-9-8H2zm18-2q6 6 0 12l2 2q9-8 0-16zm5-5q11 11 0 22l2 2q12-13 0-26z"/>',
 }
 const line={
+  lock:'M6 14h20v15H6zM10 14V9a6 6 0 0 1 12 0v5M16 20v3',
   close:'M6 6l20 20M6 26 26 6',back:'M21 5 9 16l12 11',next:'M11 5l12 11-12 11',check:'M4 16l8 8L28 7',minus:'M5 16h22',plus:'M5 16h22M16 5v22',
   menu:'M4 7h24M4 16h24M4 25h24',focus:'M2 12V4h8m12 0h8v8m0 8v8h-8m-12 0H2v-8M16 11a5 5 0 1 0 .01 0',
   spin:'M6 10c6-9 23-6 23 5S9 30 4 21M3 10h10M3 10V2',

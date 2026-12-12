@@ -157,3 +157,28 @@ export function extras(){
   g.hazard(-2.69,2.03,3.46,1.3,.34,.099)
   return g.done()
 }
+
+// Two hinged runs frame the porch. After the wash breaks, the missing
+// section stays down until the lodge is retrofitted or replaced.
+export function gameFence(open){
+  const g=new G()
+  for(const side of [-1,1]){
+    const gap=open&&side===1
+    for(const x of [1.02,3.32]){
+      const down=gap&&x<2
+      g.box(side*x,0,4.15,.19,down?.38:1.52,.21,P.timberD)
+      g.box(side*x,down?.36:1.44,4.15,.225,.12,.245,P.yellow)
+      g.box(side*x,.06,4.15,.26,.32,.27,P.iron)
+    }
+    for(const h of [.38,.78,1.18]){
+      g.box(side*2.17,gap?h*.49:h,4.21,2.47,.16,.095,P.plank,{rz:gap?h*.408:0})
+    }
+    g.box(side*2.17,gap?.13:.79,4.29,2.48,.12,.08,P.timberD,{rz:gap?.013:side*.341})
+    g.box(3.32*side,.64,2.25,.12,.14,3.7,P.timberD)
+    g.box(3.32*side,1.18,2.25,.12,.14,3.7,P.plank)
+    for(const z of [.44,2.24])g.box(3.32*side,0,z,.17,1.48,.17,P.timberD)
+  }
+  g.barrel(-2.85,0,3.53,.35,.82)
+  g.barrel(-2.06,0,3.51,.32,.65)
+  return g.done()
+}

@@ -78,7 +78,9 @@ export class SurveyCamera {
   }
   map() {
     this.preset='map'; this.follow=null
-    this.to={x:0,z:0,y:0,r:105+this.portrait*50,yaw:0,pitch:1.33}
+    const half=Math.min(this.w*.411,this.h*.5-Math.min(135,this.h*.22))
+    const r=57*this.h/(2*half*Math.tan(this.cam.fov*Math.PI/360))
+    this.to={x:0,z:0,y:0,r:Math.min(318,r),yaw:0,pitch:1.47}
   }
   focus(p,range=21,y=1,yaw=null,pitch=.72){
     this.preset=null;this.follow=null
@@ -100,7 +102,7 @@ export class SurveyCamera {
   }
   zoom(amount) {
     const t=this.to,r=t.r
-    t.r=clamp(t.r*amount,5.2,182)
+    t.r=clamp(t.r*amount,5.2,Math.max(182,r))
     t.pitch=clamp(t.pitch+(t.r-r)*.012,.14,1.47)
     t.y=clamp(t.y,0,Math.min(9,t.r*.175))
   }

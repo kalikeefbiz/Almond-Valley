@@ -4,7 +4,9 @@ import {types,names,studies} from './book.js'
 import {campaigns,structure,clicker} from './projects.js'
 import {arrive,initPeople,schedule,walk,needs,staff} from './people.js'
 import {utility,industry,consume,works} from './industry.js'
-import {weather,seasonalEvents,dilemmas,train,daybreak,checks,verdict} from './seasons.js'
+import {weather,train,daybreak,checks,verdict} from './seasons.js'
+
+import {seasonalEvents,incident} from './incidents.js'
 
 // The calendar uses integral quarter hours. Frame cadence, pauses and loading
 // an autosave never change which shift or weather event comes next.
@@ -32,6 +34,7 @@ export class Crossing {
     const S=this.S
     if(!saved){
       arrive(this,24,true)
+      S.stockReadings=[{...S.res}]
       this.log('A burst bearing stopped the west wheel at dawn.','bad',0)
     }
     // Keep ongoing routes on reload. The BHWE roster shares the save's residents.
@@ -71,8 +74,8 @@ export class Crossing {
     p.history.unshift({day:this.S.day,text})
     if(p.history.length>5)p.history.pop()
   }
-  trainHere(){const S=this.S;return S.day%6===4&&S.hour>=8&&S.hour<14&&!S.skip}
-  nextTrain(){const S=this.S;return (4-S.day%6+6)%6|| (S.hour<8?0:6)}
+  trainHere(){const S=this.S;return S.day%6===4&&S.hour>=8&&S.hour<14&&!S.skip&&S.missedDay!==S.day}
+  nextTrain(){const S=this.S;return ((4-S.day%6+6)%6|| (S.hour<8?0:6))+6*S.skip}
   policy(key,value){
     const S=this.S
     if(!(key in S.policy))return
@@ -87,14 +90,14 @@ export class Crossing {
     return ''
   }
   resolve(i){
-    const S=this.S,option=dilemmas[S.incident]?.choices[i]
+    const S=this.S,option=incident(this)?.choices[i]
     if(!option)return 'No decision pending'
-    const issue=this.shortage(option.cost)
+    const issue=option.blocked
     if(issue)return issue
     this.pay(option.cost)
-    this.log(option.apply(this),'info')
+    this.log(option.apply(),'info')
     S.incident=null;this.dirty=true
-    staff(this)
+    schedule(this)
     return ''
   }
   stopped(){
@@ -107,6 +110,11 @@ export class Crossing {
   step(){
     const S=this.S
     if(this.stopped())return
+    // Sample inventory before each quarter-hour. This includes purchases,
+    // refunds and railway deliveries in the rolling HUD balance.
+    S.stockReadings??=[{...S.res}]
+    if(S.time>6.25)S.stockReadings.push({...S.res})
+    if(S.stockReadings.length>96)S.stockReadings.shift()
     S.time+=STEP
     Object.assign(S,weather(S.time/24))
     const hour=S.hour

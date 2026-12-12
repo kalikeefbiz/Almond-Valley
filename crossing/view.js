@@ -1,4 +1,4 @@
-import {scaffold,extras,lodge,headworks,trunk} from './structures.js'
+import {gameFence,scaffold,extras,lodge,headworks,trunk} from './structures.js'
 import {attachments,dress,operate} from './fleet.js'
 import {effects} from './air.js'
 import * as T from 'three'
@@ -85,7 +85,7 @@ export class View {
       ...S.buildings.filter(b=>b.id).map(b=>this.asset(b.type,b.lv,b.id))
     ])
     this.gear=attachments()
-    this.plans={shore:scaffold(),extra:extras(),trunk:trunk(),sources:[0,1,2,3].map(headworks)}
+    this.plans={fence:[gameFence(false),gameFence(true)],shore:scaffold(),extra:extras(),trunk:trunk(),sources:[0,1,2,3].map(headworks)}
     this.sync(S)
   }
   asset(type,lv=1,id=1) {
@@ -131,6 +131,11 @@ export class View {
         m.scale.setScalar(scale)
         m.receiveShadow=m.castShadow=true
         body.add(m)
+        if(b.type==='hunter'&&b.progress==null){
+          const fence=new T.Mesh(this.plans.fence[Number(!!b.breach)],this.mat)
+          fence.castShadow=fence.receiveShadow=true
+          body.add(fence)
+        }
         if(b.lv>1&&b.type!=='frontier')body.add(new T.Mesh(this.plans.extra,this.mat))
         body.userData.built=m
         body.userData.scale=scale
@@ -157,7 +162,7 @@ export class View {
     this.lastShadow=-1
   }
   signature(b,S){
-    return b.type+b.lv+':'+(b.progress==null)+':'+S.jobs.some(j=>j.id===b.id&&j.kind==='upgrade')
+    return b.type+b.lv+!!b.breach+':'+(b.progress==null)+':'+S.jobs.some(j=>j.id===b.id&&j.kind==='upgrade')
   }
   select(p,kind,valid=true,type=null){
     if(this.halo)this.halo.removeFromParent()
@@ -243,15 +248,15 @@ export class View {
     this.key.target.position.set(0,0,0)
     this.rim.position.set(30,18,-42)
     this.hemi.color.set(0x748dd9).lerp(tint.set(0xb8b0d6),day).lerp(tint.set(0xe2ecff),noon)
-    this.hemi.intensity=.53+day*.56+noon*.36
+    this.hemi.intensity=.98+day*.11+noon*.36
     this.key.color.set(0xb0ceff).lerp(tint.set(0xffc384),day).lerp(tint.set(0xffe6bc),noon)
     this.rim.color.set(0x638dec).lerp(tint.set(0xffad59),day)
-    this.rim.intensity=.66+day*1.01-noon*.8
-    this.key.intensity=(.45+day*2.57+noon*1.23)*(1.-dust*.78)
+    this.rim.intensity=1.16+day*.51-noon*.8
+    this.key.intensity=(1.08+day*1.94+noon*1.23)*(1.-dust*.78)
     this.scene.fog.color.set(0x39354d).lerp(tint.set(0xe18c68),day).lerp(tint.set(0xf4cea6),noon)
     this.scene.fog.near=Math.max(12,this.camera.now.r*.91)-dust*10
     this.scene.fog.far=this.scene.fog.near+158-110*dust
-    this.scene.environmentIntensity=.28+.59*day
+    this.scene.environmentIntensity=.51+.36*day
     U.uGlow.value=2.56-day*1.02-noon*1.17
     U.uRim.value.set(0xffbd84).multiplyScalar(.1*day+.04)
     U.uTime.value=this.t
@@ -266,6 +271,7 @@ export class View {
     const train=this.dressing.train
     let crossing=((S.day+2)%6)*24+S.hour
     if(S.day===1)train.position.x=-4+(S.hour-6.25)*17
+    else if(S.missedDay===S.day||S.skip)train.position.x=15+22*(crossing-8)
     else train.position.x=crossing<8?15-22*(8-crossing):15+22*Math.max(0,crossing-14)
     train.visible=Math.abs(train.position.x)<148
     this.dressing.grove.count=Math.max(2,Math.floor(this.dressing.grove.instanceMatrix.count*Math.min(1,S.stocks.wood/310)))

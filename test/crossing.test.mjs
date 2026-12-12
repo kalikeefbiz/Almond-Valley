@@ -68,3 +68,42 @@ test('Early diversification and a staffed council sustain a campaign well past v
   assert.equal(s.people.length,n)
   assert.equal(s.sick,0)
 })
+
+test('The wash responds to real staffing, sends four people, and saves the alternative',()=>{
+  const c=new Crossing()
+  c.repair('turA')
+  c.advance(80)
+  const s=c.S
+  assert.equal(s.incident,'slip')
+  assert.ok(s.dust>0)
+  const b=new Crossing(JSON.parse(c.serialize()))
+  assert.equal(c.resolve(1),'')
+  const herd=b.S.stocks.herd
+  assert.equal(b.resolve(0),'')
+  assert(b.byId(14).breach&&b.S.stocks.herd<herd)
+  c.advance(1)
+  assert.equal(s.people.filter(p=>p.note.includes('fence')).length,4)
+  c.advance(6)
+  assert(!s.people.some(p=>p.note.includes('fence')))
+  const noHunter=new Crossing()
+  noHunter.repair('turA')
+  noHunter.slots(14,0)
+  noHunter.advance(80)
+  assert.equal(noHunter.S.incident,null)
+})
+
+test('No unaffordable crisis charge or phantom rail visit',()=>{
+  const c=new Crossing(),s=c.S
+  s.incident='boiler'
+  s.res.metal=2
+  assert(c.resolve(1))
+  assert.equal(s.res.metal,2)
+  assert.equal(s.incident,'boiler')
+  assert.equal(c.resolve(0),'')
+  assert.equal(c.nextTrain(),15)
+  c.repair('turA')
+  c.advance(74)
+  assert.equal(s.day,4)
+  assert.equal(c.trainHere(),false)
+  assert.equal(c.nextTrain(),12)
+})

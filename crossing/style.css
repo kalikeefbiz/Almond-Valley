@@ -42,9 +42,9 @@ h1,h2,h3,h4,p{margin:0}
 #brand{height:60px;justify-content:flex-start;padding:0 18px 0 69px;text-align:left;white-space:nowrap}
 #brand b{font:750 19px/1.2 var(--title);letter-spacing:.04em;color:var(--pale)}
 #brand small,#calendar{display:block;font:600 15px/1.3 var(--sign);letter-spacing:.05em;color:#efce98}
-.flag{width:54px;height:83px;background:var(--border);position:absolute;left:6px;top:-5px;clip-path:polygon(0 0,100% 0,100% 74%,50% 100%,0 74%)}
-.flag:after{content:'';position:absolute;inset:2px;background:linear-gradient(90deg,#45191b,#913a28 17%,#71221c 50%,#84291e 68%,#471b19);clip-path:inherit;box-shadow:inset 0 0 0 3px #36150eb3}
-.flag .seal{position:absolute;z-index:2;width:42px;height:42px;left:6px;top:13px}
+span.flag{width:54px;height:83px;background:var(--border);position:absolute;left:6px;top:-5px;clip-path:polygon(0 0,100% 0,100% 74%,50% 100%,0 74%)}
+span.flag:after{content:'';position:absolute;inset:2px;background:linear-gradient(90deg,#45191b,#913a28 17%,#71221c 50%,#84291e 68%,#471b19);clip-path:inherit;box-shadow:inset 0 0 0 3px #36150eb3}
+span.flag .seal{position:absolute;z-index:2;width:42px;height:42px;left:6px;top:13px}
 #stocks{display:flex;height:51px;align-items:center;flex:1;max-width:650px;padding:0 5px}
 .stock{flex:1;gap:7px;font:600 22px/.98 var(--sign);font-variant-numeric:tabular-nums}
 .stock+.stock:before,.command+.command:before{content:'';position:absolute;left:0;width:1px;top:8%;bottom:8%;background:linear-gradient(transparent,#c79653a6,transparent)}
@@ -184,8 +184,8 @@ h4:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,var(--lin
  #brand{height:44px;padding:0 9px 0 44px;flex:auto;max-width:223px}
  #brand b{font-size:clamp(14px,3.85vw,18px);letter-spacing:.014em}
  #brand small,#calendar{font-size:13px;line-height:1.07}
- .flag{width:37px;height:54px;left:3px;top:-4px}
- .flag .seal{width:30px;height:30px;left:4px;top:8px}
+ span.flag{width:37px;height:54px;left:3px;top:-4px}
+ span.flag .seal{width:30px;height:30px;left:4px;top:8px}
  #stocks{position:absolute;top:50px;left:0;right:0;max-width:none;height:44px;padding:0 2px}
  .stock{font-size:18px;gap:4px;min-height:40px}
  .stock .icon{width:17px;height:19px}.stock span{min-width:20px}.stock small{font-size:12px;line-height:1}
@@ -224,7 +224,7 @@ h4:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,var(--lin
  #head{height:42px;gap:5px}
  #brand{height:42px;padding:0 6px 0 42px;max-width:none}
  #brand b{display:none}#calendar{font-size:14px}#brand small{font-size:12px}
- .flag{width:33px;height:48px;top:0;left:3px}.flag .seal{width:25px;height:25px;left:4px;top:6px}
+ span.flag{width:33px;height:48px;top:0;left:3px}span.flag .seal{width:25px;height:25px;left:4px;top:6px}
  #time{height:42px;flex:none;gap:0;padding:2px 4px}#time button{width:30px;height:34px}#hour{min-width:34px;font-size:14px}
  #head .tile{height:42px;width:40px}
  #stocks{position:static;height:42px;max-width:none;flex:auto}.stock{font-size:17px;gap:3px}.stock .icon{width:15px}.stock small{font-size:12px}
@@ -255,4 +255,37 @@ h4:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,var(--lin
  #weather{font-size:13px;gap:5px}
  #weather strong{padding-right:6px}
  #weather .icon{width:15px}
+}
+#dialog button:disabled{cursor:default;background:#211c19;border-color:#6f5741}
+#dialog button:disabled strong{color:var(--muted)}
+#snack{pointer-events:none}
+@media(max-width:890px) and (min-height:611px), (max-width:555px) {
+  #brand{flex:0 0 auto}
+  #time{flex:1}
+  #time button{height:35px}
+}
+@media(max-width:355px){
+  #brand{padding-left:6px}
+  #brand span.flag{display:none}
+  #brand small{font-size:12px;letter-spacing:0}
+}
+@media(max-height:610px) and (orientation:landscape) and (max-width:800px){
+  #hour,#brand span.flag{display:none}
+  #brand{padding:0 6px;flex:0 0 auto}
+  #time button{width:26px}
+  #weather .narrowClock{display:inline}
+  #stocks{padding:0}.stock{gap:1px}
+  #controls{width:calc(100% - var(--left) - var(--right) - 252px)}
+  #dispatch{width:244px}#dispatch .portrait,#dispatch>button>.icon:first-child,#dispatch .kicker{display:none}
+  #dispatch>button{min-height:56px}
+  .command{font-size:11px}
+}
+#hud.surveying #dispatch{display:none}
+#hud.surveying #tools{bottom:calc(var(--bottom) + var(--nav) + 14px);top:auto;transform:none}
+@media(orientation:portrait){
+  #hud.surveying #tools{flex-direction:row;left:var(--left);right:auto}
+}
+@media(max-height:610px) and (orientation:landscape){
+  #hud.surveying #weather{display:none}
+  #hud.surveying #tools{left:var(--left);right:auto;bottom:var(--bottom);flex-direction:row}
 }

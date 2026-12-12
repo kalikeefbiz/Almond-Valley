@@ -60,6 +60,30 @@ export function scenery(scene,mat) {
   setSeed(5)
   const bridge=place(bridgeGeometry(264,12),0,0,-62)
   bridge.castShadow=false
+  // Wrought braces under the elevated line, signal wire and yard lights.
+  const rail=new G()
+  rail.box(0,11.38,2.84,208,.39,.27,P.alloy)
+  rail.box(0,11.81,2.87,208,.14,.24,P.brass)
+  rail.box(0,13.65,2.62,208,.08,.09,P.iron)
+  for(let x=-104;x<=104;x+=8){
+    rail.box(x,8.45,3.04,1.86,.39,.32,P.alloy)
+    rail.box(x,8.84,3.04,.56,3.65,.27,P.iron)
+    rail.box(x,10.96,3.17,.81,.77,.18,P.yellowD)
+    rail.box(x,13.12,2.62,.105,.58,.12,P.iron)
+    if(x<104)for(const s of [-1,1]){
+      rail.box(x+4+s*2,9.83,2.96,5.03,.31,.28,P.iron,{rz:s*-.592})
+      rail.box(x+4+s*2,11.03,2.99,4.37,.2,.2,P.timberD,{rz:s*.32})
+    }
+    if(x%16===0){
+      rail.box(x,12.48,2.49,.22,4.03,.21,P.timberD)
+      rail.box(x,16.1,2.49,.32,.42,.31,P.glow,{glow:2.2})
+      rail.box(x,16.52,2.49,.39,.14,.39,P.alloy)
+      rail.box(x,15.21,2.49,.23,.19,1.53,P.alloy)
+      if(x<96)for(const s of [-1,1])rail.box(x+8+4*s,15.04,3.13,8.07,.069,.065,P.iron,{rz:s*.085})
+    }
+    if(x%24===0)rail.banner(x,5.22,3.22,1.81,3.14)
+  }
+  place(rail.done(),0,0,-62).castShadow=false
   const train=place(trainGeometry(),0,12.7,-62)
   const rock=new T.DodecahedronGeometry(1)
   const pos=rock.attributes.position
