@@ -1,9 +1,8 @@
-# Heartwell Crossing · first playable release
+# Heartwell Crossing · A Living Civilization
 
-[Play the public build](https://almond-valley-heartwell.ghostframestudio.chatgpt.site/) · Sites version 1 from 083a0a7 on `codex/heartwell-crossing`. Branched from `main` at 3c63b2d. The original game, saves and Pages deployment are untouched.
+[Public first release](https://almond-valley-heartwell.ghostframestudio.chatgpt.site/) · v1 from 083a0a7. Work continues in `codex/heartwell-crossing`. Original game, Pages and saves preserved.
 
-- **Start** — 24 people, 20 beds, a stalled turbine and five days until Double Noon. Tap the well or the dispatch. Time starts with the first order or the play control. Drag to pan, pinch to zoom, twist to orbit. Tap the settlement banner for the charter. The menu includes battery saver and a manual save.
-- **Implemented** — live BHLab Heartwell, BHWE schedules, actual travel and shifts, illness, four conditional crises, construction and retrofits, research, Clickers, rail, four water claims, aquifer collapse from year two, council, retirement and continued play. Time stays paused between sessions. Saves use local storage on the current browser and origin.
-- **Resume** — `npm ci`, then `npm run crossing`. Campaign entry in `crossing/game.js`, scenarios in `incidents.js`, world in `view.js`, touch controls in `main.js`. Build with `npm run build:crossing` and publish only `crossing/dist` to the separate static Site.
-- **Checked** — eight tests via `npm run test:crossing`. `node test/crossing-run.mjs` replays a managed run reaching independence day 69. The endurance test ran two more years without intervention. Inaction loses within days. Touch emulation covered repair, building, research, storm response and both victory choices. Public HTML, script and sample models answered without authentication.
-- **Next** — physical iPhone Safari playtest for frame pacing and heat, then tune the opening and year-two demand from first-player feedback. Device performance remains unverified.
+- **Resume** — `npm ci` then `npm run crossing`. Test with `npm run test:crossing` or `node test/crossing-run.mjs`. Build via `npm run build:crossing` for the independent static Site. Existing v1 saves use local storage on that origin.
+- **Playable on branch** — first campaign plus sibling and friendship networks, evening visits, bereavement, fatigue, common suppers, character tracking, kit and new animated work and social poses. Optional BHWE extension in `src/bhweCommunity.js`. Tapping a resident opens Life and Post. Pin or follow to track the individual.
+- **Verified** — mobile viewport and save checks, reciprocal friendships, recovery visits, loss and a managed campaign past independence. Physical iPhone performance unverified.
+- **Next** — environment and construction, survival forecasts, frontier routes, conditional crises, mobile control and government. Release on the same public URL after integration.

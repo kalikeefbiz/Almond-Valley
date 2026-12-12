@@ -80,9 +80,13 @@ export class HUD{
     put('weather','<span class="narrowClock">'+time(S.hour)+' &nbsp;·</span>'+icon(S.dust>.15?'dust':'sun')+'<strong class="'+(S.temp>39?'hot':'')+'">'+Math.round(S.temp)+'°C</strong>'+
       (S.dust>.15?'Dust storm':hot?'Double Noon · '+Math.ceil(30-c.doy())+'d left':'Double Noon in '+until+'d'))
     put('fleetCount',String(S.clickers.length))
-    const o=outlook(c)
+    const tracked=!p&&app.camera.follow
+    const o=tracked?(tracked.name?
+      {act:'person:'+tracked.id,face:tracked.modelIndex,title:tracked.name,note:tracked.observedNote,
+       label:fmt(tracked.health)+'% health · '+fmt(tracked.fatigue||0)+'% fatigue'}:
+      {act:'clicker:'+tracked.id,key:'fleet',title:'Clicker '+(tracked.id+1),note:tracked.note,label:fmt(tracked.cond)+'% condition'}):outlook(c)
     put('dispatch',btn(o.act,(o.face!=null&&S.people.some(p=>p.modelIndex===o.face)?portrait(o.face):icon(o.key))+
-      '<span>'+kicker(o.danger?'Urgent · '+(o.act==='well'?'Heartwell':'Outpost'):S.jobs.length?'Work orders':'Valley journal')+
+      '<span>'+kicker(o.label||(o.danger?'Urgent · '+(o.act==='well'?'Heartwell':'Outpost'):S.jobs.length?'Work orders':'Valley journal'))+
       '<b>'+o.title+'</b><span class="note">'+o.note+'</span></span>'+icon('next'),'plate '+(o.danger?'urgent':'')))
     el('controls').querySelectorAll('button').forEach(b=>b.classList.toggle('current',p?.name===b.dataset.act))
     el('panel').hidden=!p||modal
@@ -136,6 +140,7 @@ export class HUD{
     this.pins.forEach((p,i)=>p.dom=el('markers').children[i])
   }
   project(){
+    if(this.reevaluate){this.reevaluate=false;this.refresh()}
     const camera=this.app.scene.camera
     this.root.classList.toggle('surveying',camera.preset==='map')
     for(const p of this.pins){

@@ -1,3 +1,4 @@
+import {nextEvening} from './life.js'
 import {YEAR} from '../src/data.js'
 import {plots,regions,starting,range,clamp} from './land.js'
 import {types,names,studies} from './book.js'
@@ -84,6 +85,7 @@ export class Crossing {
     if(key==='rest'&&value)S.policy.long=false
     this.dirty=true
   }
+  supper(){return nextEvening(this)}
   delegate(){
     if(!this.online('office'))return 'Staff a council hall'
     this.S.council=!this.S.council

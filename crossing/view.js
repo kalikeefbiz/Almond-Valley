@@ -1,3 +1,4 @@
+import {gestures,laborPose,equipment} from './crew.js'
 import {gameFence,scaffold,extras,lodge,headworks,trunk} from './structures.js'
 import {attachments,dress,operate} from './fleet.js'
 import {effects} from './air.js'
@@ -80,10 +81,11 @@ export class View {
   }
   async load(S) {
     await Promise.all([
-      loadSettlers(90).then(h=>{this.humans=h;for(const m of h)this.scene.add(m.mesh)}),
+      loadSettlers(90,gestures).then(h=>{this.humans=h;for(const m of h)this.scene.add(m.mesh)}),
       loadMasterClicker(import.meta.env.BASE_URL+'models/master_clicker.glb','pbr').then(c=>this.clicker=c),
       ...S.buildings.filter(b=>b.id).map(b=>this.asset(b.type,b.lv,b.id))
     ])
+    this.kit=equipment(this.scene,this.mat)
     this.gear=attachments()
     this.plans={fence:[gameFence(false),gameFence(true)],shore:scaffold(),extra:extras(),trunk:trunk(),sources:[0,1,2,3].map(headworks)}
     this.sync(S)
@@ -117,6 +119,7 @@ export class View {
     for(const b of S.buildings){
       if(b.id===0||this.buildings.has(b.id))continue
       const p=plots[b.id],body=new T.Group()
+      body.userData.type=b.type
       body.userData.key=this.signature(b,S)
       this.buildings.set(b.id,body)
       body.position.set(p.x,0,p.z)
@@ -207,6 +210,7 @@ export class View {
   }
   actors(S,dt,alpha){
     if(!this.humans)return
+    this.kit.start()
     for(const h of this.humans)h.mesh.count=0
     for (const p of S.people) {
       const h=this.humans[p.modelIndex]
@@ -217,7 +221,9 @@ export class View {
       obj.scale.setScalar((1.65+p.modelIndex%3*.047)/HEIGHT)
       obj.updateMatrix()
       h.mesh.setMatrixAt(index,obj.matrix)
-      h.frame.setX(index,pose.moving?pose.stride%FRAMES:FRAMES)
+      const frame=laborPose(p,pose,this.t)
+      h.frame.setX(index,frame)
+      this.kit.actor(p,pose,h,frame,obj.scale.y,p.post==null?'builder':this.buildings.get(p.post)?.userData.type||'heartwell',this.t)
     }
     for(const h of this.humans){
       h.mesh.instanceMatrix.needsUpdate=true
@@ -233,10 +239,12 @@ export class View {
       const inst=this.fleet[i]
       operate(inst,c,this.t)
       const pose=this.pose(c,dt,alpha,true)
+      this.kit.rig(pose)
       inst.root.position.set(pose.x,0,pose.z)
       inst.root.rotation.y=pose.face
       poseMasterClicker(inst,{walk:pose.stride,moving:pose.moving,act:this.t,acting:c.acting,broken:c.broken,carry:!!c.cargo,dt})
     }
+    this.kit.finish()
   }
   illuminate(hour,heat,dust) {
     const u=this.sky

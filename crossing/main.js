@@ -17,6 +17,7 @@ const resume=()=>{
 const inspect=['building','person','well','region','clicker']
 const pages=['build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
 const tabbed=['build','people','well','research','frontier']
+const camLost=(p,S)=>p&&!S.people.includes(p)&&!S.clickers.includes(p)
 const parse=x=>/^\d+$/.test(x)?Number(x):x
 class Game {
   constructor(){
@@ -30,7 +31,7 @@ class Game {
     this.scene=new View(document.getElementById('world'),hit=>this.tap(hit))
     this.camera=this.scene.camera
     this.hud=new HUD(this)
-    this.camera.manual=()=>{if(!this.page&&!this.place)this.scene.select(null)}
+    this.camera.manual=()=>{if(!this.page&&!this.place){this.scene.select(null);this.hud.reevaluate=true}}
     this.scene.setQuality(this.lite)
     this.canvas=this.scene.canvas
     this.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.save();this.speed=0;this.hud.toast('Graphics interrupted. Restoring the crossing…')})
@@ -79,7 +80,7 @@ class Game {
       return
     }
     if(this.page){this.command('close');return}
-    if(!hit){this.scene.select(null);this.camera.follow=null;return}
+    if(!hit){this.scene.select(null);this.camera.follow=null;this.hud.refresh();return}
     if(hit.kind==='plot'){
       const p=plots[hit.id]
       if(p.source||p.outpost&&this.S.regions[p.zone].stage<2)return this.command('region:'+p.zone)
@@ -204,6 +205,12 @@ class Game {
       case 'overdrive':S.hw.overdrive=!S.hw.overdrive;order('',S.hw.overdrive?'Overdrive · heavy wear':'Normal pressure',false);break
       case 'slots':c.slots(a,c.byId(a).slots+b);changed=true;break
       case 'transfer':order(c.transfer(a,b==='free'?null:b),'Assignment changed');break
+      case 'supper':order(c.supper(),'Supper arranged for 18:00');break
+      case 'star':{
+        const citizen=c.person(a)
+        if(citizen){citizen.star=!citizen.star;changed=true;notice=citizen.star?'Pinned in People':'Unpinned'}
+        break
+      }
       case 'rest':c.person(a).restUntil=S.time+24;order('','One day of leave');break
       case 'policy':c.policy(a,!S.policy[a]);changed=true;break
       case 'begin':order(c.study(a),'Research started');break
@@ -254,6 +261,7 @@ class Game {
         this.c.step();this.acc-=STEP;dirty=true
       }
       if(dirty){
+        if(camLost(this.camera.follow,S))this.clear()
         if(this.c.stopped()){this.acc=0;this.clear();this.clean=false}
         if(news!==S.news){
           const item=S.log[0]

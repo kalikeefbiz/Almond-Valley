@@ -107,3 +107,21 @@ test('No unaffordable crisis charge or phantom rail visit',()=>{
   assert.equal(c.trainHere(),false)
   assert.equal(c.nextTrain(),12)
 })
+
+test('Shifts create friendships, illness brings visits, losses survive the save',()=>{
+  const c=new Crossing(),s=c.S
+  c.repair('turA')
+  c.advance(53)
+  const mina=c.person('s1'),sibling=c.person(mina.kin)
+  assert.equal(sibling.name,'Tomas Shen')
+  assert.equal(c.person(mina.friend).friend,mina.id)
+  sibling.health=32
+  c.advance(8)
+  assert.equal(mina.activity,'visiting')
+  assert.equal(mina.social,sibling.id)
+  sibling.health=-5
+  c.advance(.25)
+  const saved=new Crossing(JSON.parse(c.serialize()))
+  assert.equal(saved.person('s1').mourning.name,sibling.name)
+  assert(saved.S.memorial.at(-1).mourners.includes('Mina Shen'))
+})

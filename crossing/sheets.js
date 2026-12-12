@@ -1,3 +1,4 @@
+import {story} from './life.js'
 import {types,goods,names,buildTypes,studies,rigs,trades,patchCost,pipeCost,claimCost,expeditionCost,frameCost} from './book.js'
 import {nameOf,role,skills,shelterBeds} from './people.js'
 import {parts,partLabel,extras} from './projects.js'
@@ -14,7 +15,7 @@ const sub=text=>'<small>'+text+'</small>'
 const task=(act,label,items,S,desc='',primary=false)=>btn(act,'<span class="grow"><strong>'+label+'</strong>'+cost(items,S)+(desc?sub(desc):'')+'</span>'+icon('next'),'option '+(primary?'primary':'linebtn'))
 const need=txt=>txt?'<p class="small gold">'+txt+'</p>':''
 const pending=(c,id)=>c.S.jobs.filter(j=>j.id===id).map(j=>row('jobs',strong(j.label)+meter(j.done/j.work),icon('build'),pc(j.done/j.work))).join('')
-const face=(p,trace=true)=>row('person:'+p.id,strong(p.name)+sub(trace?p.observedNote:role(p)),portrait(p.modelIndex),p.sick?icon('medical'):'')
+const face=(p,trace=true)=>row('person:'+p.id,strong((p.star?'★ ':'')+p.name)+sub(trace?p.observedNote:role(p)),portrait(p.modelIndex),p.sick?icon('medical'):'')
 const staffer=(b,c)=>{
   const max=types[b.type].crew
   if(!max)return ''
@@ -97,6 +98,7 @@ function deed(app) {
   if(b.type==='intake')str+=stats(['Buffer',fmt(b.tank||0)],['To plant / day',fmt(b.flow||0)])
   if(b.type==='station')str+=actions(action('trade','Rail contract',true,'rail'))
   if(b.type==='workshop'||b.type==='school')str+=actions(action('research','Research',true,'research'))
+  if(b.type==='market')str+=S.supper>S.time-3.5?need(S.supper>S.time?'Tables reserved for 18:00.':'Supper is being served.'):task('supper','Set a common table',{food:Math.ceil(S.people.length*.5),water:Math.ceil(S.people.length*.25)},S,'18:00 · Guests gain trust and recover from fatigue. Regular shifts only.',true)
   if(b.type==='office')str+=actions(action('council','Town charter',true,'book'))
   if(b.type==='fabrication'||b.type==='utility')str+=actions(action('fleet','Manage Clickers',true,'fleet'))
   str+=para(b.type==='frontier'&&b.lv>1?'A cooled roof cuts heat exposure at home and protects the daily shift.':def.desc)
@@ -111,7 +113,7 @@ function roster(app) {
   if(tag==='Residents'){
     if(S.unhoused)body+=option('plan:frontier',S.unhoused+' sleeping rough','Put a roof over them before Double Noon.','home')
     body+=actions(action('council','Town charter'),action('memorial','Memorial · '+S.memorial.length))
-    const active=[...S.people].sort((a,b)=>Number(b.sick)-Number(a.sick)||Number(!b.homeId)-Number(!a.homeId))
+    const active=[...S.people].sort((a,b)=>Number(!!b.star)-Number(!!a.star)||Number(b.sick)-Number(a.sick)||Number(!b.homeId)-Number(!a.homeId))
     body+=active.map(p=>face(p)).join('')
   }else if(tag==='Shifts'){
     body+=small(S.spare+' free to build · '+S.unfilled+' vacant or sick. Lower slots to free up workers. Tap a workplace to find it.')
@@ -162,12 +164,17 @@ function personSheet(app,p){
   }
   const home=c.byId(p.homeId)
   let body=kicker(role(p)+' · '+skills(p))+para(p.observedNote)+
-    stats(['Health',fmt(p.health)+'%',p.health<60?'bad':''],['Trust',fmt(p.trust)+'%'],['Here since','Day '+p.joined])+
-    actions(action('follow:'+p.id,'Follow',true,'focus'),action('tab:Post','Reassign'))+
+    stats(['Health',fmt(p.health)+'%',p.health<60?'bad':''],['Trust',fmt(p.trust)+'%'],['Fatigue',fmt(p.fatigue||0)+'%',p.fatigue>=60?'bad':''])+
+    actions(action('follow:'+p.id,'Follow',true,'focus'),action('tab:Post','Reassign'),action('star:'+p.id,p.star?'Unpin':'Pin'))+
+    '<p class="quote">“'+story(c,p)+'”</p>'+
     (home?row('building:'+home.id,strong(nameOf(home))+sub('Home · Plot '+home.id),icon('home')):option('plan:frontier','Needs a roof','Sleeping outside harms health and trust.','home'))
   if(p.post!=null)body+=row('building:'+p.post,strong(nameOf(c.byId(p.post)))+sub('Workplace'),icon('wrench'))
-  if(p.health<86&&!p.sick)body+=option('rest:'+p.id,'Grant a day off','Rest at home to recover.','heart')
-  if(p.history.length)body+=h('Notebook')+p.history.map(a=>small('Day '+a.day+' · '+a.text)).join('')
+  for(const [id,kind] of [[p.kin,'Sibling'],[p.friend,'Friend']]){
+    const other=c.person(id)
+    if(other)body+=row('person:'+id,strong(other.name)+sub(kind+' · '+other.observedNote),portrait(other.modelIndex))
+  }
+  if((p.health<86||p.fatigue>=35)&&!p.sick&&!(p.restUntil>S.time))body+=option('rest:'+p.id,'Grant a day off','Rest at home to recover.','heart')
+  if(p.history.length)body+=h('Notebook · arrived day '+p.joined)+p.history.map(a=>small('Day '+a.day+' · '+a.text)).join('')
   if(home)body+=h('At home with')+S.people.filter(a=>a.homeId===p.homeId&&a!==p).map(a=>face(a,false)).join('')
   return body
 }
@@ -232,7 +239,7 @@ function journal(app){
   const {c,page}=app,S=c.S
   let body=''
   if(page.name==='memorial'){
-    return S.memorial.length?S.memorial.map(p=>'<div class="row">'+portrait(p.modelIndex)+'<span class="grow">'+strong(p.name)+sub(p.role+' · Day '+p.day)+'</span></div>').join(''):para('No names carved here. Everyone who came to the valley is still with us.')
+    return S.memorial.length?S.memorial.map(p=>'<div class="row">'+portrait(p.modelIndex)+'<span class="grow">'+strong(p.name)+sub(p.role+' · Day '+p.day)+(p.mourners?.length?sub('Remembered by '+p.mourners.join(' and ')):'')+(p.legacy?sub(p.legacy):'')+'</span></div>').join(''):para('No names carved here. Everyone who came to the valley is still with us.')
   }
   if(page.name==='ledger')return S.log.map(a=>'<div class="row"><span class="grow">'+kicker('Day '+a.day+' · '+time(a.hour))+'<span class="'+a.tone+'">'+a.text+'</span></span></div>').join('')
   if(page.name==='forecast'){

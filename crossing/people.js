@@ -1,3 +1,5 @@
+import {households} from '../src/bhweCommunity.js'
+import {evening,companionship,carried,loss,tablePosition} from './life.js'
 import {ValleyWorldEngine} from '../src/bhwe.js'
 import {door,radial,move,route,plots,range,clamp} from './land.js'
 import {types,firstNames,lastNames} from './book.js'
@@ -22,6 +24,11 @@ export function arrive(sim,count,founders=false){
       ...berth,face:i*2.13,active:true,traits,post:null,practice:0,health:94+index%7,trust:61+index*7%11,
       path:[],dest:null,homeId:null,stride:0,history:[],joined:S.day,activity:'arriving',observedNote:founders?'Awaiting the first shift':'Just off the train'}
     if(founders&&index===1){Object.assign(p,{name:'Mina Shen',x:-3.4,z:15.1,face:.2,practice:42})}
+    if(i%2===1){
+      const partner=S.people[S.people.length-1]
+      if(index===1)partner.name='Tomas Shen'
+      else p.name=p.name.split(' ')[0]+' '+partner.name.split(' ')[1]
+    }
     S.people.push(p)
   }
 }
@@ -39,6 +46,7 @@ export function initPeople(sim) {
 
 export function staff(sim){
   const S=sim.S
+  households(S.people)
   let rooms=[], vacant=[]
   for(const b of S.buildings){
     b.here=0;b.labor=0;b.assigned=0;b.fit=0;b.occupants=0
@@ -61,7 +69,9 @@ export function staff(sim){
     }
   }
   for(const p of S.people)if(p.homeId===null&&rooms.length){
-    const b=rooms.shift()
+    const familyRoom=sim.person(p.kin)?.homeId
+    const preferred=rooms.findIndex(b=>b.id===familyRoom)
+    const b=rooms.splice(Math.max(0,preferred),1)[0]
     b.occupants++
     p.homeId=b.id
     if(S.day>1)sim.memory(p,'Moved into '+nameOf(b)+' '+b.id+'.')
@@ -70,7 +80,7 @@ export function staff(sim){
   for(const b of ordered){
     while(b.assigned<b.slots&&vacant.length){
       const p=vacant.shift()
-      if(p.lastPost!==b.type)p.practice*=.42
+      if(p.lastPost&&p.lastPost!==b.type)p.practice*=.42
       p.lastPost=b.type
       p.post=b.id;b.assigned++;b.fit++
     }
@@ -91,10 +101,10 @@ function changeTarget(p,dest,end) {
 
 function siteEnd(b,index){
   const p=plots[b]
-  const angle=b===0?((index*5)%10-4.5)*.289:p.a
+  const angle=b===0?(index%4-1.5)*.105+(Math.floor(index/4)%5)*.61:p.a
   const lateral=(index*17%11-5)*.417
   const r=b===0?14.15+(index%3)*.5:p.street+1.69-(index%4)*.33
-  return radial(angle+lateral/r,r)
+  return radial(angle+(b===0?0:lateral/r),r)
 }
 
 // Translate the schedules, heat shelters and social sessions of BHWE into
@@ -110,19 +120,25 @@ export function schedule(sim) {
   for(const p of S.people){
     p.workId=p.post===0?origin:p.post
     p.role=occupations[sim.byId(p.post)?.type]||'Builder'
-    p.task=null;p.treatment=false
+    p.task=null;p.treatment=false;p.social=null;p.atSupper=false
   }
   sim.engine.residents=S.people
   sim.engine.tick(w)
   const shifts=S.policy.long&&S.hour>=5&&S.hour<21
   let clinics=S.buildings.filter(b=>b.type==='medical'&&b.progress==null&&b.fit)
   let beds=clinics.flatMap(b=>Array(b.fit*(b.lv===1?2:4)).fill(b))
+  const care=new Map()
+  for(const p of S.people)if(p.sick)care.set(p.id,beds.shift())
+  const plans=evening(sim,care)
   const work=S.jobs.slice(0,2)
   let labor=0
   for(const p of S.people){
     let target=p.targetId===origin?0:p.targetId,activity=p.activity,note=p.observedNote
-    if(p.sick){
-      let clinic=beds.shift()
+    const plan=plans.get(p.id)
+    if(plan){
+      target=plan.id;activity=plan.activity;note=plan.note;p.social=plan.with||null;p.atSupper=!!plan.feast
+    }else if(p.sick){
+      let clinic=care.get(p.id)
       target=clinic?.id??p.homeId
       p.treatment=!!clinic
       activity='recovering'
@@ -151,7 +167,7 @@ export function schedule(sim) {
       target=p.index%2?16:1
       note=p.sick?'Feverish in the open':'Sleeping rough by the south road'
     }
-    let end=siteEnd(target,p.index)
+    let end=plan?.seat!=null?tablePosition(target,plan.seat):siteEnd(target,p.index)
     if(p.fenceUntil>S.time&&activity==='hauling'){
       const lot=plots[target]
       end=radial(lot.a+(p.fenceOffset||0)/16.7,lot.r-4.82)
@@ -160,7 +176,9 @@ export function schedule(sim) {
     if(camp)end=radial(p.index%2?-.09:.09,17+(p.index%5)*.4)
     changeTarget(p,(camp?'camp':target)+':'+(p.task||(p.fenceUntil>S.time?'fence':'')),end)
     p.activity=activity;p.targetId=target
+    p.observedNote=p.path.length?'Walking · '+note:note
     p.note=note
+    p.carry=carried(sim,p)
   }
 }
 
@@ -183,7 +201,7 @@ export function walk(sim,dt){
       p.practice+=dt/12*(sim.taught?1.8:1)
       b.here++
       const heat=outdoor.includes(b.type)?S.heat*(sim.shaded(b)?.06:.19):0
-      b.labor+=(.94+.12*p.traits.diligence+Math.min(.24,p.practice*.004))*(p.health<65?.78:1)*(1-heat)*(1-S.dust*(outdoor.includes(b.type)?.64:.11))
+      b.labor+=(1-Math.max(0,(p.fatigue||0)-50)*.005)*(.94+.12*p.traits.diligence+Math.min(.24,p.practice*.004))*(p.health<65?.78:1)*(1-heat)*(1-S.dust*(outdoor.includes(b.type)?.64:.11))
     }else if(p.task){
       const job=S.jobs.find(j=>j.uid===p.task)
       if(job){job.crew++;job.rate+=1-S.dust*.63}
@@ -193,6 +211,7 @@ export function walk(sim,dt){
 }
 
 export function needs(sim,dt,drink,meal){
+  companionship(sim,dt)
   const S=sim.S,h=S.heat
   const community=sim.online('market'),hour=S.hour
   const med=sim.active('medical')
@@ -209,7 +228,7 @@ export function needs(sim,dt,drink,meal){
     const overtime=S.policy.long&&p.activity==='working'
     const care=p.treatment&&!p.path.length&&(med||hour<6||hour>=18)
     const recovery=(care?31:p.sick?1.5:sleeping?14:4.1)*(home||care?1:.45)
-    const damage=heat*risk+(overtime?7:0)+(!home?5:0)+S.dust*(outside?24:6)
+    const damage=heat*risk+Math.max(0,p.fatigue-54)*.19+(overtime?7:0)+(!home?5:0)+S.dust*(outside?24:6)
                   +(S.policy.ration?2.6:0)+thirst*57+hunger*24
     p.health=clamp(p.health+(recovery*meal*drink-damage)*dt/24,0,100)
     if(p.health<53&&!p.sick) {
@@ -220,14 +239,14 @@ export function needs(sim,dt,drink,meal){
     if(p.health>=81&&p.sick) {
       p.sick=false;sim.memory(p,'Back on my feet.');sim.dirty=true
     }
-    const wants=clamp(71+(home?2*home.lv:-22)+(community?8:0)+(p.activity==='gathering'?11:0)
+    const wants=clamp(71-(p.mourning?8:0)-Math.max(0,p.fatigue-55)*.31+(home?2*home.lv:-22)+(community?8:0)+(p.activity==='gathering'?11:0)
         + (relief?4:0) - (S.policy.ration?18:0)-(S.policy.long?14:0)-(p.sick?23:0)
         -thirst*139-hunger*95-(S.hw.broken.turA?7:0)-Math.max(0,80-p.health)*.27,0,100)
     p.trust=clamp(p.trust+(wants-p.trust)*(dt/24)*(thirst||hunger?.59:.21),0,100)
   }
   for(const p of S.people.filter(p=>p.health<=0)) {
     sim.log(p.name+' died. '+(drink<1?'The taps ran dry.':meal<1?'The pantry was empty.':'We couldn’t bring the fever down.'),'bad')
-    S.memorial.push({name:p.name,day:S.day,modelIndex:p.modelIndex,role:p.role})
+    loss(sim,p)
     S.people.splice(S.people.indexOf(p),1)
     sim.trust(-6)
     sim.dirty=true

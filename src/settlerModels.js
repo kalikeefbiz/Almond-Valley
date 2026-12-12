@@ -12,7 +12,7 @@ const TW = 1024;
 const V_DECL = 'uniform sampler2D uVat; uniform float uVatF; uniform float uVatRows; attribute float aVid; attribute float aFrame;\n';
 const V_POSE = `
 float f0_ = floor(aFrame), f1_ = mod(f0_ + 1.0, uVatF), ft_ = fract(aFrame);
-if (aFrame >= uVatF) { f0_ = uVatF; f1_ = uVatF; }
+if (aFrame >= uVatF) { f1_ = min(f0_ + 1.0, floor(float(textureSize(uVat, 0).y) / uVatRows) - 1.0); }
 int vx_ = int(mod(aVid, ${TW}.0)), vy_ = int(floor(aVid / ${TW}.0));
 vec3 transformed = mix(texelFetch(uVat, ivec2(vx_, int(f0_ * uVatRows) + vy_), 0).xyz, texelFetch(uVat, ivec2(vx_, int(f1_ * uVatRows) + vy_), 0).xyz, ft_);
 `;
@@ -27,11 +27,11 @@ function pose(mat, uni, key) {
   return mat;
 }
 
-function bake(gltf, max) {
+function bake(gltf, max, poses) {
   let sk = null; gltf.scene.traverse(o => { if (o.isSkinnedMesh && !sk) sk = o; });
   const clip = gltf.animations[0], mixer = new THREE.AnimationMixer(gltf.scene); mixer.clipAction(clip).play();
   const src = sk.geometry, n = src.attributes.position.count, rows = Math.ceil(n / TW);
-  const data = new Float32Array(TW * rows * (FRAMES + 1) * 4), v = new THREE.Vector3();
+  const data = new Float32Array(TW * rows * (FRAMES + (poses?.length || 1)) * 4), v = new THREE.Vector3();
   const frames = [];
   for (let f = 0; f < FRAMES; f++) {
     mixer.setTime(clip.duration * f / FRAMES); gltf.scene.updateMatrixWorld(true); sk.skeleton.update();
@@ -50,6 +50,37 @@ function bake(gltf, max) {
   const put = (f, row) => { const fr = frames[f]; for (let i = 0; i < n; i++) { const o = (row * rows * TW + i) * 4; data[o] = (fr.P[i * 3] - fr.cx) * s; data[o + 1] = (fr.P[i * 3 + 1] - yMin) * s; data[o + 2] = (fr.P[i * 3 + 2] - fr.cz) * s; data[o + 3] = 1; } };
   for (let f = 0; f < FRAMES; f++) put(f, f);
   put(idle, FRAMES);
+  // A game can append named work/idle poses to the instanced walk atlas.
+  // Solve them once on the original skeleton, never per actor per frame.
+  const grips = [];
+  if (poses?.length) {
+    const joints = Object.fromEntries(sk.skeleton.bones.map(b => [b.name,b]));
+    const world = name => joints[name].getWorldPosition(new THREE.Vector3());
+    const aim = (bone, tip, x, y, z) => {
+      const b = joints[bone];
+      const parent = b.parent.getWorldQuaternion(new THREE.Quaternion());
+      const turn = new THREE.Quaternion().setFromUnitVectors(
+        world(tip).sub(world(bone)).normalize(),new THREE.Vector3(x,y,z).normalize());
+      b.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent));
+      b.updateMatrixWorld(true);
+    };
+    for (const [f, solve] of poses.entries()) {
+      mixer.setTime(clip.duration * idle / FRAMES); gltf.scene.updateMatrixWorld(true);
+      solve(aim);
+      sk.skeleton.update();
+      const center = world('Hips'), hand = world('RightHand');
+      const offset = (FRAMES+f)*rows*TW*4;
+      let floor = Infinity;
+      for (let i=0;i<n;i++) {
+        v.fromBufferAttribute(src.attributes.position,i); sk.applyBoneTransform(i,v); v.applyMatrix4(sk.matrixWorld);
+        const j=offset+i*4;
+        data[j]=(v.x-center.x)*s; data[j+1]=v.y*s; data[j+2]=(v.z-center.z)*s; data[j+3]=1;
+        floor=Math.min(floor,v.y*s);
+      }
+      for (let i=0;i<n;i++) data[offset+i*4+1]-=floor;
+      grips.push(new THREE.Vector3((hand.x-center.x)*s, hand.y*s-floor, (hand.z-center.z)*s));
+    }
+  }
   const tex = new THREE.DataTexture(data, TW, rows * (FRAMES + 1), THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
   const geo = new THREE.BufferGeometry(); geo.setIndex(src.index);
@@ -69,11 +100,11 @@ function bake(gltf, max) {
   const depth = pose(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), uni, 'av-settler-depth');
   const mesh = new THREE.InstancedMesh(geo, material, max); mesh.customDepthMaterial = depth; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true;
   mixer.stopAllAction();
-  return { mesh, frame, tris: src.index.count / 3 };
+  return { mesh, frame, grips, tris: src.index.count / 3 };
 }
 
-export function loadSettlers(max) {
+export function loadSettlers(max, poses) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   const urls = Array.from({ length: SETTLER_COUNT }, (_, i) => import.meta.env.BASE_URL + `models/settlers/s${String(i + 1).padStart(2, '0')}.glb`);
-  return Promise.all(urls.map(u => loader.loadAsync(u).then(g => bake(g, max))));
+  return Promise.all(urls.map(u => loader.loadAsync(u).then(g => bake(g, max, poses))));
 }
