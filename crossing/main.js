@@ -205,6 +205,8 @@ class Game {
       case 'overdrive':S.hw.overdrive=!S.hw.overdrive;order('',S.hw.overdrive?'Overdrive · heavy wear':'Normal pressure',false);break
       case 'slots':c.slots(a,c.byId(a).slots+b);changed=true;break
       case 'transfer':order(c.transfer(a,b==='free'?null:b),'Assignment changed');break
+      case 'flush':order(c.flush(),'Filter screens flushed');break
+      case 'scrub':order(c.clean(),'Screen cleaning ordered');break
       case 'supper':order(c.supper(),'Supper arranged for 18:00');break
       case 'star':{
         const citizen=c.person(a)
@@ -212,7 +214,7 @@ class Game {
         break
       }
       case 'rest':c.person(a).restUntil=S.time+24;order('','One day of leave');break
-      case 'policy':c.policy(a,!S.policy[a]);changed=true;break
+      case 'policy':c.policy(a,!S.policy[a]);if(this.page)delete this.page.projection;changed=true;break
       case 'begin':order(c.study(a),'Research started');break
       case 'endStudy':c.stopStudy();order('','Workshops returned to forging');break
       case 'voyage':order(c.voyage(a),'Frontier order placed');break

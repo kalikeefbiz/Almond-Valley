@@ -109,8 +109,13 @@ export function works(sim,dt){
 export function utility(sim,dt) {
   const S=sim.S,hw=S.hw,lv=hw.lv
   const well=sim.byId(0)
+  const shuttered=S.policy.storm&&S.dust>.08
+  const old=hw.clog||0
+  const yard=sim.onDuty('utility')
+  hw.clog=clamp(old+dt/24*(.41+S.dust*(shuttered?7:43)*(hw.overdrive?1.7:1)-yard*32),0,100)
+  if(old<60&&hw.clog>=60)sim.log('Sand in the filters. Send a crew or spend water to flush them.','warn',0)
   const over=hw.overdrive
-  const multiplier=over?1.52:1
+  const multiplier=(over?1.52:1)*(shuttered?.82:1)
   const waterCap=sim.cap('water')
   const load=clamp(2*(1-S.res.water/waterCap),.22,1)
   const fuel=(S.tech.governor?3.75:5.6)*dt/24*(over?2.1:1)*(.51+load*.49)
@@ -140,7 +145,8 @@ export function utility(sim,dt) {
   hw.aq=clamp(hw.aq+(recharge-hw.aq*(1-collapse)*.033)*dt/24,0,hw.size)
   const head=clamp(hw.aq/(hw.size*.49),.04,1)
   const raw=52*pressure*head*(1+.22*(lv.ext-1))
-  const filtering=(72+25*(lv.pur-1))*clamp((turA+turB)*.7,0,1.62)
+  const filtering=(72+25*(lv.pur-1))*clamp((turA+turB)*.7,0,1.62)*(1-.84*(hw.clog/100)**2)
+  hw.shuttered=!!shuttered
   let edge=0
   for(const b of S.buildings){
     if(b.type!=='intake')continue
@@ -167,7 +173,7 @@ export function utility(sim,dt) {
   S.machine={turA:turA*(.36+.64*load),turB:turB*(.36+.64*load),broken:hw.broken,cond:hw.cond,
     ext:drawn/52,pur:(drawn+surface)/72,pump:S.res.water>0?Math.min(1.5,pressure+.3):0,
     reserve:S.res.water/waterCap,fuel:feed,aquifer:hw.aq/hw.size,heat:S.heat,overdrive:over,lv,
-    coolant:clamp(.35+S.res.water/90),filters:true}
+    coolant:clamp(.35+S.res.water/90),filters:hw.clog<85}
 }
 
 function craft(sim,b,dt) {
@@ -202,6 +208,7 @@ export function industry(sim,dt){
     if(!def.resource)continue
     let amount=Math.min(shift*def.rate/(def.crew*12),Math.max(0,sim.cap(def.resource)-S.res[def.resource]))
     if(b.type==='workshop'){
+      if(S.policy.fuel&&S.res.wood<=12)continue
       b.output=amount/dt
       craft(sim,b,dt)
       continue

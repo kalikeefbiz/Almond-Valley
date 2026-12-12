@@ -5,7 +5,8 @@ import {types,names,studies} from './book.js'
 import {campaigns,structure,clicker} from './projects.js'
 import {arrive,initPeople,schedule,walk,needs,staff} from './people.js'
 import {utility,industry,consume,works} from './industry.js'
-import {weather,train,daybreak,checks,verdict} from './seasons.js'
+import {weather} from './weather.js'
+import {train,daybreak,checks,verdict} from './seasons.js'
 
 import {seasonalEvents,incident} from './incidents.js'
 
@@ -33,6 +34,7 @@ export class Crossing {
     }
     this.index()
     const S=this.S
+    S.policy.storm??=false;S.policy.fuel??=false;S.hw.clog??=0
     if(!saved){
       arrive(this,24,true)
       S.stockReadings=[{...S.res}]
@@ -85,6 +87,22 @@ export class Crossing {
     if(key==='rest'&&value)S.policy.long=false
     this.dirty=true
   }
+  flush(){
+    const S=this.S
+    if(!(S.hw.clog>5))return 'Screens already clear'
+    if(S.jobs.some(j=>j.kind==='clean'))return 'Cleaning crew assigned'
+    const issue=this.shortage({water:12})
+    if(issue)return issue
+    this.pay({water:12})
+    S.hw.clog=0
+    this.log('The backwash cleared the screens.','good',0)
+    return ''
+  }
+  clean(){
+    if(!(this.S.hw.clog>5))return 'Screens already clear'
+    if(this.S.jobs.some(j=>j.kind==='clean'))return 'Cleaning crew assigned'
+    return this.createJob('clean',0,'Clean the screens',{},27)
+  }
   supper(){return nextEvening(this)}
   delegate(){
     if(!this.online('office'))return 'Staff a council hall'
@@ -132,7 +150,7 @@ export class Crossing {
     needs(this,STEP,drink,meal)
     if(this.dirty)staff(this)
     this.limits=null
-    seasonalEvents(this)
+    if(!this.predicting)seasonalEvents(this)
     verdict(this,STEP)
   }
   charter(){return checks(this)}

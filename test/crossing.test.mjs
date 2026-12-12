@@ -125,3 +125,30 @@ test('Shifts create friendships, illness brings visits, losses survive the save'
   assert.equal(saved.person('s1').mourning.name,sibling.name)
   assert(saved.S.memorial.at(-1).mourners.includes('Mina Shen'))
 })
+
+test('Forecast estimates shortages without consuming supplies or advancing the live save',async()=>{
+  const {project}=await import('../crossing/forecast.js')
+  const c=new Crossing(),before=c.serialize(),dry=project(c)
+  assert(dry.warnings.some(w=>w.kind==='water'&&w.at<24))
+  assert.equal(c.serialize(),before)
+  c.repair('turA')
+  const secure=project(c)
+  c.advance(48)
+  assert.deepEqual(secure.samples.at(-1),c.S.res)
+  assert(c.S.res.water>20)
+})
+test('A storm shutters order protects the filters at the cost of pressure',()=>{
+  const a=new Crossing(),b=new Crossing()
+  b.policy('storm',true)
+  for(const c of [a,b]){
+    c.repair('turA')
+    c.advance(80);c.resolve(0)
+    c.advance(5)
+  }
+  assert(a.S.hw.clog>b.S.hw.clog)
+  assert(a.S.hw.capacity>b.S.hw.capacity)
+  const wet=a.S.res.water
+  assert.equal(a.flush(),'')
+  assert.equal(a.S.hw.clog,0)
+  assert.equal(a.S.res.water,wet-12)
+})

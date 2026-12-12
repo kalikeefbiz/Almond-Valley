@@ -3,7 +3,7 @@ import {types,goods,names,buildTypes,studies,rigs,trades,patchCost,pipeCost,clai
 import {nameOf,role,skills,shelterBeds} from './people.js'
 import {parts,partLabel,extras} from './projects.js'
 import {plots,regions,sourceId} from './land.js'
-import {weather,storms} from './seasons.js'
+import {outlookSheet} from './forecast.js'
 import {incident} from './incidents.js'
 import {net} from './adviser.js'
 import {icon,portrait,symbol,fmt,pc,time,signed,btn,tile,row,line,action,actions,option,toggle,meter,stats,kicker,h,small,cost,tabs,header} from './widgets.js'
@@ -46,12 +46,19 @@ function waterworks(app) {
     }
     body+=pending(c,0)+stats(['Water',fmt(S.res.water)+' / '+c.cap('water')],['Groundwater',pc(hw.aq/hw.size)],[S.time<30.25?'Since arrival':'Last 24h',signed(net(S,'water')),net(S,'water')<0?'bad':'good'])
     if(!S.res.wood)body+=need('Boiler cold. Restore timber production.')
+    if(hw.clog>58)body+=need('Grit cuts filter output by '+pc(.84*(hw.clog/100)**2)+'. Clean the screens below.')
+    if(S.policy.fuel&&S.res.wood<=12)body+=need('Timber reserve in use. The forge is idle.')
     body+=toggle('overdrive','Overdrive','+52% torque. Seven times the wear and double the fuel.',hw.overdrive)
     body+=toggle('policy:ration','Ration water','Cut use by 32%. Trust falls. Farms lose water first.',S.policy.ration)
-    body+=staffer(c.byId(0),c)+h('Turbine condition')
+    body+=staffer(c.byId(0),c)
+    body+=line('Sand in screens',fmt(hw.clog||0)+'%')+meter((hw.clog||0)/100,hw.clog>58?'warn':'')
+    if(hw.clog>5&&!S.jobs.some(j=>j.kind==='clean'))body+=actions(action('flush','Flush · 12 water',hw.clog>=60),action('scrub','Clean · 27 h'))
+    body+=toggle('policy:storm','Storm shutters','Keep out sand. Lose 18% torque in dust.',S.policy.storm)
+    body+=toggle('policy:fuel','Protect boiler fuel','Stop forging at 12 timber.',S.policy.fuel)
+    body+=h('Turbine condition')
     for(const k of parts)body+=line(partLabel[k],hw.broken[k]?'Seized':fmt(hw.cond[k])+'%')+meter(hw.cond[k]/100,hw.cond[k]<35?'warn':'ok')+
       (hw.cond[k]<92&&!hw.broken[k]&&!S.jobs.some(j=>j.part===k)?task('repair:'+k,'Rebuild '+partLabel[k].toLowerCase(),patchCost,S):'')
-    body+=small('A service yard handles preventive repairs. A crew can rebuild a wheel before it fails.')
+    body+=small('A staffed service yard cleans filters and repairs worn machinery.')
   }else if(page.tab==='Sources'){
     body+='<h3>The first aquifer</h3>'+meter(hw.aq/hw.size,'cool')+
       para(fmt(hw.aq)+' of '+hw.size+' groundwater left. From year two, fractures will drain it faster every season.')
@@ -196,7 +203,7 @@ function resources(app){
       body+=actions(action(({water:'well',food:'plan:farm',wood:'frontier',metal:'plan:mine',parts:'research'})[k],({water:'Heartwell',food:'Plant a farm',wood:'Explore',metal:'Iron works',parts:'Workshop'})[k]),action('people:Shifts','Shifts'))
     }
   }
-  return body+actions(action('jobs','Work queue'),action('ledger','Journal'))
+  return body+actions(action('forecast','Forecast',true,'sun'),action('jobs','Work queue'),action('ledger','Journal'))
 }
 function fleet(app){
   const {c}=app,S=c.S
@@ -242,15 +249,7 @@ function journal(app){
     return S.memorial.length?S.memorial.map(p=>'<div class="row">'+portrait(p.modelIndex)+'<span class="grow">'+strong(p.name)+sub(p.role+' · Day '+p.day)+(p.mourners?.length?sub('Remembered by '+p.mourners.join(' and ')):'')+(p.legacy?sub(p.legacy):'')+'</span></div>').join(''):para('No names carved here. Everyone who came to the valley is still with us.')
   }
   if(page.name==='ledger')return S.log.map(a=>'<div class="row"><span class="grow">'+kicker('Day '+a.day+' · '+time(a.hour))+'<span class="'+a.tone+'">'+a.text+'</span></span></div>').join('')
-  if(page.name==='forecast'){
-    body+=para('Double Noon lasts ten days. Twin suns increase thirst and heat stress. Dust slows travel and work.')
-    for(let i=0;i<7;i++){
-      const d=S.day-1+i,weatherDay=weather(d+14/24)
-      const wind=storms.some(s=>s.from<d%48+1&&s.from+s.duration>d%48)
-      body+='<div class="row">'+icon(wind?'dust':'sun')+'<div class="grow">'+strong(i===0?'Today':'Day '+(d+1))+sub(weatherDay.season+(wind?' · Dust storm':''))+'</div><b class="'+(weatherDay.temp>=40?'bad':'')+'">'+Math.round(weatherDay.temp)+'°C</b></div>'
-    }
-    return body+actions(action('people:Orders','Heat orders'),action('plan:shade','Mist arbor'))
-  }
+  if(page.name==='forecast')return outlookSheet(app)
   if(page.name==='jobs'){
     body+=small('Free builders split between the first two orders. Master Clickers take the first, even at night.')
     for(const [i,j] of S.jobs.entries()){

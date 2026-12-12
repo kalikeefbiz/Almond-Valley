@@ -1,3 +1,4 @@
+import {stormIn} from './weather.js'
 import {goods,names} from './book.js'
 import {plots,sourceId,regions} from './land.js'
 import {icon,portrait,time,btn,tile,signed,fmt,kicker,header,stats,action,actions} from './widgets.js'
@@ -76,9 +77,9 @@ export class HUD{
       const status=pop?(S.trust<40?'bad':'gold'):trend>0.5?'good':trend<-.5?'bad':''
       return btn(pop?'people':'resources:'+key,icon(key)+'<span>'+n+'<small class="'+status+'">'+label+'</small></span>','stock',pop?'People and trust':goods[key]+' and daily change')
     }).join(''))
-    const until=Math.ceil((20-c.doy()+48)%48),hot=S.season==='Double Noon'
-    put('weather','<span class="narrowClock">'+time(S.hour)+' &nbsp;·</span>'+icon(S.dust>.15?'dust':'sun')+'<strong class="'+(S.temp>39?'hot':'')+'">'+Math.round(S.temp)+'°C</strong>'+
-      (S.dust>.15?'Dust storm':hot?'Double Noon · '+Math.ceil(30-c.doy())+'d left':'Double Noon in '+until+'d'))
+    const until=Math.ceil((20-c.doy()+48)%48),hot=S.season==='Double Noon',dustIn=stormIn(S)
+    put('weather','<span class="narrowClock">'+time(S.hour)+' &nbsp;·</span>'+icon(S.dust>.08||dustIn<=24?'dust':'sun')+'<strong class="'+(S.temp>39?'hot':'')+'">'+Math.round(S.temp)+'°C</strong>'+
+      (S.dust>.08?(S.hw.shuttered?'Shutters closed':'Dust storm'):dustIn<=24?'Dust in '+dustIn+'h':hot?'Double Noon · '+Math.ceil(30-c.doy())+'d left':'Double Noon in '+until+'d'))
     put('fleetCount',String(S.clickers.length))
     const tracked=!p&&app.camera.follow
     const o=tracked?(tracked.name?

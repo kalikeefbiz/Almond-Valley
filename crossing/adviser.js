@@ -9,6 +9,8 @@ export function outlook(c) {
   if(fail)return tip('well',fail==='turA'?'West turbine stalled':'East turbine stalled',fmt(S.res.water)+' water left for '+n+' people.','alert',true,S.people.find(p=>p.post===0&&!p.sick)?.modelIndex)
   if(S.despair)return tip('people','Trust is breaking','Restore trust above 18 before the exodus.','heart',true,7)
   if(!S.res.wood)return tip('resources:wood','Boiler out of fuel','Get timber moving or the pumps stop.','wood',true,9)
+  if(S.hw.clog>60&&!S.jobs.some(j=>j.kind==='clean')&&!c.online('utility'))return tip('well','Clogged screens','Clean the filters to restore water flow.','water',true)
+  if(S.res.wood<12&&net(S,'wood')<0&&!S.policy.fuel)return tip('well','Last fuel for the pump','Reserve timber before the boiler stalls.','wood',true)
   if(S.res.water<n*.68)return tip('well','Low water','Use overdrive or cut the daily ration.','water',true,1)
   if(S.res.food<n*1.25)return tip('resources:food','Hunger at the gate','Less than two days of food in storage.','food',true,2)
   const waiting=S.jobs.find(j=>j.type==='medical'&&S.sick||j.type==='frontier'&&S.unhoused||j.type==='farm'&&!c.online('farm'))

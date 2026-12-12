@@ -1,21 +1,5 @@
-import {seasonName,seasonTemp,YEAR} from '../src/data.js'
-import {clamp,TAU} from './land.js'
 import {trades} from './book.js'
 import {arrive,staff} from './people.js'
-
-export const storms=[
-  {from:3.47,duration:.49},{from:12.18,duration:.83},{from:25.32,duration:.42},
-  {from:36.1,duration:1.43},{from:44.23,duration:.53}
-]
-export function weather(day) {
-  const doy=(day+15)%YEAR, hour=Math.round(day*96)%96/4,year=Math.floor(day/YEAR)
-  const wind=storms.find(s=>(day%YEAR)>=s.from&&(day%YEAR)<s.from+s.duration)
-  const dust=wind?clamp(Math.sin(Math.PI*((day%YEAR)-wind.from)/wind.duration)*1.34):0
-  const peak=seasonTemp(doy,year)+Math.cos(day*1.66)*1.34
-  const temp=peak-4.5+Math.cos((hour-14)/24*TAU)*6.5+dust*3
-  const heat=clamp((temp-32)/17)
-  return {dust,temp,heat,season:seasonName(doy),hour,year:year+1,day:Math.floor(day)+1}
-}
 
 export function train(sim){
   const S=sim.S
@@ -63,8 +47,9 @@ export function checks(sim) {
 function council(sim){
   const S=sim.S
   if(!S.council||!sim.online('office'))return
+  S.policy.storm=true
   S.policy.long=false;S.policy.ration=false;S.hw.overdrive=false
-  S.policy.rest=S.heat>.69&&S.res.food>S.people.length*4
+  S.policy.rest=S.season==='Double Noon'&&S.res.food>S.people.length*4
   S.policy.gates=S.people.length>=44||S.res.food<S.people.length*2||S.res.water<S.people.length*2
   if(sim.online('station'))S.trade=S.res.food<S.people.length*2&&S.res.metal>=19?'food':'scrap'
   // With few available workers, return exhausted industries to the reserve.

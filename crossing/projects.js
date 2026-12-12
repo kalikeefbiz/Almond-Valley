@@ -227,6 +227,8 @@ export const campaigns={
         const c=S.clickers[Number(j.part)]
         c.cond=100;c.broken=false
       }
+    }else if(j.kind==='clean'){
+      S.hw.clog=0;note='The crew cleared the screens.'
     }else if(j.kind==='well')S.hw.lv[j.part]++
     else if(j.zone!=null) {
       const def=regions[j.zone]
