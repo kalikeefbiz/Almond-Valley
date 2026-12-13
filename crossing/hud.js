@@ -105,7 +105,10 @@ export class HUD{
     if(app.place&&!modal)put('placement',placement(app))
     if(modal)this.writePanel('dialog',dialog(app),app.modal())
     el('layers').hidden=!app.layer||!!p||!!app.place||modal
-    if(!el('layers').hidden)put('layers',legend(app))
+    if(!el('layers').hidden){
+      if(!this.root.classList.contains('surveying'))el('snack').hidden=true
+      put('layers',legend(app))
+    }
     this.root.classList.toggle('surveying',!el('layers').hidden)
     this.markers()
   }
