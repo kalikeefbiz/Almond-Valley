@@ -1,7 +1,38 @@
-import {regions,sourceId,clamp} from './land.js'
+import {settlement} from './transport.js'
+import {basins,terrain,regions,sourceId,clamp} from './land.js'
 
 // Materials beyond the rim are inaccessible to town industry until a real
 // carrier makes the round trip. Loads belong to the carrier while in transit.
+export const roadPlans={
+  cut:{title:'Cut through the pass',cost:{food:18,wood:21,metal:13,parts:3},work:56,note:'Open a work road to the far side of the ridge.'},
+  trail:{title:'Lay a pack trail',cost:{food:12,wood:32,metal:10,parts:3},work:65,note:'Open ten plots and three deposits. Long walks cost shift time.'},
+  pave:{title:'Build a freight road',cost:{food:16,wood:48,metal:27,parts:6},work:81,note:'Wider verges and tow rails. Faster travel and double wagon loads.'},
+  widen:{title:'Upgrade to freight road',cost:{wood:22,metal:19,parts:4},work:43,note:'Faster travel and double wagon loads.'}
+}
+export function roadOrder(sim,zone,key){
+  const S=sim.S,r=S.regions[zone],d=basins[zone],spec=roadPlans[key]
+  if(!r||r.stage<2)return 'Secure the crossing first'
+  if(!r.integrity)return 'Repair the crossing first'
+  if(!spec||r.paved||!(r.pass===0?key==='cut':r.pass===1?key==='trail'||key==='pave':key==='widen'))return 'Choose an available route'
+  if(S.jobs.some(j=>j.kind==='road'&&j.zone===zone))return 'Crews are already on the road'
+  if((key==='widen'||key==='pave')&&!S.tech.haulways)return 'Research Tow rails first'
+  return sim.createJob('road',d.gates[key==='cut'?0:1],spec.title+' · '+terrain[zone].name,spec.cost,spec.work,{zone,road:key})
+}
+export function progressPoint(j){
+  const at=j.road==='cut'?2:8
+  return at+Math.min(3,Math.floor(j.done/j.work*4))*(j.road==='cut'?2:1)
+}
+export function jobFront(j,lane=0){
+  const d=basins[j.zone],p=d.spine[progressPoint(j)]
+  return {x:p.x+Math.cos(d.a)*lane,z:p.z-Math.sin(d.a)*lane}
+}
+export function roadReady(sim,j){
+  const r=sim.S.regions[j.zone],def=terrain[j.zone]
+  r.pass=j.road==='cut'?1:2
+  r.paved=j.road==='pave'||j.road==='widen'
+  return r.pass===1?def.pass+' breached. Choose a road to '+def.name+'.':
+    def.name+(j.road==='widen'?' freight road ready.':' reached. Three deposits and ten plots are open.')
+}
 export const reinforced={wood:30,metal:18,parts:5}
 export const mendCost={wood:9,metal:6}
 export const districts=[
@@ -52,9 +83,10 @@ export function maintain(sim,dt){
   const S=sim.S,skill=sim.onDuty('utility')
   for(const [i,r] of S.regions.entries()){
     if(r.stage<2)continue
+    settlement(sim,i)
     const sites=outposts(sim,i)
     r.hamlet=sites.some(b=>b.type==='frontier'&&b.occupants)&&sites.some(b=>b.fit>0)
-    const exposed=(r.raised?.29:1)*(r.hamlet?.6:1)
+    const exposed=(r.raised?.29:1)*(r.hamlet||r.satellite?.6:1)
     const cost=(S.dust*39+(S.heat>.76?.81:.11))*exposed*dt/24
     const old=r.integrity
     r.integrity=clamp(old-cost,0,100)
@@ -88,6 +120,6 @@ export function discovery(sim,j){
 }
 export function openRoad(sim,j){
   const S=sim.S,r=S.regions[j.zone],def=regions[j.zone]
-  Object.assign(r,{raised:!!j.raised,integrity:100,cache:{wood:def.wood,metal:def.metal}})
-  return def.name+' secured. The road and two plots are open.'
+  Object.assign(r,{raised:!!j.raised,integrity:100,pass:0,cache:{wood:def.wood,metal:def.metal,coal:terrain[j.zone].coal}})
+  return def.name+' secured. Spring, two plots and ridge approach open.'
 }

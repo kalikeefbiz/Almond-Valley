@@ -39,6 +39,7 @@ export const studies={
   borer:{name:'Rotary cutters',branch:'Industry',hours:85,needs:'winch',cost:{metal:12,parts:4},text:'Install a self-feeding mine on coal or iron. Only the haul needs a crew.'},
   rigs:{name:'Swappable rigs',branch:'Industry',hours:75,needs:'service',cost:{metal:14,parts:4},text:'Opens Clicker production and specialized tools for farms, mines and timber.'},
   rail:{name:'Rail contract',branch:'Industry',hours:66,cost:{wood:10,metal:8},text:'Build a depot. Exchange surplus and receive scrap from the High Noon Railway.'},
+  haulways:{name:'Tow rails',branch:'Industry',needs:'rail',also:['winch'],hours:68,cost:{metal:9,parts:3},text:'Build or upgrade freight roads beyond the ridge. Crews travel faster. Wagons carry 56 instead of 28.'},
   governor:{name:'Engine governor',branch:'Industry',hours:105,needs:'rigs',cost:{metal:20,parts:7},text:'Turbines and Clickers wear half as fast. Cuts boiler fuel use by a third.'},
   survey:{name:'Sounding rod',branch:'Water',hours:57,cost:{metal:6,parts:2},text:'Trace springs and scout routes across the ridge.'},
   pumps:{name:'Self-priming pumps',branch:'Water',hours:77,needs:'survey',also:['winch'],cost:{metal:12,parts:4},text:'Pump a secured spring all day. Carry water from the tank or connect a main to free the tenders.'},

@@ -120,8 +120,8 @@ export class Atlas {
         }))
         const valid=!c.canBuild(place.type,p.id,place.chosen)
         poly(corners,valid?mint:red,2.2,[],valid?'#3aba7826':'#f6664726')
-        const road=radial(p.a,p.street)
-        poly([road,radial(p.a,p.r-4)],brass,3,[3,4])
+        const road=door(p.id)
+        poly([road,door(p.id,0,2)],brass,3,[3,4])
       }
       return
     }

@@ -1,5 +1,5 @@
-import {chooseStore,storeName} from './stores.js'
-import {plots,localFields,springId,sourceId,regions,door,radial,range} from './land.js'
+import {chooseStore,storeName,localRelays,available,isRelay} from './stores.js'
+import {plots,localFields,basins,springId,sourceId,regions,door,range} from './land.js'
 import {goods} from './book.js'
 
 // Production per worker-hour at the face. A Master has the same shift and
@@ -28,11 +28,19 @@ export function initFields(S){
 }
 export function remaining(S,f){
   if(!f)return 0
+  const p=plots[f.id]
+  if(p.far)return S.regions[p.zone].cache[f.kind]
   if(f.kind==='spring')return S.regions[plots[f.id].zone].head
   if(f.kind==='scrap')return S.scrap
   return S.stocks[f.kind]
 }
 function deduct(S,f,amount){
+  const p=plots[f.id]
+  if(p.far){
+    const r=S.regions[p.zone]
+    r.cache[f.kind]=Math.max(0,r.cache[f.kind]-amount)
+    return
+  }
   if(f.kind==='spring'){
     const r=S.regions[plots[f.id].zone]
     r.head=Math.max(0,r.head-amount)
@@ -46,6 +54,15 @@ export function nearby(S,type,id,limit=reach){
 export function linkCamps(S){
   for(const [zone,r] of S.regions.entries())if(r.stage>=2){
     const id=springId(zone)
+    r.pass??=0
+    if(r.pass>=2){
+      r.cache??={}
+      for(const face of basins[zone].fields){
+        const p=plots[face]
+        r.cache[p.kind]??=p.limit
+        if(!S.fields.some(f=>f.id===face))S.fields.push(makeField(face))
+      }
+    }
     r.head??=plots[id].limit
     if(!S.fields.some(f=>f.id===id))S.fields.push(makeField(id))
   }
@@ -74,7 +91,7 @@ export function faceBonus(sim,f){
 }
 export function workSpot(f,i=0){
   const p=plots[f.id],r=p.street-(i<0?2.26:Math.floor(i/8)*1.14)
-  return radial(p.a+(i<0?(i+1)*3.4:(i%8-3.5)*.95)/r,r)
+  return door(f.id,i<0?(i+1)*3.4:(i%8-3.5)*.95,r-p.street)
 }
 export function shiftOpen(S){
   return S.hour>=(S.policy.long?5:6)&&S.hour<(S.policy.long?21:18)&&!(S.policy.rest&&S.temp>=35)
@@ -87,17 +104,22 @@ export function destination(sim,actor){
   const target=haulTo(sim,sim.byId(pack.site)||sim.byId(0),pack.key)
   return {target,note:'Taking '+manifest(actor)+' to '+storeName(sim.byId(target))}
 }
-export function roomFor(sim,key){
-  return Math.max(0,sim.cap(key)-sim.S.res[key]-(sim.inTransit?.[key]||0))
+export function roomFor(sim,key,site){
+  const staging=localRelays(sim,site).reduce((n,b)=>n+available(sim.S,b,key),0)
+  return Math.max(0,sim.cap(key)-sim.S.res[key]+staging-(sim.inTransit?.[key]||0))
 }
 export function hasRoom(sim,f){
-  return roomFor(sim,operations[f.kind].key)
+  return roomFor(sim,operations[f.kind].key,f.id)
 }
 export function beginHarvest(sim){
   const S=sim.S
   sim.inTransit={}
   for(const list of [S.people,S.clickers])for(const a of list){
     if(a.pack)sim.inTransit[a.pack.key]=(sim.inTransit[a.pack.key]||0)+a.pack.n
+  }
+  for(const b of sim.relays){
+    const pack=b.wagon.pack
+    if(pack)sim.inTransit[pack.key]=(sim.inTransit[pack.key]||0)+pack.n
   }
   for(const f of S.fields)f.here=f.labor=0
   for(const b of S.buildings)if(b.fieldId!=null)b.output=0
@@ -226,12 +248,14 @@ export function pickUp(sim,p,b){
   const full=(farm?12:4)*loadFactor(sim.S)
   const close=sim.S.hour>=(sim.S.policy.long?20:17)
   if(!close&&b.bay<full)return
-  stow(sim,p,b,key,Math.min(full,b.bay,roomFor(sim,key)))
+  stow(sim,p,b,key,Math.min(full,b.bay,roomFor(sim,key,b.id)))
 }
 export function deliver(sim,a,target){
   const {key,n,site}=a.pack
-  const f=sim.byId(site)
-  const amount=sim.flow(key,n,target)
+  const f=sim.byId(site),drop=sim.byId(target)
+  const staged=isRelay(drop)
+  const amount=staged?Math.min(n,available(sim.S,drop,key)):sim.flow(key,n,target)
+  if(staged)drop.bins[key]+=amount
   if(f&&!a.pack.transfer)f.delivered=(f.delivered||0)+amount
   sim.inTransit[key]-=amount
   a.pack.n-=amount

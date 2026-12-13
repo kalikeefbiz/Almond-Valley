@@ -47,7 +47,7 @@ function basin(i,found){
       for(let j=0;j<25;j++)g.box(ox+(roll()-.5)*4.3,.168,50.9+roll()*7.5,.36+roll()*.73,.009,.031,0x80ced6,{glow:.65})
     }
     if(i===3)for(let j=0;j<16;j++){
-      const x=-5-roll()*15,z=50+roll()*13
+      const x=-11-roll()*13,z=50+roll()*13
       g.cyl(x,0,z,.22,2,P.timberD,{seg:6})
       g._push(new T.IcosahedronGeometry(1.37,0).scale(1,.85,1),j%2?P.greenD:0x64763e,{},x,2.32,z)
       g._push(new T.IcosahedronGeometry(.97),0x8b933d,{},x+.6,2.93,z)
@@ -63,16 +63,16 @@ function basin(i,found){
       g._push(new T.DodecahedronGeometry(.41+roll()*1.31).scale(1,roll()*3.1+.2,1),j%4?0x864532:P.rust,{layer:6},x,.3,z)
     }
     for(const s of [-1,1]){
-      g.box(s*1.7+7,0,54,.43,6.7,.43,P.alloy,{rz:s*.166})
-      g.box(s*1.7+7,0,55,.43,6.7,.43,P.alloy,{rz:s*.166})
-      for(let j=0;j<3;j++)g.box(7,1.21+j*1.91,54,.25+j*.04,3.68-j*.4,.21,P.rust,{rz:s*.93})
+      g.box(s*1.7+13,0,54,.43,6.7,.43,P.alloy,{rz:s*.166})
+      g.box(s*1.7+13,0,55,.43,6.7,.43,P.alloy,{rz:s*.166})
+      for(let j=0;j<3;j++)g.box(13,1.21+j*1.91,54,.25+j*.04,3.68-j*.4,.21,P.rust,{rz:s*.93})
     }
-    g.box(6,6.26,54.63,7.4,.48,2.12,P.yellowD,{rz:.09})
-    g.cyl(3.01,4.83,54.61,.059,1.44,P.alloy)
-    g.hazard(3,4.42,54.61,.76,.57,.39)
-    if(found)g.crates(5,52.33,6)
+    g.box(12,6.26,54.63,7.4,.48,2.12,P.yellowD,{rz:.09})
+    g.cyl(9.01,4.83,54.61,.059,1.44,P.alloy)
+    g.hazard(9,4.42,54.61,.76,.57,.39)
+    if(found)g.crates(11,52.33,6)
   }else{
-    for(const x of [-6.2,6.2]){
+    for(const x of [-11.8,7.4]){
       g.box(x,.18,53,3.18,.55,6.72,P.alloy,{ry:x*.043})
       for(const s of [-1,1])g.box(x+s*1.38,.68,53,.26,1.38,5.73,P.timberD)
       g.crates(x,53,5)
@@ -136,11 +136,7 @@ export function routes(scene,mat){
     const bridge=mesh(spans[0])
     const pipe=mesh(trunk(),false)
     const flow=mesh(runner,false)
-    const piles=new G()
-    for(let j=0;j<10;j++)piles.cyl(-3.42,.24+Math.floor(j/3)*.294,48.4+j%3*.32,.167,2.99,P.timber,{rz:Math.PI*.5,seg:7})
-    piles.crates(3.52,48.6,6)
-    const cache=mesh(piles.done())
-    return {group,land,stone,bridge,pipe,flow,cache}
+    return {group,land,stone,bridge,pipe,flow}
   })
   return {
     visible:all.map(a=>a.group),
@@ -151,7 +147,6 @@ export function routes(scene,mat){
         a.stone.geometry=a.land[Number(stage>0)]
         a.bridge.visible=stage>=2||order?.kind==='claim'&&order.done>=order.work*.45
         a.bridge.geometry=spans[r.integrity<=0?2:r.raised||order?.raised?1:0]
-        a.cache.visible=r.cache?.metal+r.cache?.wood>0
         a.pipe.visible=stage===3||order?.kind==='connect'
         if(a.pipe.visible){
           const progress=stage===3?1:order.done/order.work

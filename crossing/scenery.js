@@ -142,6 +142,7 @@ export function scenery(scene,mat,sky) {
     const a=rnd()*TAU,r=63+rnd()*20
     const {x,z}=radial(a,r)
     const w=.41+rnd()**2*4.6
+    if(Math.min(Math.abs(x),Math.abs(z))<w+6.4)continue
     stones.push([x,0,z,w,w*(.5+rnd()),w*.91,a,[0x833d2a,0x713d2a,0x97543b][i%3]])
     if(z>-58&&i%7===0)woods.push([x,0,z,1.02,w*.13+.68,1,rnd()*6,0xefdbaf])
   }
@@ -149,7 +150,7 @@ export function scenery(scene,mat,sky) {
   for(let i=0;i<54;i++){
     const a=TAU*(.708+rnd()*.124),r=43.5+rnd()*16
     const {x,z}=radial(a,r)
-    if(Math.abs(z)<3.5||plots.some(p=>p.r>40&&Math.hypot(x-p.x,z-p.z)<4.5))continue
+    if(Math.abs(z)<3.5||x<-49&&Math.abs(z)<10||plots.some(p=>p.r>40&&Math.hypot(x-p.x,z-p.z)<4.5))continue
     forest.push([x,0,z,.83+rnd()*.7,1+rnd()*1.59,.94+rnd(),rnd()*6,0xfff2bd])
   }
   const trees=juniper(rnd)

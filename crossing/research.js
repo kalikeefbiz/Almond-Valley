@@ -15,6 +15,7 @@ const payoff={
   winch:['case','+40% carry · bigger stores'],
   mill:['wood','Automate a grove · 18 timber/day'],
   borer:['coal','Automate coal & iron mines'],
+  haulways:['rail','Faster routes · double wagon loads'],
   rail:['rail','Trade surplus every six days'],
   survey:['frontier','Explore all four crossings'],
   pipes:['water','Pipe spring water to the well'],
@@ -67,7 +68,7 @@ export function unlocks(c,key){
   const links={
     insulation:['build:Shelter','Housing'],commons:['plan:market','Commons'],service:['plan:utility','Service yard'],
     winch:['frontier:Stores','Stores'],mill:['frontier','Choose a grove'],borer:['frontier','Choose a seam'],
-    rigs:['fleet','Fleet'],rail:['trade','Rail contract'],survey:['frontier:Water','Survey a district'],
+    rigs:['fleet','Fleet'],rail:['trade','Rail contract'],haulways:['frontier:Trails','Freight roads'],survey:['frontier:Water','Survey a district'],
     pipes:['frontier:Water','Connect a spring'],reclaim:['plan:reclaim','Reclaimer'],pumps:['frontier:Water','Choose a spring'],charter:['council','Council hall']
   }
   return (links[key]?actions(action(...links[key],true)):'')+body

@@ -85,7 +85,16 @@ function mesas(u, random) {
   const xyz = [],
     rgb = [],
     indices = [];
-  function rock(x, z, w, h, depth, count) {
+  function rock(x, z, w, h, depth, count, outer=false) {
+    // Each mesa keeps its own side of the pass. Widen the cuts at their
+    // mouths so all four satellite streets and their deposits are buildable.
+    const horizontal=Math.abs(x)>Math.abs(z)
+    const sign=Math.sign(horizontal?z:x)||1
+    function bank(v,depth){
+      const clearance=10+Math.max(0,Math.min(37,(Math.abs(depth)-130)*1.14))
+      const q=sign*v-clearance
+      return sign*(clearance+(q>5?q:Math.exp((q-5)/12)*5))
+    }
     let spokes = Array.from({ length: count }, () => 0.81 + 0.32 * random());
     let color = 0.81 + 0.46 * random(),
       b = xyz.length / 3;
@@ -111,7 +120,13 @@ function mesas(u, random) {
           k = b + j * count + i,
           l = b + j * count + ((i + 1) % count);
         let r = R * spokes[i] * (0.915 + random() * 0.139);
-        xyz.push(x + w * r * Math.sin(phi), -15 + (t + peak[i] * 0.53) * h, z + depth * r * Math.cos(phi));
+        let vx=x+w*r*Math.sin(phi),vz=z+depth*r*Math.cos(phi)
+        if(!outer){
+          if(horizontal)vz=bank(vz,vx)
+          else vx=bank(vx,vz)
+        }
+        const saddle=vz<-126&&vx>-52&&vx<126?.49:1
+        xyz.push(vx, -15 + (t + peak[i] * 0.53) * h*saddle, vz);
         rgb.push(0.331 * band, 0.116 * band, 0.055 * band);
         if (j) indices.push(k - count, l - count, k, l - count, l, k);
       }
@@ -147,6 +162,19 @@ function mesas(u, random) {
           4.7,
           9,
         );
+  }
+  for(let i=0;i<4;i++){
+    const a=i*TAU/4
+    for(const s of [-1,1]){
+      for(let j=0;j<5;j++){
+        const v=53+random()*9,z=151+j*19
+        rock(Math.sin(a)*z+Math.cos(a)*v*s,Math.cos(a)*z-Math.sin(a)*v*s,10+random()*12,33+random()*32,13+random()*11,11)
+      }
+    }
+    for(let j=-4;j<=4;j++){
+      const x=j*22,z=273+random()*21
+      rock(Math.sin(a)*z+Math.cos(a)*x,Math.cos(a)*z-Math.sin(a)*x,14+random()*13,32+random()*37,14+random()*9,13,true)
+    }
   }
   const geo = new T.BufferGeometry();
   geo.setAttribute("position", new T.Float32BufferAttribute(xyz, 3));

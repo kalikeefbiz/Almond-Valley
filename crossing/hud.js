@@ -3,7 +3,7 @@ import {operations,remaining,lineStaffed} from './fields.js'
 import {Atlas,legend} from './atlas.js'
 import {stormIn} from './weather.js'
 import {goods,names} from './book.js'
-import {plots,sourceId,regions} from './land.js'
+import {plots,openPlot,sourceId,regions} from './land.js'
 import {icon,portrait,time,btn,tile,signed,fmt,kicker,header,stats,action,actions} from './widgets.js'
 import {outlook,net} from './adviser.js'
 import {sheet,dialog,placement} from './sheets.js'
@@ -135,8 +135,7 @@ export class HUD{
     }
     if(place){
       for(const p of plots){
-        if(!p.id||p.field||c.byId(p.id)||p.source)continue
-        if(p.outpost&&S.regions[p.zone].stage<2)continue
+        if(!openPlot(S,p)||c.byId(p.id))continue
         const issue=pairing(S,place.type,p.id,place.chosen).issue
         if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,issue?'close':'plus','',issue?'unsuited':'build')
       }

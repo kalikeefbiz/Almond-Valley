@@ -1,5 +1,5 @@
 import {names,goods} from './book.js'
-import {roadDistance} from './land.js'
+import {roadDistance,plots,door} from './land.js'
 
 // A bin is dedicated to one material. The HUD reports the sum of the bins,
 // never the material in a pack, at a machine or waiting for a freight wagon.
@@ -16,9 +16,16 @@ export const available=(S,b,k)=>Math.max(0,capacity(S,b,k)-(b.bins?.[k]||0))
 export const storeName=b=>b.id===0?'Heartwell':(b.type==='watertower'?'Tower ':'Store ')+b.id
 export const loadSize=b=>Object.values(b.bins||{}).reduce((a,n)=>a+n,0)
 export const isStore=b=>['heartwell','warehouse','watertower'].includes(b.type)&&b.progress==null
+export const isRelay=b=>b?.type==='warehouse'&&plots[b.id].far
+export const localRelays=(sim,id)=>plots[id]?.far?sim.relays.filter(b=>plots[b.id].zone===plots[id].zone&&!b.draining):[]
 export function indexStores(sim){
   const S=sim.S
-  sim.stores=S.buildings.filter(isStore)
+  sim.stores=S.buildings.filter(b=>isStore(b)&&!isRelay(b))
+  sim.relays=S.buildings.filter(b=>isStore(b)&&isRelay(b))
+  for(const b of sim.relays){
+    b.bins??=Object.fromEntries(Object.keys(warehouse).map(k=>[k,0]))
+    b.wagon??={...door(b.id),home:b.id,face:plots[b.id].a,travel:0,shipped:0,returning:false,path:[],note:'Waiting for cargo'}
+  }
   sim.capacity={}
   for(const k of names){
     let total=0,inBin=0
@@ -64,7 +71,7 @@ export function changeStock(sim,k,delta,destination,record=true){
 }
 export function storesNear(sim,post,k){
   const S=sim.S
-  return sim.stores.filter(b=>!b.draining&&capacity(S,b,k)>0)
+  return (isRelay(post)?sim.stores:[...sim.stores,...localRelays(sim,post.id)]).filter(b=>!b.draining&&capacity(S,b,k)>0)
     .sort((a,b)=>roadDistance(post.id,a.id)-roadDistance(post.id,b.id))
 }
 export function chooseStore(sim,post,key){
@@ -91,7 +98,7 @@ export function townCapacity(sim,k){
 export function drain(sim,id){
   const b=sim.byId(id)
   if(!id||!b||!isStore(b))return 'The main shed stays open'
-  if(!b.draining)for(const k in b.bins){
+  if(!b.draining&&!isRelay(b))for(const k in b.bins){
     const cap=townCapacity(sim,k)-capacity(sim.S,b,k)
     if(sim.S.res[k]+(sim.inTransit[k]||0)>cap+1e-6)return 'Need more room elsewhere for '+goods[k].toLowerCase()
   }

@@ -1,5 +1,5 @@
 import {meetingPairs,parting} from '../src/bhweCommunity.js'
-import {clamp,radial,plots,range} from './land.js'
+import {clamp,door,plots,range} from './land.js'
 
 // Small, persistent records of a life, pinned independently from the rolling diary.
 export function remember(sim,p,event,text) {
@@ -81,10 +81,9 @@ export function evening(sim,clinics){
 }
 
 export function tablePosition(b,i){
-  const a=plots[b].a
   const lateral=(i%8-3.5)*.82
   const r=plots[b].street+1.75-Math.floor(i/8)%5*.76
-  return radial(a+lateral/r,r)
+  return door(b,lateral,r-plots[b].street)
 }
 
 export function companionship(sim,dt){

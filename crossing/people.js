@@ -3,7 +3,7 @@ import {operations,fieldOf,workSpot,shiftOpen,haulDue,destination,harvest,delive
 import {households} from '../src/bhweCommunity.js'
 import {evening,companionship,carried,loss,tablePosition} from './life.js'
 import {ValleyWorldEngine} from '../src/bhwe.js'
-import {unload,supplyLabel,depot} from './frontier.js'
+import {unload,supplyLabel,depot,jobFront,progressPoint} from './frontier.js'
 import {sourceId,campSpot,door,radial,move,route,plots,range,clamp} from './land.js'
 import {types,firstNames,lastNames} from './book.js'
 
@@ -82,7 +82,10 @@ export function staff(sim){
   const ordered=sim.posts.filter(b=>b.slots&&b.progress==null).sort((a,b)=>(b.priority||0)-(a.priority||0))
   for(const b of ordered){
     while(b.assigned<b.slots&&vacant.length){
-      const p=vacant.shift()
+      const zone=plots[b.id].zone
+      // A vacancy in a basin goes first to a free local worker.
+      const index=plots[b.id].far?vacant.findIndex(p=>plots[p.homeId]?.far&&plots[p.homeId].zone===zone):0
+      const p=vacant.splice(Math.max(0,index),1)[0]
       if(p.lastPost&&p.lastPost!==b.type)p.practice*=.42
       p.lastPost=b.type
       p.post=b.id;b.assigned++;b.fit++
@@ -107,7 +110,7 @@ function siteEnd(b,index){
   const angle=b===0?(index%4-1.5)*.105+(Math.floor(index/4)%5)*.61:p.a
   const lateral=(index*17%11-5)*.417
   const r=b===0?14.15+(index%3)*.5:p.street+1.69-(index%4)*.33
-  return radial(angle+(b===0?0:lateral/r),r)
+  return b===0?radial(angle,r):door(b,lateral,r-p.street)
 }
 
 // Translate the schedules, heat shelters and social sessions of BHWE into
@@ -197,12 +200,16 @@ export function schedule(sim) {
       const lot=plots[target]
       end=radial(lot.a+(p.fenceOffset||0)/16.7,lot.r-4.82)
     }
+    const order=p.task&&work.find(j=>j.uid===p.task)
+    const section=order?.kind==='road'?'-'+progressPoint(order):''
+    if(section)end=jobFront(order,(p.index%7-3)*.4)
+    if(order?.kind==='mend')end=door(target,0,Math.hypot(p.x,p.z)>45.5?0:-6)
     if(p.task&&target===0)end=radial(-.65+(p.index%6)*.091,14.2)
     if(camp){
       const spot=campSpot(Math.floor(Math.max(0,bed)/2))
       end={x:spot.x+Math.sin(spot.a)*1.22+(bed%2?.33:-.33),z:spot.z+Math.cos(spot.a)*1.22}
     }
-    changeTarget(p,(camp?'camp'+bed:target)+':'+(p.task||(p.drop!=null?'drop':p.dig!=null?'face':p.fenceUntil>S.time?'fence':'')),end)
+    changeTarget(p,(camp?'camp'+bed:target)+':'+(p.task?p.task+section:(p.drop!=null?'drop':p.dig!=null?'face':p.fenceUntil>S.time?'fence':'')),end)
     p.activity=activity;p.targetId=target
     p.observedNote=p.path.length?'Walking · '+note:note
     p.note=note
@@ -217,10 +224,10 @@ export function walk(sim,dt){
   for(const j of S.jobs){j.crew=0;j.rate=0}
   for(const p of S.people){
     const pace=(p.sick?11:21)*(1-S.dust*.46)
-    const meters=move(p,dt*pace)
+    const meters=move(p,dt*pace,S)
     p.stride+=meters*10
     p.moving=meters>.02
-    p.observedNote=p.path.length?'Walking · '+p.note:p.note
+    p.observedNote=p.stranded?'Waiting for a bridge repair':p.path.length?'Walking · '+p.note:p.note
     if(p.path.length)continue
     if(p.restock!=null)collectBin(sim,p)
     else if(p.drop!=null&&p.pack){

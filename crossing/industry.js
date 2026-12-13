@@ -1,5 +1,5 @@
 import {workFieldRig,bayCapacity,pipeFeeds} from './fields.js'
-import {unload,depot,maintain,supplyLabel,lineEfficiency} from './frontier.js'
+import {unload,depot,maintain,supplyLabel,lineEfficiency,jobFront,progressPoint} from './frontier.js'
 import {springId,clamp,route,door,move,radial,regions} from './land.js'
 import {parts,clicker,partLabel} from './projects.js'
 import {types,studies,rigs} from './book.js'
@@ -28,11 +28,11 @@ function drive(sim,c,tag,end,dt){
     c.path=route(c,end)
     c.task=tag
   }
-  const distance=move(c,dt*19)
+  const distance=move(c,dt*19,sim.S)
   c.moving=distance>.02
   c.stride+=distance*2.51
   c.acting=!c.path.length
-  if(!c.acting)c.note='En route · '+c.note
+  if(!c.acting)c.note=c.stranded?'Waiting for a bridge repair':'En route · '+c.note
   return c.acting
 }
 
@@ -58,8 +58,9 @@ function workRig(sim,c,dt) {
     if(drive(sim,c,'drop'+at,door(at),dt))unload(sim,c)
   }else if(job){
     c.note=job.label
-    const dest=job.id===0?radial(-.42,15.36):door(job.id)
-    if(drive(sim,c,'job'+job.uid,dest,dt)){
+    const road=job.kind==='road'
+    const dest=road?jobFront(job):job.kind==='mend'?door(job.id,0,Math.hypot(c.x,c.z)>45.5?0:-6):job.id===0?radial(-.42,15.36):door(job.id)
+    if(drive(sim,c,'job'+job.uid+(road?'-'+progressPoint(job):''),dest,dt)){
       c.face=Math.atan2(sim.plot(job.id).x-c.x,sim.plot(job.id).z-c.z)
       job.rate+=1.68*(1-S.dust*.28)
       job.rig=true

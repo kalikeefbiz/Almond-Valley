@@ -48,15 +48,66 @@ for(let i=0;i<4;i++){
   const r=Math.hypot(55,lateral)
   plot(a,r,{zone:i,kind:'spring',name:regions[i].source,street:r-4.18,field:true,limit:regions[i].water*1.5})
 }
+// Outlying settlements share the same continuous world. Each has a ring
+// street, a clear approach between the plots, and three spurs to work faces.
+// The first 62 addresses are never renumbered, including on old saves.
+export const basinDepth=188
+export const terrain=[
+  {name:'Saffron Bend',pass:'Salt Cut',coal:310,fields:['Ochre seam','Delta iron','Willow flats'],note:'A long bend in the old river. Thick willow stands flank a shallow seam.'},
+  {name:'Ironstep',pass:'Red Narrows',coal:230,fields:['Redcap seam','Mother lode','Scree grove'],note:'A rust-red shelf rich in iron. Bring timber to get a mine started.'},
+  {name:'Crown Siding',pass:'Trestle Pass',coal:760,fields:['Crown coalfield','Rail vein','Windbreak'],note:'An abandoned spur marks the largest coalfield in the high country.'},
+  {name:'Pinebreak',pass:'Juniper Gap',coal:165,fields:['Loam seam','Shale iron','Old forest'],note:'Beyond the fire scar the old forest stands. Iron is scarce here.'}
+]
+export function districtPoint(i,x,z){
+  return [{x,z},{x:z,z:-x},{x:-x,z:-z},{x:-z,z:x}][i]
+}
+export function around(center,a,r){
+  const d=radial(a,r)
+  if(center){d.x+=center.x;d.z+=center.z}
+  return d
+}
+export const basins=terrain.map((def,zone)=>{
+  const a=zone*TAU/4,center=districtPoint(zone,0,basinDepth)
+  const side=zone<2?1:-1
+  // Skirt the intake, pass under a clear trestle arch, then wind through
+  // two narrows. Construction crews use these very points as work fronts.
+  const spine=[[0,49],[6*side,50],[6.6*side,55],[4*side,62],[1,71],
+    [-2,83],[-2.6,97],[1,109],[2.6,121],[-1,136],[-2.6,148],[0,159],[0,171.5]]
+    .map(([x,z])=>districtPoint(zone,x,z))
+  const gates=[4,8].map((k,section)=>{
+    const id=plots.length
+    plot(a,section?121:71,{...spine[k],zone,gate:true,section,street:section?121:71})
+    return id
+  })
+  function site(angle,r,attrs){
+    const id=plots.length
+    plot(angle,r,{...around(center,angle,r),center,far:true,zone,...attrs})
+    return id
+  }
+  const lots=Array.from({length:10},(_,k)=>site(a+(k+.5)*TAU/10,22.5,{spoke:2*k+1}))
+  const fields=['coal','metal','wood'].map((kind,k)=>{
+    const spoke=[0,4,16][k]
+    return site(a+spoke*TAU/20,38,{field:true,street:33.82,name:def.fields[k],kind,spoke,
+      limit:k?regions[zone][kind]:def.coal})
+  })
+  return {zone,center,spine,gates,lots,fields,a}
+})
+export function openPlot(S,p){
+  if(!p||p.source||p.gate||p.field||!p.id)return false
+  const r=S.regions[p.zone]
+  return p.far?r.pass>=2:!p.outpost||r.stage>=2
+}
+export const outside=p=>basins.find(d=>range(d.center,p)<58)
 export const starting = [
   ['heartwell',0],['workshop',3],['frontier',4],['frontier',5],
   ['frontier',12],['lumber',13],['hunter',14],['warehouse',7],['frontier',2],['frontier',15]
 ]
 // Doorways are waypoints on two ring roads. Keep travel off construction lots,
 // and distribute arrivals around the Heartwell rather than inside the reservoir.
-export const door = (id, offset=0) => {
-  const p=plots[id]
-  return radial(p.a+offset/p.street,p.street)
+export const door = (id,offset=0,advance=0) => {
+  const p=plots[id],r=p.street+advance
+  if(p.gate)return {x:p.x,z:p.z}
+  return around(p.center,p.a+offset/r,r)
 }
 // Two bedrolls per canvas shelter, off the tread of the south road.
 // Overflow households shelter on the verge of the outer track.
@@ -90,6 +141,18 @@ function addNode(pt,parent){
 }
 for(const id of localFields)addNode(door(id),edge[2]+plots[id].spoke)
 for(let i=0;i<4;i++)addNode(door(springId(i)),edge[3]+i)
+for(const d of basins){
+  let parent=edge[3]+d.zone
+  for(const p of d.spine.slice(1))parent=addNode(p,parent)
+  const ring=[]
+  for(let i=0;i<20;i++){
+    const node=i===10?parent:addNode(around(d.center,d.a+i*TAU/20,16.5))
+    if(i)join(node,ring[i-1])
+    ring.push(node)
+  }
+  join(ring[0],ring[19])
+  for(const id of d.fields)addNode(door(id),ring[plots[id].spoke])
+}
 const nearest = p=>{
   let k=0,d=Infinity
   for(let i=0;i<nodes.length;i++){let r=range(nodes[i],p);if(r<d){k=i;d=r}}
@@ -124,10 +187,26 @@ export function route(from,end,side=0) {
   path.push(end)
   return path
 }
-export function move(person,meters) {
+// A closed bridge stops traffic at the break. Workers repairing a span
+// approach it from their own bank. Local travel stays possible on both sides.
+const axis=p=>Math.max(Math.abs(p.x),Math.abs(p.z))
+export function zoneAt(p){
+  return Math.abs(p.x)>Math.abs(p.z)?(p.x>0?1:3):(p.z>0?0:2)
+}
+export function move(person,meters,S) {
+  if(S){
+    const distance=axis(person)
+    const district=S.regions[zoneAt(person)]
+    if(distance>59&&distance<168)meters*=district.paved?3.35:1.87
+    person.stranded=false
+  }
   let walked=0
   while(person.path.length && meters>.00001){
     const next=person.path[0], d=range(person,next)
+    if(S&&Math.min(Math.abs(person.x),Math.abs(person.z))<3&&S.regions[zoneAt(person)].integrity<=0&&(axis(person)-45.5)*(axis(next)-45.5)<0){
+      person.stranded=true
+      break
+    }
     if (d>.02) person.face=Math.atan2(next.x-person.x,next.z-person.z)
     if(d<=meters) {person.x=next.x;person.z=next.z;person.path.shift();meters-=d;walked+=d}
     else {person.x+=(next.x-person.x)*meters/d;person.z+=(next.z-person.z)*meters/d;walked+=meters;break}

@@ -7,7 +7,7 @@ import {View} from './view.js'
 import {Crossing,DAY_SECONDS,STEP,SAVE} from './game.js'
 import {HUD,speeds} from './hud.js'
 import {Score} from './sound.js'
-import {plots,sourceId,radial} from './land.js'
+import {plots,openPlot,sourceId,radial} from './land.js'
 
 const get=key=>{try{return localStorage.getItem(key)}catch{return null}}
 const write=(key,text)=>{try{localStorage.setItem(key,text);return true}catch{return false}}
@@ -298,7 +298,7 @@ class Game {
   }
   choose(id){
     const {c,scene,place,camera}=this
-    if(!place||c.byId(id)||plots[id]?.source||plots[id]?.field)return
+    if(!place||c.byId(id)||!openPlot(c.S,plots[id]))return
     place.id=id
     const target=plots[id],issue=c.canBuild(place.type,id,place.chosen)
     scene.select(target,'plot',!issue,place.type)

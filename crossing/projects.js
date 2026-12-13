@@ -1,7 +1,7 @@
 import {pairing,towerFor} from './siting.js'
-import {capacity,loadSize} from './stores.js'
+import {capacity,loadSize,isRelay} from './stores.js'
 import {fieldOf,spent,pipeFeeds} from './fields.js'
-import {discovery,openRoad,frontierOffer,reinforced} from './frontier.js'
+import {discovery,openRoad,frontierOffer,roadOrder,roadReady,reinforced} from './frontier.js'
 import {clamp,plots,springId,sourceId,regions} from './land.js'
 import {trades,types,goods,studies,patchCost,expeditionCost,claimCost,pipeCost,frameCost,jobNames,rigs} from './book.js'
 import {nameOf,staff,schedule} from './people.js'
@@ -48,7 +48,9 @@ export const campaigns={
   canBuild(type,id,chosen){
     const p=plots[id],def=types[type]
     if(!def?.group)return 'Use the water map for sources.'
-    if(!p||p.field||p.source||this.byId(id))return 'Site occupied'
+    if(!p||p.field||p.source||p.gate||this.byId(id))return 'Site occupied'
+    if(p.far&&!(this.S.regions[p.zone].pass>=2))return 'Build a road through the pass first.'
+    if(p.far&&type==='watertower'&&this.S.regions[p.zone].stage<3)return 'Connect a spring main to supply this basin.'
     if(p.outpost&&this.S.regions[p.zone].stage<2)return 'Secure this district first.'
     if(def.tech&&!this.S.tech[def.tech])return 'Research '+studies[def.tech].name
     if(['station','office','fabrication'].includes(type)&&this.S.buildings.some(b=>b.type===type))return 'Already placed'
@@ -115,6 +117,7 @@ export const campaigns={
     this.dirty=true
     return ''
   },
+  road(zone,key){return roadOrder(this,zone,key)},
   mend(zone,raised){return frontierOffer(this,zone,raised)},
   voyage(zone,raised=false){
     const r=this.S.regions[zone],def=regions[zone],id=sourceId(zone)
@@ -229,7 +232,8 @@ export const campaigns={
     if(this.S.jobs.some(j=>j.id===id))return 'Cancel orders first'
     if(['workshop','lumber'].includes(b.type)&&this.S.buildings.filter(a=>a.type===b.type&&a.progress==null).length===1)return 'Keep one in service'
     if(b.type==='watertower'&&this.S.buildings.some(a=>a.tower===id&&!towerFor(this.S,a.id,id)))return 'An arbor depends on this tower'
-    for(const k in b.bins)if(!b.draining&&this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
+    for(const k in b.bins)if(!b.draining&&!isRelay(b)&&this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
+    if(b.wagon?.pack||b.wagon?.returning)return 'Wait for the freight wagon to return'
     if(b.bay>.001)return 'Empty the loading bay first'
     if(loadSize(b)>.001)return 'Empty this store before dismantling'
     this.S.buildings=this.S.buildings.filter(a=>a!==b)
@@ -270,7 +274,8 @@ export const campaigns={
       const r=S.regions[j.zone]
       if(j.raised)r.raised=true
       r.integrity=100
-    }else if(j.zone!=null) {
+    }else if(j.kind==='road')note=roadReady(this,j)
+    else if(j.zone!=null) {
       const def=regions[j.zone]
       S.regions[j.zone].stage++
       if(j.kind==='scout')note=discovery(this,j)

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {clamp,plots} from './land.js'
+import {clamp,plots,basins,zoneAt,districtPoint} from './land.js'
 
 const tau=Math.PI*2
 const wrap=a=>a-tau*Math.round(a/tau)
@@ -97,6 +97,13 @@ export class SurveyCamera {
     this.preset=null;this.follow=null;this.sight=null
     this.to={x:p.x,z:p.z,y,r:range,yaw:yaw??this.to.yaw,pitch}
   }
+  basin(i,overhead=false){
+    const d=basins[i]
+    const size=overhead?43:31
+    const narrow=this.w<=890&&!(this.h<=610&&this.w>this.h)
+    const half=Math.max(81,Math.min(this.w*.43,this.h*.5-(narrow?147:100)))
+    this.focus(d.center,Math.min(255,size*this.h/(2*half*Math.tan(this.cam.fov*Math.PI/360))),0,d.a+Math.PI,overhead?1.49:.83)
+  }
   control(){
     this.preset=null;this.follow=null
     this.manual?.()
@@ -109,7 +116,19 @@ export class SurveyCamera {
     t.x+=(dx*c+dy*s)*zoom
     t.z+=(-dx*s+dy*c)*zoom
     const d=Math.hypot(t.x,t.z)
-    if (d>58){t.x*=58/d;t.z*=58/d}
+    if(d>58){
+      const i=zoneAt(t),r=this.town?.regions[i],pass=r?.pass||0
+      const road=this.town?.jobs.find(j=>j.kind==='road'&&j.zone===i)
+      if(!(r?.stage>=2)){
+        t.x*=58/d;t.z*=58/d
+      }else{
+        const reach=pass>=2?231:pass===1?(road?171:137):road?121:75
+        const local=districtPoint((4-i)%4,t.x,t.z)
+        const width=local.z<=64?50:local.z<142?16:Math.min(47,16+local.z-142)
+        const v=districtPoint(i,clamp(local.x,-width,width),Math.min(reach,local.z))
+        t.x=v.x;t.z=v.z
+      }
+    }
   }
   zoom(amount) {
     const t=this.to,r=t.r

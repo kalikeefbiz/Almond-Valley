@@ -1,3 +1,4 @@
+import {transport,settle} from './transport.js'
 import {connectArbors,wet,cooling} from './siting.js'
 import {initFields,linkCamps,beginHarvest,assignFrame,stepMachines,automate} from './fields.js'
 import {indexStores,changeStock,townCapacity} from './stores.js'
@@ -75,6 +76,11 @@ export class Crossing {
   get arbors(){return wet(this.S)?this.connected:[]}
   shaded(b){return this.arbors.some(a=>range(plots[a.id],plots[b.id])<=cooling)}
   cap(k){return townCapacity(this,k)}
+  settle(zone){
+    const issue=settle(this,zone)
+    if(!issue)schedule(this)
+    return issue
+  }
   automate(id){return automate(this,id)}
   postFrame(id,site){return assignFrame(this,id,site)}
   flow(k,v,destination){return changeStock(this,k,v,destination)}
@@ -157,6 +163,7 @@ export class Crossing {
     beginHarvest(this)
     stepMachines(this,STEP)
     walk(this,STEP)
+    transport(this,STEP)
     works(this,STEP)
     utility(this,STEP)
     const {drink,meal}=consume(this,STEP)

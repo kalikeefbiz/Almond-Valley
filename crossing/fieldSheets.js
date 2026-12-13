@@ -100,7 +100,7 @@ export function deposit(app,f){
       tile('crew:'+f.id+':-1','minus','Remove worker from shift')+'<b>'+slots+'</b>'+tile('crew:'+f.id+':1','plus','Add worker to shift')+'</div>'
     if(vacant)text+=option('people:Shifts',vacant+' open posts','Release workers or reassign a resident.','people')
     else if(f.automated)text+=small(pipeFeeds(S,f)?'Main connected. Extra haulers are optional.':'Only hauling needs a crew. Choose settlers or a Master.')
-    else text+=small((S.policy.long?'05–21':'06–18')+' · '+(roomFor(c,op.key)<.001?'Storage full':!shiftOpen(S)?'Off duty':!crew.length&&!copies.length?'Open':op.verb)+' · '+badge(op.rate*faceBonus(c,f))+' per hand / h')
+    else text+=small((S.policy.long?'05–21':'06–18')+' · '+(roomFor(c,op.key,f.id)<.001?'Storage full':!shiftOpen(S)?'Off duty':!crew.length&&!copies.length?'Open':op.verb)+' · '+badge(op.rate*faceBonus(c,f))+' per hand / h')
   }
   for(const r of copies)text+=r.fieldId!=null?recall(r):option('clicker:'+r.id,rigs[r.rig].name+' '+(r.id+1),'Change rig in Fleet.','fleet')
   if(op.tool&&!spent(S,f)){

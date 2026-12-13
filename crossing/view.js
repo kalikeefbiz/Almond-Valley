@@ -1,3 +1,4 @@
+import {outerWorld} from './outlands.js'
 import {fieldModels} from './fieldModels.js'
 import {routes,mistLines} from './landmarks.js'
 import {gestures,laborPose,equipment,distantCrew} from './crew.js'
@@ -38,7 +39,7 @@ export class View {
     const hemi=this.hemi=new T.HemisphereLight(0xcaceff,0xd49569,1.3)
     const key=this.key=new T.DirectionalLight(0xffcea5,3.1)
     const rim=this.rim=new T.DirectionalLight(0xffb962,2)
-    scene.add(hemi,key,key.target,rim)
+    scene.add(hemi,key,key.target,rim,rim.target)
     key.castShadow=true
     key.shadow.mapSize.set(1536,1536)
     Object.assign(key.shadow.camera,{top:42,bottom:-42,left:-42,right:42,near:3,far:179})
@@ -50,6 +51,7 @@ export class View {
     initSurface(gpu)
     this.mat=makeMaterial()
     this.dressing=scenery(scene,this.mat,this.sky)
+    this.outer=outerWorld(scene,this.mat)
     this.sources=fieldModels(scene,this.mat)
     this.well=createHeartwell({quality:0})
     this.well.root.scale.setScalar(.955)
@@ -137,7 +139,7 @@ export class View {
   sync(S) {
     this.S=S
     this.revision=S.revision
-    this.ground(S.buildings,this.dressing.lamps)
+    this.ground(S,this.dressing.lamps)
     for(const [id,body] of this.buildings){
       const b=S.buildings.find(b=>b.id===id)
       if(!b||body.userData.key!==this.signature(b,S)){
@@ -319,9 +321,13 @@ export class View {
     let day=smooth(elev,-.27,.17),noon=smooth(elev,.14,.9)
     u.day.value=day;u.noon.value=noon;u.dust.value=dust;u.heat.value=heat;u.time.value=this.t
     u.sun.value.set(.322+.52*(1-Math.cos((hour-6)*Math.PI/12)),elev*.89-.014,-1)
-    this.key.position.set(-43,31+46*noon,2)
-    this.key.target.position.set(0,0,0)
-    this.rim.position.set(30,18,-42)
+    const {x,z}=this.camera.now
+    const ox=Math.round(x/12)*12,oz=Math.round(z/12)*12
+    if(ox!==this.key.target.position.x||oz!==this.key.target.position.z)this.lastShadow=-1
+    this.key.position.set(ox-43,31+46*noon,oz+2)
+    this.key.target.position.set(ox,0,oz)
+    this.rim.target.position.set(ox,0,oz)
+    this.rim.position.set(ox+30,18,oz-42)
     this.hemi.color.set(0x748dd9).lerp(tint.set(0xb8b0d6),day).lerp(tint.set(0xe2ecff),noon)
     this.hemi.intensity=.98+day*.11+noon*.36
     this.key.color.set(0xb0ceff).lerp(tint.set(0xffc384),day).lerp(tint.set(0xffe6bc),noon)
@@ -370,6 +376,7 @@ export class View {
     this.camera.update(dt)
     this.dressing.detail(this.camera,this.lite)
     this.illuminate(S.hour,S.heat,S.dust)
+    this.outer.update(S,this.camera)
     this.sources.update(S,this.camera,this.t)
     this.network.update(S,this.t)
     this.well.update(dt,S.machine)
@@ -383,7 +390,7 @@ export class View {
   }
   pick(x,y) {
     const pointer=this.camera.pointer(x,y)
-    const targets=[this.tents,...this.sources.faces,this.well.root,...this.buildings.values(),...this.pipes,...this.network.visible,...this.fleet.map(f=>f.root)]
+    const targets=[this.tents,...this.sources.faces,this.well.root,...this.buildings.values(),...this.pipes,...this.network.visible,...this.outer.visible,...this.fleet.map(f=>f.root)]
     const hit=pointer.intersectObjects(targets.filter(t=>t.visible),true).find(a=>{
       for(let o=a.object;o;o=o.parent)if(!o.visible)return false
       return true
@@ -394,6 +401,7 @@ export class View {
       while(root.parent&&root.parent!==this.scene)root=root.parent
       if(root.userData.field)result={kind:'field',id:root.userData.field}
       if(root.userData.source)result={kind:'source',id:root.userData.source}
+      if(root.userData.basin!=null)result={kind:'basin',id:root.userData.basin}
       if(root===this.tents)result={kind:'people',id:'Residents'}
       if(root===this.well.root)result={kind:'building',id:0}
       for(const [id,m] of this.buildings)if(m===root)result={kind:'building',id}

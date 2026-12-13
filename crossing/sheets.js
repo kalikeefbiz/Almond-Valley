@@ -386,7 +386,7 @@ export function sheet(app) {
     }
     case 'field':{
       const b=c.byId(p.id),op=operations[b.kind]
-      title=b.name;strap=op.name+' · '+fmt(plots[b.id].r)+' m from well';pic=icon(op.key)
+      title=b.name;strap=op.name+' · '+fmt(Math.hypot(plots[b.id].x,plots[b.id].z))+' m from well';pic=icon(op.key)
       text=deposit(app,b);break
     }
     case 'bins':{

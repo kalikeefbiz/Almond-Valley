@@ -421,3 +421,71 @@ test('Porters physically relocate bins before a storehouse can be reclaimed',asy
   assert.equal(loaded.remove(7),'')
   for(const k of Object.keys(s.res))assert(Math.abs(loaded.S.res[k]-loaded.byId(0).bins[k])<.0001)
 })
+
+test('A survey does not unlock the outer deposits. Builders have to walk the pass and finish a road',async()=>{
+  const {basins}=await import('../crossing/land.js')
+  const c=new Crossing(),s=c.S,d=basins[1]
+  const [lot]=d.lots
+  assert(c.canBuild('frontier',lot))
+  assert(c.road(1,'cut'))
+  s.regions[1]={stage:2,integrity:100};c.index()
+  c.repair('turA')
+  assert(!c.byId(d.fields[0]))
+  assert(c.road(1,'trail'))
+  assert.equal(c.road(1,'cut'),'')
+  let reached=false
+  for(let tick=0;tick<100&&!s.regions[1].pass;tick++){
+    c.step()
+    if(s.people.some(p=>p.x>70&&p.task))reached=true
+  }
+  assert(reached&&s.regions[1].pass===1)
+  assert(c.canBuild('frontier',lot))
+  assert.match(c.road(1,'pave'),/Tow rails/)
+  assert.equal(c.road(1,'trail'),'')
+  c.advance(23)
+  assert.equal(s.regions[1].pass,2)
+  assert.equal(c.canBuild('frontier',lot),'')
+  assert.equal(c.byId(d.fields[1]).name,'Mother lode')
+  assert(Math.hypot(plots[lot].x,plots[lot].z)>150)
+  assert(!s.stocks.coal||s.stocks.coal<=186)
+})
+
+test('Local shifts feed a satellite. A loaded wagon waits through a washout and unloads just once',async()=>{
+  const {basins}=await import('../crossing/land.js')
+  const {structure}=await import('../crossing/projects.js')
+  const {census}=await import('../crossing/transport.js')
+  const c=new Crossing(),s=c.S,d=basins[2]
+  const [store,home]=d.lots,face=d.fields[0]
+  s.regions[2]={stage:2,integrity:100,pass:2,paved:false}
+  s.buildings.push(structure('warehouse',store),structure('frontier',home))
+  c.index()
+  c.repair('turA')
+  assert.equal(c.cap('coal'),200)
+  c.slots(face,4)
+  const r=s.regions[2],w=c.byId(store).wagon
+  const shift=census(c,2)
+  assert.equal(shift.neighbors.length,4)
+  assert(shift.neighbors.every(p=>p.z>-50))
+  for(let i=0;i<110&&!w.pack;i++)c.step()
+  assert(r.satellite)
+  assert(w.pack&&w.z<-160)
+  assert(shift.neighbors.every(p=>p.z<-150))
+  const n=w.pack.n
+  assert(n>0&&c.byId(face).delivered>=n)
+  const total=s.res.coal
+  r.integrity=0
+  c.advance(10)
+  assert(w.stranded&&s.res.coal<=total&&w.z<-44)
+  assert.equal(w.shipped,0)
+  const load=new Crossing(JSON.parse(c.serialize()))
+  const cart=load.byId(store).wagon
+  assert.equal(cart.pack.n,n)
+  assert.equal(load.mend(2),'')
+  load.advance(14)
+  assert.equal(cart.shipped,n)
+  assert(load.S.regions[2].integrity>90)
+  assert(cart.returning)
+  assert.equal(load.S.regions[2].shipped,n)
+  const sum=load.stores.reduce((a,b)=>a+(b.bins.coal||0),0)
+  assert(Math.abs(sum-load.S.res.coal)<1e-6)
+})
