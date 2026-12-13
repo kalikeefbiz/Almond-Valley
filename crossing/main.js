@@ -1,3 +1,6 @@
+import {adjustCrew,operations} from './fields.js'
+import {setDestination} from './stores.js'
+import {types} from './book.js'
 import './style.css'
 import {View} from './view.js'
 import {Crossing,DAY_SECONDS,STEP,SAVE} from './game.js'
@@ -14,8 +17,8 @@ const resume=()=>{
   }catch(e){console.warn('Invalid local crossing',e)}
   return new Crossing()
 }
-const inspect=['building','person','well','region','clicker']
-const pages=['build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
+const inspect=['field','bins','building','person','well','region','clicker']
+const pages=['field','bins','freight','build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
 const tabbed=['build','people','well','research','frontier']
 const camLost=(p,S)=>p&&!S.people.includes(p)&&!S.clickers.includes(p)
 const parse=x=>/^\d+$/.test(x)?Number(x):x
@@ -71,7 +74,10 @@ class Game {
     }else{
       p=plots[id]
       if(!p)return
-      cam.focus(p,name==='region'?28:17,1.4,p.a+Math.PI+.33,name==='region'?.91:.69)
+      if(name==='field'){
+        const face={x:p.x-2.68*Math.sin(p.a),z:p.z-2.68*Math.cos(p.a)}
+        cam.focus(face,25,1.7,p.a+Math.PI+.48,.64)
+      }else cam.focus(p,name==='region'?28:17,1.4,p.a+Math.PI+.33,name==='region'?.91:.69)
     }
     this.scene.select(p,name)
   }
@@ -88,6 +94,7 @@ class Game {
     if(!hit){this.scene.select(null);this.camera.follow=null;this.hud.refresh();return}
     if(hit.kind==='plot'){
       const p=plots[hit.id]
+      if(p.field)return this.command('field:'+p.id)
       if(p.source||p.outpost&&this.S.regions[p.zone].stage<2)return this.command('region:'+p.zone)
       if(p.r===33.5&&!this.S.tech.survey)return this.command('study:survey')
       if(this.c.byId(hit.id))return this.command('building:'+hit.id)
@@ -98,6 +105,7 @@ class Game {
     else this.command(hit.kind+':'+hit.id)
   }
   open(name,id){
+    if(name==='building'&&plots[id]?.field)name='field'
     if(name==='building'&&id===0)name='well'
     if(this.page&&this.page.name!==name&&!tabbed.includes(name))this.stack.push(this.page)
     else if(tabbed.includes(name))this.stack=[]
@@ -149,6 +157,7 @@ class Game {
       case 'tab':
         this.page={...this.page,tab:a};break
       case 'home':this.layer=null;this.clear();cam.home();break
+      case 'siteMap':this.layer='sites';this.clear();break
       case 'map':{
         this.layer=this.layer?null:'land'
         this.clear()
@@ -220,7 +229,14 @@ class Game {
       case 'bypass':order(c.bypass(),'Bypass engaged');break
       case 'repair':order(c.repair(a),'Repair crew dispatched');break
       case 'overdrive':S.hw.overdrive=!S.hw.overdrive;order('',S.hw.overdrive?'Overdrive · heavy wear':'Normal pressure',false);break
-      case 'slots':c.slots(a,c.byId(a).slots+b);changed=true;break
+      case 'slots':order(c.slots(a,c.byId(a).slots+b),'',false);break
+      case 'crew':order(adjustCrew(c,a,b),'',false);break
+      case 'postFrame':order(c.postFrame(a,b==='free'?null:b),b==='free'?'Returning to construction':'Master assigned to '+c.byId(b).name,false);break
+      case 'destination':{
+        const site=c.byId(a),key=operations[site.kind]?.key||types[site.type].resource
+        order(setDestination(c,a,b==='auto'?null:b,key),'Delivery route set',false)
+        break
+      }
       case 'transfer':order(c.transfer(a,b==='free'?null:b),'Assignment changed');break
       case 'flush':order(c.flush(),'Filter screens flushed');break
       case 'scrub':order(c.clean(),'Screen cleaning ordered');break
@@ -239,7 +255,7 @@ class Game {
         order(k==='mend'?c.mend(a,b==='raised'):c.voyage(a,b==='raised'),'Frontier order placed')
         if(!issue&&!this.layer)this.focus('region',a)
         break
-      case 'tradeSet':S.trade=a;order('','Contract updated');break
+      case 'tradeSet':order(c.contract(a),'Contract updated');break
       case 'priority':c.reorder(a);changed=true;break
       case 'cancel':c.cancel(a);changed=true;break
       case 'fit':order(c.fit(a,b,d),'New rig fitted');break

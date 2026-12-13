@@ -1,3 +1,4 @@
+import {operations,remaining} from './fields.js'
 import {Atlas,legend} from './atlas.js'
 import {stormIn} from './weather.js'
 import {goods,names} from './book.js'
@@ -125,6 +126,12 @@ export class HUD{
     const {c,place,page}=this.app,S=c.S
     const pins=[]
     const add=(tag,p,y,act,ico,label='',kind='')=>pins.push({tag,p,y,act,ico,label,kind})
+    const sites=(labels=true)=>{
+      for(const f of S.fields){
+        const op=operations[f.kind],left=remaining(S,f)
+        add('resource'+f.id,plots[f.id],4.9,'field:'+f.id,op.key,labels?op.name+' · '+fmt(left):'',left?'deposit':'empty')
+      }
+    }
     if(place){
       for(const p of plots){
         if(!p.id||c.byId(p.id)||p.source)continue
@@ -133,6 +140,7 @@ export class HUD{
       }
     }else if(!page&&this.app.layer){
       const water=this.app.layer==='water'
+      if(this.app.layer==='sites')sites()
       if(water||this.app.layer==='land'){
         for(const [i,r] of S.regions.entries()){
           const id=sourceId(i),j=S.jobs.find(j=>j.id===id),b=c.byId(id)
@@ -145,6 +153,8 @@ export class HUD{
         else for(const j of S.jobs)if(j.zone==null)add('site'+j.uid,plots[j.id],2,'jobs','build',fmt(j.done/j.work*100)+'%','work')
       }
     }else if(!page){
+      const camera=this.app.camera
+      if(!camera.preset&&!camera.follow&&camera.now.r>23)sites(false)
       const repair=S.jobs.find(j=>j.kind==='repair'&&j.id===0)
       if(S.hw.broken.turA&&!repair)add('west',{x:-5.5,z:2.5},7.6,'well','wrench','','danger')
       if(S.hw.broken.turB&&!repair)add('east',{x:5.5,z:2.5},7.6,'well','wrench','','danger')

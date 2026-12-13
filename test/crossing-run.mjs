@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url'
 export function play(until=110,trace=false) {
   const c=new Crossing(),s=c.S
   const orders=[
-    [1,'repair','turA'],[1,'build','farm',6],[1,'build','frontier',11],
+    [1,'repair','turA'],[1,'slots',54,2],[2,'slots',53,1],[1,'build','farm',6],[1,'build','frontier',11],
     [3,'build','medical',10],[5,'upgrade',2],[6,'upgrade',4],[7,'build','mine',8],
     [9,'upgrade',5],[10,'voyage',3],[11,'voyage',3],[12,'upgrade',6],
     [14,'upgrade',11],[15,'build','utility',9],[16,'build','farm',1],
@@ -31,6 +31,8 @@ export function play(until=110,trace=false) {
     lastDay=d
     if(!s.council){
       if(d>=7&&s.stocks.herd<35)c.slots(14,0)
+      if(d>=6&&c.byId(54).slots)c.slots(54,0)
+      if(d>=8&&s.res.metal<60&&s.scrap>0)c.slots(57,2)
       if(d>=9&&s.res.metal>170)c.slots(8,1)
       if(d>=9&&s.res.metal<50&&c.byId(8))c.slots(8,3)
       if(s.res.wood>245)c.slots(13,2)
@@ -39,7 +41,8 @@ export function play(until=110,trace=false) {
       if(s.clickers[1]?.rig==='master')act('fit',1,'agriculture',6)
       if(s.res.water<24&&d>2)c.policy('ration',true)
       if(s.res.water>60)c.policy('ration',false)
-      c.policy('gates',s.people.length>=42)
+      if(c.online('station'))c.contract(s.res.food>240&&s.res.metal<110?'iron':'scrap')
+      c.policy('gates',s.people.length>=(d<23?30:42))
       if(s.unfilled>0&&s.res.metal>100)c.slots(8,0)
       if(s.unfilled>0&&c.byId(24)?.slots)c.slots(24,0)
       if(research.length&&!s.study&&(!s.jobs.length||d<2||d>9)){

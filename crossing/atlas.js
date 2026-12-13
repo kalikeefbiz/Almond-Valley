@@ -1,9 +1,10 @@
-import {plots,sourceId,radial,TAU} from './land.js'
+import {haulTo,operations} from './fields.js'
+import {plots,sourceId,radial,TAU,route,door} from './land.js'
 import {btn,icon,fmt,pc} from './widgets.js'
 import {shelterBeds} from './people.js'
 
 const brass='#ffc267',aqua='#76f0ff',red='#ff886a',mint='#9beebb',dim='#efcc97'
-const layers=[['land','Valley','map'],['water','Water','water'],['people','People','people'],['works','Work','build']]
+const layers=[['land','Valley','map'],['sites','Sites','metal'],['water','Water','water'],['people','People','people'],['works','Work','build']]
 export function legend(app) {
   const S=app.S
   const ramp=layers.map(([key,name,i])=>btn('layer:'+key,icon(i)+name,'tab'+(app.layer===key?' active':''))).join('')
@@ -12,6 +13,7 @@ export function legend(app) {
   const lines=S.regions.filter(r=>r.stage===3&&r.integrity>0).length
   const note={
     land:['frontier',S.regions.filter(r=>r.stage>=2).length+' / 4 crossings · Tap a district to explore'],
+    sites:['frontier',S.spare+' builders · Tap a deposit to set shifts'],
     water:['well','Aquifer '+pc(S.hw.aq/S.hw.size)+' · '+lines+' lines · '+fmt(S.hw.edge||0)+' spring water / day'],
     people:['people',S.unhoused+' outside · <b style="color:'+red+'">'+S.sick+' sick</b> · <b style="color:'+brass+'">'+injured+' tired</b> · Mist in blue'],
     works:['people:Shifts',S.unfilled+' vacant · '+S.spare+' builders · '+busy+' / '+S.clickers.length+' Clickers busy']
@@ -124,12 +126,26 @@ export class Atlas {
         }
       }
     }
+    if(mode==='sites'){
+      for(const f of S.fields){
+        const to=haulTo(c,f),from=door(f.id)
+        const path=[from,...route(from,door(to))]
+        poly(path,'#110e11a8',5)
+        poly(path,brass,1.5,[5,4])
+      }
+      for(const store of c.stores)tag(plots[store.id],store.id?'S'+store.id:'H',mint,'bins:'+store.id,Math.max(dot,13))
+      for(const a of [...S.people,...S.clickers])if(a.pack){
+        const q=xy(a,1)
+        disk(q,a.rig?6:4,a.pack.ready?mint:brass,'#271812')
+        this.hits.push({...q,r:14,action:(a.rig?'clicker:':'person:')+a.id})
+      }
+    }
     if(mode==='people'||mode==='works'){
       if(mode==='people')for(const b of c.arbors)zone(plots[b.id],17,aqua,'#4bdbff32')
       for(const a of [...S.people,...S.clickers]){
         if(!a.path?.length)continue
-        if(mode==='works'&&!(a.task||a.load||a.fetch||a.rig))continue
-        poly([a,...a.path],a.rig?'#ffc473ed':a.sick?red:a.load?'#72efeec9':'#f9e5bc66',a.rig?2.7:1.25,[3,4])
+        if(mode==='works'&&!(a.task||a.load||a.pack||a.dig||a.rig))continue
+        poly([a,...a.path],a.rig?'#ffc473ed':a.sick?red:a.pack||a.load?'#72efeec9':'#f9e5bc66',a.rig?2.7:1.25,[3,4])
       }
       for(const b of S.buildings){
         const p=plots[b.id]

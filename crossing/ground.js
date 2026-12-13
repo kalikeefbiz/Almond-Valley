@@ -73,6 +73,12 @@ export function ground(scene, u) {
       g.rotate(TAU/4);g.beginPath();g.moveTo(0,15);g.lineTo(0,59)
       road(4.6,.18);road(3.8,.26);road(3,.35)
     }
+    for(const p of plots)if(p.field&&!p.far){
+      const from=radial(p.a,41.1)
+      g.beginPath();g.moveTo(from.x,from.z);g.lineTo(p.x,p.z)
+      road(3.58,.36);road(2.07,.32)
+      glow(p.x,p.z,6.4,'#00e600')
+    }
     for(let i=0;i<4600;i++){
       const a=dice()*TAU,r=dice()*64
       const {x,z}=radial(a,r)

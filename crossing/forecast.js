@@ -16,10 +16,10 @@ export function project(sim){
   while(s.time-sim.S.time<48&&!copy.stopped()){
     copy.step()
     const elapsed=s.time-sim.S.time
-    if(!s.res.wood)flag('wood','resources:wood','Boiler runs short','The well and the workshop compete for timber.')
+    if(!s.res.wood&&!s.res.coal)flag('wood','resources:wood','Boiler runs short','Post miners to coal or send cutters to the grove.')
     if(s.hw.clog>72)flag('clog','well','Filter choking','Backwash the screens or shelter the pumps.')
     if(s.res.water<.01){
-      const cause=!s.res.wood?'The boiler has no timber.':s.hw.broken.turA||s.hw.broken.turB?'A stalled turbine cuts the lift.':s.hw.aq<s.hw.size*.25?'The aquifer is losing pressure.':!copy.byId(0).fit?'The well needs a shift.':'Heat and irrigation outpace supply.'
+      const cause=!s.res.wood&&!s.res.coal?'The boiler needs coal or timber.':s.hw.broken.turA||s.hw.broken.turB?'A stalled turbine cuts the lift.':s.hw.aq<s.hw.size*.25?'The aquifer is losing pressure.':!copy.byId(0).fit?'The well needs a shift.':'Heat and irrigation outpace supply.'
       flag('water','well','Taps run dry',cause)
     }
     if(s.res.food<.01)flag('food','resources:food','Last meal served',s.stocks.herd<10?'The hunt is spent. Move workers to farms.':'Check farm shifts and irrigation.')

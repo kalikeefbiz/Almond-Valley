@@ -253,3 +253,65 @@ test('Independent government has elected stewards, paid repairs and a continuous
   assert(d.S.jobs.some(j=>j.part==='turA'))
   assert(d.S.res.parts<parts)
 })
+
+test('Blackstep crews compete with a Master on equal shifts and roads',()=>{
+  const delivered=n=>{
+    const c=new Crossing()
+    c.repair('turA')
+    c.slots(13,0)
+    if(n)c.slots(53,n)
+    else assert.equal(c.postFrame(0,53),'')
+    c.advance(24)
+    return c.byId(53).delivered
+  }
+  const master=delivered(0)
+  assert(delivered(5)<master&&master<delivered(10))
+})
+
+test('A posted Master stays put through full bins, a night and a new order until recalled',()=>{
+  const c=new Crossing()
+  c.repair('turA');c.advance(4)
+  c.grant('metal',c.cap('metal'));c.slots(3,0)
+  c.slots(54,c.S.spare)
+  c.postFrame(0,54)
+  const posted=c.S.people.filter(p=>p.post===54).map(p=>p.id)
+  assert(posted.length)
+  assert(c.fit(0,'maintenance'))
+  assert.equal(c.build('farm',6),'')
+  c.advance(21)
+  const d=new Crossing(JSON.parse(c.serialize()))
+  assert.equal(d.S.clickers[0].fieldId,54)
+  assert.equal(d.byId(6).progress,0)
+  assert.deepEqual(d.S.people.filter(p=>p.post===54).map(p=>p.id),posted)
+  assert.equal(d.postFrame(0,null),'')
+  d.advance(9)
+  assert(d.byId(6).progress>0)
+  assert.deepEqual(d.S.people.filter(p=>p.post===54).map(p=>p.id),posted)
+})
+
+test('Ore stays in the load until delivered, full bins hold up work and releases preserve the last pack',async()=>{
+  const {setDestination}=await import('../crossing/stores.js')
+  const c=new Crossing(),s=c.S
+  c.repair('turA');c.slots(3,0)
+  s.stocks.metal=1
+  c.slots(54,1);c.postFrame(0,54)
+  setDestination(c,54,7,'metal')
+  const original=s.res.metal
+  for(let i=0;i<48&&s.stocks.metal>0;i++)c.step()
+  assert.equal(s.stocks.metal,0)
+  assert.equal(s.res.metal,original)
+  assert(s.clickers[0].pack||s.people.some(p=>p.pack?.site===54))
+  const d=new Crossing(JSON.parse(c.serialize()))
+  d.advance(12)
+  assert.equal(d.byId(54).slots,0)
+  assert.equal(d.S.clickers[0].fieldId,54)
+  assert(Math.abs(d.byId(7).bins.metal-original-1)<1e-7)
+  assert(Math.abs(d.S.res.metal-original-1)<1e-7)
+  assert(d.slots(54,1))
+  d.grant('metal',300)
+  d.postFrame(0,null);d.postFrame(0,57)
+  const scrap=d.S.scrap
+  d.advance(26)
+  assert.equal(d.S.scrap,scrap)
+  assert.equal(d.byId(7).bins.metal,120)
+})

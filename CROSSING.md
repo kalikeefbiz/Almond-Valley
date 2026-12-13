@@ -4,7 +4,13 @@
 
 <img src="docs/heartwell-crossing/dawn.jpg" width="30%" alt="Day one. The west turbine has stalled beneath twin suns."> <img src="docs/heartwell-crossing/fence.jpg" width="30%" alt="Four residents holding the game fence in a dust storm."> <img src="docs/heartwell-crossing/grove.jpg" width="30%" alt="Timber crossing to a newly secured spring in West Grove.">
 
-## Playable state
+## Beyond the Ridge · v3 development checkpoint
+
+- **Playable on the branch** — Frontier → Deposits and Map → Sites locate five local deposits. Shifts repeat until reassignment or depletion. A Master contributes 6½ hands and needs manual recall. Coal feeds the boiler before emergency timber. Crews carry actual loads from deposits, farms and workshops to dedicated storage bins. Choose a delivery route in Freight. V2 saves keep their inventory, workers and orders.
+- **Checked** — phone-size touch pass, production build, 19 Crossing tests and a paid campaign reaching independence on day 71. The same first-day route delivered 22 coal with five workers, 29 with a Master, 44 with ten workers.
+- **Next** — powered field machinery, water haulage and technology branches, siting feedback, traversable outer basins with satellite logistics, final campaign and public release. The live link still runs v2.
+
+## Last public playable state
 
 Start paused with 24 residents, 20 beds, 18 water, one Master Clicker and a stalled turbine. Tap the red wrench to inspect the Heartwell. The first successful order starts the clock. A year lasts 48 days.
 

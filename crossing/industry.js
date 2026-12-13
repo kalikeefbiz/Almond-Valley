@@ -1,4 +1,5 @@
-import {collect,unload,freight,depot,maintain,supplyLabel,lineEfficiency} from './frontier.js'
+import {workFieldRig,bayCapacity} from './fields.js'
+import {unload,depot,maintain,supplyLabel,lineEfficiency} from './frontier.js'
 import {sourceId,clamp,route,door,move,radial,regions} from './land.js'
 import {parts,clicker,partLabel} from './projects.js'
 import {types,studies,rigs} from './book.js'
@@ -41,9 +42,17 @@ function workRig(sim,c,dt) {
   const rig=rigs[c.rig]
   const job=c.rig==='master'&&S.jobs[0]
   const at=sim.byId(c.target)
-  const salvaging=(c.rig==='hauling'||c.rig==='master')&&S.scrap>0&&S.res.metal<sim.cap('metal')-5
-  const errand=!job&&!c.cargo&&(c.rig==='master'||c.rig==='hauling')&&freight(sim,c.rig==='hauling'?216:128)
-  if(c.load){
+  const posted=!c.load&&!c.cargo?workFieldRig(sim,c,dt,drive):null
+  if(posted===false)return
+  if(posted===true){
+    // The rig spent this tick walking, extracting or unloading.
+  }else if(c.cargo){
+    c.note='Carrying '+c.cargo+' iron'
+    const warehouse=S.buildings.find(b=>b.type==='warehouse'&&b.progress==null)
+    if(drive(sim,c,'haul',door(warehouse?.id??0),dt)){
+      c.cargo-=sim.flow('metal',c.cargo,warehouse?.id??0)
+    }
+  }else if(c.load){
     c.note='Delivering '+supplyLabel(c.load)
     const at=depot(sim,c.load.key)
     if(drive(sim,c,'drop'+at,door(at),dt))unload(sim,c)
@@ -67,25 +76,6 @@ function workRig(sim,c,dt) {
       c.face=Math.PI
       service(sim,dt*.36)
       if(!S.res.parts)c.note='Waiting for parts'
-    }
-  }else if(errand){
-    c.note='Loading '+(errand.key==='wood'?'logs':'ore')+' at '+regions[errand.zone].name
-    if(drive(sim,c,'cache'+errand.zone,door(sourceId(errand.zone)),dt))collect(sim,c,errand,c.rig==='hauling'?66:36)
-  }else if(c.cargo||salvaging||(c.rig==='hauling'&&sim.online('station'))){
-    if(!c.cargo){
-      c.note='Collecting rail salvage'
-      if(drive(sim,c,'get',{x:0,z:-49},dt)) {
-        const amount=S.scrap>0?Math.min(6,S.scrap):3
-        S.scrap=Math.max(0,S.scrap-amount)
-        c.cargo=amount
-      }
-    }else{
-      c.note='Carrying '+c.cargo+' iron'
-      const warehouse=S.buildings.find(b=>b.type==='warehouse'&&b.progress==null)
-      if(drive(sim,c,'haul',door(warehouse?.id??0),dt)){
-        sim.flow('metal',c.cargo)
-        c.cargo=0
-      }
     }
   }else {
     c.note='Standing by at the Heartwell'
@@ -130,8 +120,11 @@ export function utility(sim,dt) {
   const waterCap=sim.cap('water')
   const load=clamp(2*(1-S.res.water/waterCap),.22,1)
   const fuel=(S.tech.governor?3.75:5.6)*dt/24*(over?2.1:1)*(.51+load*.49)
-  const feed=Math.min(1,S.res.wood/fuel)
-  sim.flow('wood',-feed*fuel)
+  const coal=Math.min(S.res.coal,fuel)
+  const wood=Math.min(S.res.wood,(fuel-coal)*2.6)
+  const feed=Math.min(1,(coal+wood/2.6)/fuel)
+  sim.flow('coal',-coal)
+  sim.flow('wood',-wood)
   const manning=well.fit/4
   // A small flywheel carries the boilers through the night. The day shift
   // recharges it in person. A gap on shift slowly drains the head of steam.
@@ -191,8 +184,8 @@ export function utility(sim,dt) {
 
 function craft(sim,b,dt) {
   const S=sim.S
-  const amount=Math.max(0,Math.min(b.output*dt,S.res.metal,S.res.wood*2,sim.cap('parts')-S.res.parts))
-  sim.flow('parts',amount);sim.flow('metal',-amount);sim.flow('wood',-.5*amount)
+  const amount=Math.max(0,Math.min(b.output*dt,S.res.metal,S.res.wood*2,bayCapacity(b)-(b.bay||0)))
+  b.bay=(b.bay||0)+amount;sim.flow('metal',-amount);sim.flow('wood',-.5*amount)
   b.output=amount/dt
 }
 
@@ -201,7 +194,7 @@ export function industry(sim,dt){
   const studying=S.study
   let school=0,science=0
   for(const b of S.buildings){
-    if(b.type==='heartwell'||b.type==='intake')continue
+    if(b.type==='heartwell'||b.type==='intake'||b.fieldId!=null)continue
     const def=types[b.type]
     const shift=dt*b.labor*(b.lv===1?1:1.4)
     b.output=0
@@ -219,7 +212,7 @@ export function industry(sim,dt){
       }
     }
     if(!def.resource)continue
-    let amount=Math.min(shift*def.rate/(def.crew*12),Math.max(0,sim.cap(def.resource)-S.res[def.resource]))
+    let amount=Math.min(shift*def.rate/(def.crew*12),Math.max(0,bayCapacity(b)-(b.bay||0)))
     if(b.type==='workshop'){
       if(S.policy.fuel&&S.res.wood<=12)continue
       b.output=amount/dt
@@ -234,12 +227,8 @@ export function industry(sim,dt){
       amount=Math.min(amount,Math.max(0,S.res.water-floor)/wet)
       sim.flow('water',-amount*wet)
       if(sim.active('market'))S.gleanings=Math.min(Math.ceil(S.people.length*.5),(S.gleanings||0)+amount*.09)
-    }else {
-      const deposit=b.type==='hunter'?'herd':def.resource
-      amount=Math.min(amount,S.stocks[deposit])
-      S.stocks[deposit]-=amount
+      b.bay=(b.bay||0)+amount
     }
-    sim.flow(def.resource,amount)
     b.output=amount/dt
   }
   sim.taught=school>0

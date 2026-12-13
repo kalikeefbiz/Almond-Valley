@@ -350,3 +350,18 @@ h4:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,var(--lin
   #hud.independent #veil{justify-items:start;padding-left:var(--left);align-items:center;padding-bottom:0}
   #hud.independent #dialog{width:min(46vw,405px)}
 }
+
+.marker.deposit .pin{border-color:#ffcf74;background:#301f19}
+.marker.empty .pin{border-color:#be9b79;background:#554437}
+.marker.empty .icon{opacity:.55}
+@media(max-width:450px){
+ .stock{gap:2px;font-size:17px;padding:0;min-width:0}
+ .stock span{min-width:18px}
+ .stock .icon{width:16px}
+ #layers .tab{padding:0 2px;font-size:14px;gap:3px}
+}
+@media(max-width:375px){
+ .stock{font-size:16px}
+ .stock .icon{width:13px}
+ #layers .tab .icon{display:none}
+}

@@ -1,6 +1,8 @@
+import {capacity,loadSize} from './stores.js'
+import {fieldOf,remaining} from './fields.js'
 import {discovery,openRoad,frontierOffer,reinforced} from './frontier.js'
 import {clamp,plots,sourceId,regions} from './land.js'
-import {types,goods,studies,patchCost,expeditionCost,claimCost,pipeCost,frameCost,jobNames,rigs} from './book.js'
+import {trades,types,goods,studies,patchCost,expeditionCost,claimCost,pipeCost,frameCost,jobNames,rigs} from './book.js'
 import {nameOf,staff,schedule} from './people.js'
 
 export function structure(type,id,ready=true){
@@ -28,7 +30,7 @@ export const campaigns={
     return Object.keys(owed).length?'Need '+this.costText(owed):''
   },
   pay(cost) {
-    for(const k in cost)this.S.res[k]=Math.max(0,this.S.res[k]-cost[k])
+    for(const k in cost)this.grant(k,-cost[k])
   },
   createJob(kind,id,label,cost,work,details={}) {
     const S=this.S
@@ -146,15 +148,21 @@ export const campaigns={
   },
   slots(id,count) {
     const b=this.byId(id)
+    if(!b||!types[b.type].crew)return 'Choose a workplace'
+    const field=fieldOf(this,id)
+    if(count>0&&field&&!remaining(this.S,field)&&!field.bay)return 'Deposit exhausted'
     b.slots=clamp(count,0,types[b.type].crew)
     this.dirty=true
     staff(this)
+    return ''
   },
   transfer(pid,id){
     const p=this.person(pid), b=this.byId(id)
     if(!p||p.sick)return 'Worker is off sick'
     if(id!==null){
-      if(!b||b.progress!=null||types[b.type].crew<=b.assigned)return 'Post is full'
+      if(!b||b.progress!=null||!types[b.type].crew||types[b.type].crew<=b.assigned)return 'Post is full'
+      const f=fieldOf(this,id)
+      if(f&&!remaining(this.S,f)&&!f.bay)return 'Deposit exhausted'
       if(b.assigned>=b.slots)b.slots++
     }
     const old=this.byId(p.post)
@@ -164,6 +172,11 @@ export const campaigns={
     p.lastPost=b?.type
     this.memory(p,'Transferred to '+(b?nameOf(b):'the building crew')+'.')
     this.dirty=true;staff(this)
+    return ''
+  },
+  contract(key){
+    if(!trades[key]||!this.online('station'))return 'Staff the High Noon depot first'
+    this.S.trade=key
     return ''
   },
   queueFrame(){
@@ -179,6 +192,7 @@ export const campaigns={
   fit(id,rig,target){
     const S=this.S,c=S.clickers[id]
     if(!c||!rigs[rig])return 'Frame unavailable'
+    if(c.fieldId!=null)return 'Recall this Clicker from its deposit first'
     if(rigs[rig].type&&!S.tech.rigs)return 'Research Swappable rigs'
     if(rigs[rig].type&&this.byId(target)?.type!==rigs[rig].type)return 'Choose a workplace'
     if(c.rig!==rig&&rigs[rig].type){
@@ -208,6 +222,9 @@ export const campaigns={
     if(!b||!types[b.type].group)return 'Permanent structure'
     if(this.S.jobs.some(j=>j.id===id))return 'Cancel orders first'
     if(['workshop','lumber'].includes(b.type)&&this.S.buildings.filter(a=>a.type===b.type&&a.progress==null).length===1)return 'Keep one in service'
+    for(const k in b.bins)if(this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
+    if(b.bay>.001)return 'Empty the loading bay first'
+    if(loadSize(b)>.001)return 'Empty this store before dismantling'
     this.S.buildings=this.S.buildings.filter(a=>a!==b)
     for(const [k,v] of Object.entries(types[b.type].cost))this.grant(k,Math.floor(v*.45))
     for(const c of this.S.clickers)if(c.target===id)this.fit(c.id,'master')

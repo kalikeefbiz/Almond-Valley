@@ -3,6 +3,7 @@ const stamp={
   water:'<path d="M16 1C13 8 5 14 5 20a11 11 0 0 0 22 0C27 14 19 8 16 1Z"/><path fill="#e2ffff" d="M13 12Q3 24 15 27Q9 23 13 12"/>',
   food:'<path d="M4 29 26 5" stroke="currentColor" stroke-width="2"/><path d="M20 11Q19 4 29 1Q29 11 20 11M18 13Q12 11 16 3Q21 8 18 13M13 18Q7 16 11 8Q16 13 13 18M8 23Q2 21 6 13Q11 18 8 23M19 14Q23 9 31 14Q25 20 19 14M14 19Q18 14 26 19Q20 25 14 19M9 24Q13 19 21 24Q15 30 9 24"/>',
   wood:'<path d="m5 12 14-9q5-2 7 6l-14 9Q12 13 5 12M12 21l15-10q5 0 4 8L17 29Q20 23 12 21"/><circle cx="6" cy="18" r="5" fill="#ffcb85"/><circle cx="12" cy="26" r="5" fill="#e5b777"/><path fill="none" stroke="#875330" stroke-width="2" d="M7 20a2 2 0 1 1 1-3m5 11a2 2 0 1 1 1-3"/>',
+  coal:'<path d="m1 19 6-9 8-6 11 3 5 11-5 9-16 2-8-3z" fill="#b7b7cc"/><path d="m2 19 8-3 6 6-3 6-10-3zm12-4 10-6 6 10-5 6-8-4zm-6-4 8-6 6 2-11 6z" fill="#454051"/><path d="m17 23 7 3-9 1zm-4-7 6-4 3 4-5 4z" fill="#282332"/>',
   metal:'<path d="m1 19 17-14 10 1-17 15z"/><path d="m1 19-1 7 12 3-1-8z" fill="#91989f"/><path d="m11 21 1 8 19-15-3-8z" fill="#75777b"/><path d="m12 21 16-14v2L12 23z" fill="#ebeff2"/>',
   parts:'<path fill-rule="evenodd" d="M12 1h8l.7 4L24 6l3-1 4 7-3 2v4l3 2-4 7-3-1-3.3 1-.7 4h-8l-.7-4L8 26l-3 1-4-7 3-2v-4l-3-2 4-7 3 1 3.3-1ZM22 16a6 6 0 1 0-12 0 6 6 0 1 0 12 0"/>',
   people:'<circle cx="16" cy="9" r="5"/><circle cx="5.7" cy="12" r="3.6"/><circle cx="26.3" cy="12" r="3.6"/><path d="M7 28v-4a9 8 0 0 1 18 0v4ZM1 26v-3q0-7 8-5-4 2-4 8ZM31 26v-3q0-7-8-5 4 2 4 8Z"/>',

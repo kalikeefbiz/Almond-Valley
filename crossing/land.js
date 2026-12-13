@@ -26,6 +26,19 @@ for(let i=0;i<4;i++){
   for(const s of [-1,1])plot(a+s*.221,47,{outpost:true})
 }
 export const sourceId = i=>41+3*i
+// These plot ids follow the original 53, so old construction and routes keep
+// their addresses. The work face is on the road side of the exposed material.
+export const localFields=[
+  ['coal','Blackstep seam',6,49,186],
+  ['metal','Cinder lode',20,48,386],
+  ['wood','Juniper hollow',39,48,325],
+  ['herd','Pronghorn flats',44,49,143],
+  ['scrap','Broken siding',29,57,74]
+].map(([kind,name,spoke,r,limit])=>{
+  const id=plots.length
+  plot(TAU*spoke/48,r,{field:true,street:r-4.18,kind,name,limit,spoke})
+  return id
+})
 export const starting = [
   ['heartwell',0],['workshop',3],['frontier',4],['frontier',5],
   ['frontier',12],['lumber',13],['hunter',14],['warehouse',7],['frontier',2],['frontier',15]
@@ -60,6 +73,13 @@ for (const [j,r] of [15.5,27.5,41,49].entries()) {
     if (j>0 && i%(n/4)===0) join(k,edge[j-1]+i*48/n)
   }
 }
+function addNode(pt,parent){
+  const id=nodes.length
+  nodes.push(pt);links.push([])
+  if(parent!=null)join(parent,id)
+  return id
+}
+for(const id of localFields)addNode(door(id),edge[2]+plots[id].spoke)
 const nearest = p=>{
   let k=0,d=Infinity
   for(let i=0;i<nodes.length;i++){let r=range(nodes[i],p);if(r<d){k=i;d=r}}
@@ -103,4 +123,15 @@ export function move(person,meters) {
     else {person.x+=(next.x-person.x)*meters/d;person.z+=(next.z-person.z)*meters/d;walked+=meters;break}
   }
   return walked
+}
+
+const trips=new Map()
+export function roadDistance(from,to){
+  const key=from*plots.length+to
+  if(!trips.has(key)){
+    const start=door(from)
+    const points=[start,...route(start,door(to))]
+    trips.set(key,points.reduce((d,p,i)=>i?d+range(p,points[i-1]):0,0))
+  }
+  return trips.get(key)
 }

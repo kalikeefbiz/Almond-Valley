@@ -1,3 +1,5 @@
+import {initFields,linkCamps,beginHarvest,assignFrame} from './fields.js'
+import {indexStores,changeStock} from './stores.js'
 import {charterState,mandate,intervene} from './charter.js'
 import {nextEvening,initiatives} from './life.js'
 import {YEAR} from '../src/data.js'
@@ -33,6 +35,7 @@ export class Crossing {
       incident:null,heard:{},lost:null,won:0,retired:false,ending:false,lastShortage:-888,
       machine:{broken:{turA:true},cond:{turA:0,turB:69},turB:.87,ext:.16,reserve:.13}
     }
+    initFields(this.S)
     this.index()
     const S=this.S
     for(const r of S.regions)if(r.stage>=2)r.integrity??=100
@@ -46,13 +49,17 @@ export class Crossing {
       this.log('A burst bearing stopped the west wheel at dawn.','bad',0)
     }
     // Keep ongoing routes on reload. The BHWE roster shares the save's residents.
+    beginHarvest(this)
     schedule(this)
     charterState(this)
     if(S.incident&&!incident(this))S.incident=null
     this.dirty=false
   }
   index(){
-    this.byPlot=new Map(this.S.buildings.map(b=>[b.id,b]))
+    linkCamps(this.S)
+    this.posts=[...this.S.buildings,...this.S.fields]
+    this.byPlot=new Map(this.posts.map(b=>[b.id,b]))
+    indexStores(this)
     this.arbors=this.S.buildings.filter(b=>b.type==='shade'&&b.progress==null)
   }
   byId(id){return this.byPlot.get(id)}
@@ -64,16 +71,10 @@ export class Crossing {
   active(type){return this.S.buildings.some(b=>b.type===type&&b.here>0)}
   onDuty(type){return this.S.buildings.reduce((a,b)=>b.type===type?a+b.labor/(types[type].crew||1):a,0)}
   shaded(b){return this.arbors.some(a=>range(plots[a.id],plots[b.id])<17)}
-  cap(k) {
-    if(k==='water')return 170+160*(this.S.hw.lv.pool-1)+180*this.count('watertower')
-    return {food:160,wood:180,metal:120,parts:45}[k]+this.count('warehouse')*{food:200,wood:160,metal:120,parts:50}[k]
-  }
-  flow(k,v){
-    const S=this.S
-    const after=clamp(S.res[k]+v,0,this.limits?.[k]??this.cap(k))
-    S.net[k]=(S.net[k]||0)+(after-S.res[k]);S.res[k]=after
-  }
-  grant(k,v){this.S.res[k]=Math.min(this.cap(k),this.S.res[k]+v)}
+  cap(k){return this.capacity[k]||0}
+  postFrame(id,site){return assignFrame(this,id,site)}
+  flow(k,v,destination){return changeStock(this,k,v,destination)}
+  grant(k,v){return changeStock(this,k,v,null,false)}
   log(text,tone='info',focus=null) {
     const S=this.S
     S.log.unshift({day:S.day,hour:S.hour,text,tone,focus,index:S.news=(S.news||0)+1})
@@ -149,8 +150,8 @@ export class Crossing {
     if(!hour)daybreak(this)
     if(hour===8&&S.day%6===4)train(this)
     if(this.dirty||hour%.5===0){schedule(this);this.dirty=false}
+    beginHarvest(this)
     walk(this,STEP)
-    this.limits=Object.fromEntries(names.map(k=>[k,this.cap(k)]))
     works(this,STEP)
     utility(this,STEP)
     const {drink,meal}=consume(this,STEP)
@@ -158,7 +159,6 @@ export class Crossing {
     if(hour===7||hour===16)initiatives(this)
     needs(this,STEP,drink,meal)
     if(this.dirty)staff(this)
-    this.limits=null
     verdict(this,STEP)
     if(!this.predicting)seasonalEvents(this)
   }

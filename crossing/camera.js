@@ -88,7 +88,7 @@ export class SurveyCamera {
   map(layer='land') {
     this.preset='map';this.follow=null;this.layer=layer
     const wide=this.w>this.h&&this.h<=610
-    const far=layer==='water'||layer==='land'
+    const far=layer==='water'||layer==='land'||layer==='sites'
     const half=Math.min(this.w*(far?.39:.46),Math.max(61,this.h*.5-(wide?(far?111:76):this.w<=890?179:151)))
     const r=(far?56:32)*this.h/(2*half*Math.tan(this.cam.fov*Math.PI/360))
     this.to={x:0,z:0,y:0,r:Math.min(349,r),yaw:0,pitch:1.493}

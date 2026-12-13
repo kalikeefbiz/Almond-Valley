@@ -1,21 +1,22 @@
 // Production rates are for a full crew over a 12-hour working day.
 // Water, timber for the boiler and personal needs run round the clock.
 export const goods={
-  water:'Water',food:'Meals',wood:'Timber',metal:'Iron',parts:'Parts'
+  water:'Water',food:'Meals',wood:'Timber',coal:'Coal',metal:'Iron',parts:'Parts'
 }
 export const names=Object.keys(goods)
 export const types={
-  heartwell:{name:'Heartwell',crew:4,desc:'Twin turbines lift and filter the aquifer. Burns timber even during a shortage.'},
+  field:{name:'Deposit',crew:12},
+  heartwell:{name:'Heartwell',crew:4,desc:'Twin turbines lift and filter the aquifer. Burns coal first, then timber.'},
   frontier:{name:'Bunkhouse',group:'Shelter',cost:{wood:24,metal:3},work:22,beds:4,desc:'Four beds. A roof keeps the heat out and leaves space on the next train.'},
   medical:{name:'Infirmary',group:'Shelter',cost:{wood:32,metal:9,parts:2},work:34,crew:2,desc:'Two beds per medic. Treatment brings sick workers back to their feet.'},
   shade:{name:'Mist arbor',group:'Shelter',cost:{wood:18,metal:8},work:18,desc:'Cuts heat stress within 17 m, including nearby works. Draws 3 water on hot days.'},
   market:{name:'Commons',group:'Shelter',tech:'commons',cost:{wood:54,metal:12,parts:3},work:52,crew:2,desc:'Evening meals, company and a voice in town. Lifts trust and attracts more settlers.'},
   office:{name:'Council hall',group:'Shelter',tech:'charter',cost:{wood:86,metal:38,parts:14},work:95,crew:2,desc:'Elected stewards can manage shifts, settle new families and keep the valley running.'},
-  hunter:{name:'Hunting lodge',group:'Supply',crew:4,rate:27,resource:'food',work:29,cost:{wood:35,metal:4},desc:'Hunts the common herd. Game recovers slowly. A second lodge shares the same stock.'},
+  hunter:{name:'Hunting lodge',group:'Supply',crew:4,rate:27,resource:'food',work:29,cost:{wood:35,metal:4},desc:'Sends hunters to a nearby herd. Game recovers slowly.'},
   farm:{name:'Terrace farm',group:'Supply',crew:4,rate:34,resource:'food',work:37,cost:{wood:38,metal:9,parts:2},desc:'Grows 34 meals per full shift. Draws 16 water, more in the heat. Irrigation cuts the bill.'},
-  lumber:{name:'Timber camp',group:'Supply',crew:4,rate:31,resource:'wood',work:33,cost:{wood:32,metal:5},desc:'Works the remaining junipers. Claim new stands on the frontier before these run out.'},
-  mine:{name:'Iron works',group:'Supply',crew:3,rate:16,resource:'metal',work:38,cost:{wood:34,parts:2},desc:'Recovers iron from the old workings and claimed seams. Essential for parts and upgrades.'},
-  warehouse:{name:'Storehouse',group:'Supply',cost:{wood:33,metal:8},work:23,desc:'Sheltered storage. Adds 200 meals, 160 timber, 120 iron and 50 parts.'},
+  lumber:{name:'Timber camp',group:'Supply',crew:4,rate:31,resource:'wood',work:33,cost:{wood:32,metal:5},desc:'Sends cutters to a nearby grove. Coppicing can restore the local stand.'},
+  mine:{name:'Pithead',group:'Supply',crew:3,rate:16,resource:'metal',work:38,cost:{wood:34,parts:2},desc:'Equips a nearby iron or coal crew. Any seam can also be worked by hand.'},
+  warehouse:{name:'Storehouse',group:'Supply',cost:{wood:33,metal:8},work:23,desc:'Sheltered storage. Holds 200 meals, 160 timber, 120 iron, 100 coal and 50 parts. Shorter hauls mean more time working.'},
   watertower:{name:'Water tower',group:'Supply',cost:{wood:34,metal:18,parts:3},work:41,desc:'Adds 180 water storage. A buffer against hot days and turbine faults.'},
   workshop:{name:'Workshop',group:'Works',crew:3,rate:6,resource:'parts',cost:{wood:50,metal:20},work:48,desc:'Forges 6 parts from 6 iron and 3 timber per full shift. Research takes priority.'},
   school:{name:'Field school',group:'Works',crew:2,cost:{wood:38,metal:10},work:40,desc:'Speeds research and trains all workers on shift. Learned hands do more with less time.'},
@@ -42,12 +43,12 @@ export const studies={
 }
 
 export const rigs={
-  master:{name:'Master',action:'Follows the work queue, then hauls spare supplies from the rail salvage.'},
+  master:{name:'Master',action:'Builds from the work queue unless you post it to a deposit.'},
   agriculture:{name:'Cultivator',type:'farm',action:'Tends one farm through the night. Needs irrigation water.'},
-  excavation:{name:'Excavator',type:'mine',action:'Cuts the seam for extra iron, even at night.'},
+  excavation:{name:'Excavator',type:'mine',action:'Mines coal or iron for the linked pithead.'},
   harvesting:{name:'Harvester',type:'lumber',action:'Fells junipers and drags logs to camp.'},
   maintenance:{name:'Fitter',action:'Repairs the turbines and other Clickers using spare parts.'},
-  hauling:{name:'Hauler',action:'Collects scrap from the viaduct. Needs a working depot after the wrecks are cleared.'}
+  hauling:{name:'Hauler',action:'Collects finite iron salvage at the broken siding.'}
 }
 
 export const trades={

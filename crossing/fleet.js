@@ -1,3 +1,5 @@
+import {operations} from './fields.js'
+import {plots} from './land.js'
 import * as T from 'three'
 import {G,PAL as P} from '../src/models.js'
 
@@ -100,11 +102,12 @@ export function dress(inst,geo,material) {
   }
 }
 export function operate(inst,c,t) {
-  const active=c.rig,working=c.acting&&!c.broken
+  const load=c.pack?.ready?c.pack:c.load
+  const active=load?.ready?'hauling':operations[plots[c.fieldId]?.kind]?.tool||c.rig,working=c.acting&&!c.broken
   const spin=working?t:0
   const parts={auger:'excavation',tines:'agriculture',left:'harvesting',right:'harvesting',spool:'maintenance'}
   for(const [k,m] of Object.entries(inst.fittings)){
-    m.visible=(parts[k]||k)===active||(k==='cargo'&&(!!c.cargo||c.load?.key==='metal'))||(k==='logs'&&(active==='harvesting'&&working||c.load?.key==='wood'))
+    m.visible=(parts[k]||k)===active||(k==='cargo'&&(!!c.cargo||load&&load.key!=='wood'))||(k==='logs'&&(active==='harvesting'&&working||load?.key==='wood'))
     if(!m.visible)continue
     if(k==='auger')m.rotation.set(1.929,spin*6,0,'XYZ')
     if(k==='tines')m.rotation.x=spin*3.21

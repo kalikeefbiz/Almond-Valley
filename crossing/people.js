@@ -1,7 +1,8 @@
+import {operations,fieldOf,workSpot,shiftOpen,haulDue,destination,harvest,deliver,hasRoom,pickUp} from './fields.js'
 import {households} from '../src/bhweCommunity.js'
 import {evening,companionship,carried,loss,tablePosition} from './life.js'
 import {ValleyWorldEngine} from '../src/bhwe.js'
-import {collect,unload,supplyLabel,freight,depot} from './frontier.js'
+import {unload,supplyLabel,depot} from './frontier.js'
 import {sourceId,campSpot,door,radial,move,route,plots,range,clamp} from './land.js'
 import {types,firstNames,lastNames} from './book.js'
 
@@ -11,9 +12,9 @@ const occupations={heartwell:'Well keeper',farm:'Grower',medical:'Medic',hunter:
   workshop:'Engineer',fabrication:'Machinist',reclaim:'Filter worker'}
 export const role=p=>p.post==null?'Builder':p.role
 export const skills=p=>p.practice>110?'Veteran':p.practice>36?'Skilled':'Apprentice'
-export const outdoor=['farm','hunter','mine','lumber','intake']
+export const outdoor=['field','farm','hunter','mine','lumber','intake']
 export const shelterBeds=b=>b.progress==null&&b.type==='frontier'?[4,7,9][b.lv-1]:0
-export const nameOf=b=>b.type==='frontier'?['Bunkhouse','Cooled home','Valley house'][b.lv-1]:types[b.type].name
+export const nameOf=b=>b.type==='field'?b.name:b.type==='frontier'?['Bunkhouse','Cooled home','Valley house'][b.lv-1]:types[b.type].name
 
 export function arrive(sim,count,founders=false){
   const S=sim.S
@@ -39,7 +40,7 @@ export function initPeople(sim) {
   sim.roster=sim.engine.residents
   // BHWE uses truthy building IDs. Keep the Heartwell at plot zero in saved games.
   sim.world={
-    S:{},byId:id=>{const b=sim.byId(id===origin?0:id);return b?.type==='intake'?{...b,type:'reclaim',name:'Intake'}:b},
+    S:{},byId:id=>{const b=sim.byId(id===origin?0:id);return b?.type==='field'?{...b,type:operations[b.kind].works||'mine'}:b?.type==='intake'?{...b,type:'reclaim',name:'Intake'}:b},
     bname:b=>b.name||nameOf(b),hour:()=>sim.S.hour,seasonName:()=>sim.S.season,
     sites:[]
   }
@@ -49,7 +50,7 @@ export function staff(sim){
   const S=sim.S
   households(S.people)
   let rooms=[], vacant=[]
-  for(const b of S.buildings){
+  for(const b of sim.posts){
     b.here=0;b.labor=0;b.assigned=0;b.fit=0;b.occupants=0
     for(let i=0;i<shelterBeds(b);i++)rooms.push(b)
   }
@@ -77,7 +78,7 @@ export function staff(sim){
     p.homeId=b.id
     if(S.day>1)sim.memory(p,'Moved into '+nameOf(b)+' '+b.id+'.')
   }
-  const ordered=S.buildings.filter(b=>b.slots&&b.progress==null).sort((a,b)=>(b.priority||0)-(a.priority||0))
+  const ordered=sim.posts.filter(b=>b.slots&&b.progress==null).sort((a,b)=>(b.priority||0)-(a.priority||0))
   for(const b of ordered){
     while(b.assigned<b.slots&&vacant.length){
       const p=vacant.shift()
@@ -119,8 +120,9 @@ export function schedule(sim) {
   w.S.buildings=S.buildings.map(b=>!b.id?{...b,id:origin}:b)
   w.S.hw=S.hw
   for(const p of S.people){
+    const field=fieldOf(sim,p.post)
     p.workId=p.post===0?origin:p.post
-    p.role=occupations[sim.byId(p.post)?.type]||'Builder'
+    p.role=field?(field.automated?'Carrier':operations[field.kind].role):occupations[sim.byId(p.post)?.type]||'Builder'
     p.task=null;p.treatment=false;p.social=null;p.atSupper=false
   }
   sim.engine.residents=S.people
@@ -131,15 +133,16 @@ export function schedule(sim) {
   const care=new Map()
   for(const p of S.people)if(p.sick)care.set(p.id,beds.shift())
   const plans=evening(sim,care)
-  const cargo=freight(sim)
-  let porters=0
+  const crewNumber={}
   const work=S.jobs.slice(0,2)
   let labor=0,campNumber=0
   for(const p of S.people){
     const bed=p.homeId==null?campNumber++:-1
     let target=p.targetId===origin?0:p.targetId,activity=p.activity,note=p.observedNote
-    const plan=plans.get(p.id)
-    p.fetch=null
+    const field=fieldOf(sim,p.post)
+    const drop=haulDue(sim,p,field)
+    const plan=!drop&&plans.get(p.id)
+    p.dig=null;p.drop=null
     if(plan&&!p.load){
       target=plan.id;activity=plan.activity;note=plan.note;p.social=plan.with||null;p.atSupper=!!plan.feast
     }else if(p.sick){
@@ -154,9 +157,16 @@ export function schedule(sim) {
       target=p.homeId;activity='resting';note='Resting off shift'
     }else if(p.load){
       activity='hauling';target=depot(sim,p.load.key);note='Bringing '+supplyLabel(p.load)
-    }else if(cargo&&p.post==null&&porters<Math.min(2,S.spare-(work.length?2:0))&&S.hour>=6&&S.hour<15&&!w.curfewOn&&S.dust<.65){
-      p.fetch=cargo;porters++
-      activity='hauling';target=sourceId(cargo.zone);note='Fetching '+(cargo.key==='wood'?'logs':'ore')+' from the rim'
+    }else if(drop){
+      const trip=destination(sim,p)
+      activity='hauling';target=trip.target;note=trip.note;p.drop=target
+    }else if(field&&shiftOpen(S)){
+      p.dig=field.id
+      target=field.id
+      activity='working'
+      note=(hasRoom(sim,field)<.001?'Stores full':field.automated?'Loading freight':operations[field.kind].verb)+' · '+field.name
+    }else if(field&&activity==='working'){
+      target=p.homeId;activity='resting';note='Off shift'
     }else if(shifts&&p.post!=null&&activity!=='sheltering'){
       activity='working';target=p.post;note='Extended shift at '+nameOf(sim.byId(target))
     }else if(p.post==null&&work.length&&(shifts||(S.hour>=6&&S.hour<18))&&!w.curfewOn){
@@ -165,12 +175,6 @@ export function schedule(sim) {
       p.task=job.uid
       activity='building'
       note=job.label
-    }else if(p.post==null&&activity==='resting'&&S.hour>=7&&S.hour<17&&!w.curfewOn){
-      activity='hauling'
-      // Idle hands ferry supplies between the landing, stores and the well.
-      const docks=S.buildings.filter(b=>['warehouse','heartwell','hunter','farm','lumber'].includes(b.type)&&b.progress==null)
-      target=docks[(Math.floor((S.hour+p.index%4)/3)+p.index)%docks.length].id
-      note='Moving supplies to '+nameOf(sim.byId(target))
     }
     const camp=target==null
     if(camp){
@@ -178,6 +182,11 @@ export function schedule(sim) {
       note=p.sick?'Feverish in the open':'Sleeping rough by the south road'
     }
     let end=plan?.seat!=null?tablePosition(target,plan.seat):siteEnd(target,p.index)
+    if(p.dig!=null){
+      crewNumber[target]??=0
+      end=workSpot(field,crewNumber[target]++)
+    }
+    if(p.drop!=null)end=door(target,(p.index%7-3)*.39)
     if(p.fenceUntil>S.time&&activity==='hauling'){
       const lot=plots[target]
       end=radial(lot.a+(p.fenceOffset||0)/16.7,lot.r-4.82)
@@ -187,11 +196,12 @@ export function schedule(sim) {
       const spot=campSpot(Math.floor(Math.max(0,bed)/2))
       end={x:spot.x+Math.sin(spot.a)*1.22+(bed%2?.33:-.33),z:spot.z+Math.cos(spot.a)*1.22}
     }
-    changeTarget(p,(camp?'camp'+bed:target)+':'+(p.task||(p.fenceUntil>S.time?'fence':'')),end)
+    changeTarget(p,(camp?'camp'+bed:target)+':'+(p.task||(p.drop!=null?'drop':p.dig!=null?'face':p.fenceUntil>S.time?'fence':'')),end)
     p.activity=activity;p.targetId=target
     p.observedNote=p.path.length?'Walking · '+note:note
     p.note=note
-    p.carry=p.load?(p.load.key==='wood'?'wood':'parts'):p.fetch?null:carried(sim,p)
+    const cargo=p.pack||p.load
+    p.carry=cargo?(['food','water','wood'].includes(cargo.key)?cargo.key:'parts'):p.dig!=null?null:carried(sim,p)
   }
 }
 
@@ -206,15 +216,23 @@ export function walk(sim,dt){
     p.moving=meters>.02
     p.observedNote=p.path.length?'Walking · '+p.note:p.note
     if(p.path.length)continue
-    if(p.activity==='hauling'&&p.load&&p.targetId===depot(sim,p.load.key)){
+    if(p.drop!=null&&p.pack){
+      deliver(sim,p,p.drop)
+    }else if(p.dig!=null&&fieldOf(sim,p.post)?.id===p.dig){
+      const f=sim.byId(p.dig),camp=sim.byId(p.post)
+      p.face=plots[f.id].a
+      f.here++
+      const productivity=(.94+.12*p.traits.diligence+Math.min(.1,p.practice*.003))*(p.health<65?.78:1)*(1-S.heat*(sim.shaded(f)?.025:.09))
+      if(camp!==f){camp.here++;camp.labor+=productivity}
+      if(harvest(sim,p,f,dt,1,productivity))p.practice+=dt/12*(sim.taught?1.8:1)
+    }else if(p.activity==='hauling'&&p.load&&p.targetId===depot(sim,p.load.key)){
       unload(sim,p);sim.dirty=true
-    }else if(p.activity==='hauling'&&p.fetch){
-      collect(sim,p,p.fetch,5);p.fetch=null;sim.dirty=true
     }else if(p.activity==='hauling'&&p.fenceUntil>S.time){
       p.face=plots[p.fence].a
     }else if(p.activity==='working'){
       const b=sim.byId(p.post)
-      if(!b||p.post!==p.targetId)continue
+      if(!b||p.post!==p.targetId||fieldOf(sim,p.post))continue
+      if(b.type==='farm'||b.type==='workshop')pickUp(sim,p,b)
       p.face=plots[b.id].a
       if(!b.id)p.face=Math.atan2(-p.x,-p.z)
       p.practice+=dt/12*(sim.taught?1.8:1)

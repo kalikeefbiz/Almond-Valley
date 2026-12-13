@@ -1,3 +1,4 @@
+import {fieldModels} from './fieldModels.js'
 import {routes} from './landmarks.js'
 import {gestures,laborPose,equipment,distantCrew} from './crew.js'
 import {yard,worksites,canvasTent,wheelDesk,gameFence,scaffold,extras,lodge,headworks} from './structures.js'
@@ -49,6 +50,7 @@ export class View {
     initSurface(gpu)
     this.mat=makeMaterial()
     this.dressing=scenery(scene,this.mat,this.sky)
+    this.sources=fieldModels(scene,this.mat)
     this.well=createHeartwell({quality:0})
     this.well.root.scale.setScalar(.955)
     scene.add(this.well.root)
@@ -298,7 +300,7 @@ export class View {
       this.kit.rig(pose)
       inst.root.position.set(pose.x,0,pose.z)
       inst.root.rotation.y=pose.face
-      poseMasterClicker(inst,{walk:pose.stride,moving:pose.moving,act:this.t,acting:c.acting,broken:c.broken,carry:!!c.cargo||!!c.load,dt})
+      poseMasterClicker(inst,{walk:pose.stride,moving:pose.moving,act:this.t,acting:c.acting,broken:c.broken,carry:!!c.cargo||!!c.load||!!c.pack,dt})
     }
     this.kit.finish()
   }
@@ -359,6 +361,7 @@ export class View {
     this.camera.update(dt)
     this.dressing.detail(this.camera,this.lite)
     this.illuminate(S.hour,S.heat,S.dust)
+    this.sources.update(S,this.camera)
     this.network.update(S,this.t)
     this.well.update(dt,S.machine)
     this.actors(S,dt,alpha)
@@ -371,7 +374,7 @@ export class View {
   }
   pick(x,y) {
     const pointer=this.camera.pointer(x,y)
-    const targets=[this.tents,this.well.root,...this.buildings.values(),...this.pipes,...this.network.visible,...this.fleet.map(f=>f.root)]
+    const targets=[this.tents,...this.sources.faces,this.well.root,...this.buildings.values(),...this.pipes,...this.network.visible,...this.fleet.map(f=>f.root)]
     const hit=pointer.intersectObjects(targets.filter(t=>t.visible),true).find(a=>{
       for(let o=a.object;o;o=o.parent)if(!o.visible)return false
       return true
@@ -380,6 +383,7 @@ export class View {
     if(hit){
       let root=hit.object
       while(root.parent&&root.parent!==this.scene)root=root.parent
+      if(root.userData.field)result={kind:'field',id:root.userData.field}
       if(root.userData.source)result={kind:'source',id:root.userData.source}
       if(root===this.tents)result={kind:'people',id:'Residents'}
       if(root===this.well.root)result={kind:'building',id:0}
