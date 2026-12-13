@@ -9,7 +9,7 @@ const middle=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2})
 
 export class SurveyCamera {
   constructor(canvas, tap) {
-    this.cam=new T.PerspectiveCamera(45,1,.16,460)
+    this.cam=new T.PerspectiveCamera(45,1,.16,720)
     this.clip=new T.Frustum()
     this.matrix=new T.Matrix4()
     this.bounds=new T.Sphere()
@@ -88,6 +88,12 @@ export class SurveyCamera {
   map(layer='land') {
     this.preset='map';this.follow=null;this.layer=layer
     const wide=this.w>this.h&&this.h<=610
+    if(layer==='trails'){
+      const half=Math.min(this.w*.378,Math.max(69,this.h*.5-(wide?75:this.w<=890?169:134)))
+      const r=192*this.h/(2*half*Math.tan(this.cam.fov*Math.PI/360))
+      this.to={x:0,z:0,y:0,r:Math.min(1290,r),yaw:0,pitch:1.56}
+      return
+    }
     const far=layer==='water'||layer==='land'||layer==='sites'
     const half=Math.min(this.w*(far?.39:.46),Math.max(61,this.h*.5-(wide?(far?111:76):this.w<=890?179:151)))
     const r=(far?56:32)*this.h/(2*half*Math.tan(this.cam.fov*Math.PI/360))
@@ -99,7 +105,7 @@ export class SurveyCamera {
   }
   basin(i,overhead=false){
     const d=basins[i]
-    const size=overhead?43:31
+    const size=overhead?43:37
     const narrow=this.w<=890&&!(this.h<=610&&this.w>this.h)
     const half=Math.max(81,Math.min(this.w*.43,this.h*.5-(narrow?147:100)))
     this.focus(d.center,Math.min(255,size*this.h/(2*half*Math.tan(this.cam.fov*Math.PI/360))),0,d.a+Math.PI,overhead?1.49:.83)
@@ -132,7 +138,7 @@ export class SurveyCamera {
   }
   zoom(amount) {
     const t=this.to,r=t.r
-    t.r=clamp(t.r*amount,5.2,Math.max(182,r))
+    t.r=clamp(t.r*amount,5.2,Math.max(this.town?.regions.some(a=>a.pass)?360:182,r))
     t.pitch=clamp(t.pitch+(t.r-r)*.012,.14,1.47)
     t.y=clamp(t.y,0,Math.min(9,t.r*.175))
   }
@@ -185,6 +191,12 @@ export class SurveyCamera {
     }
     const narrow=this.w<=890&&!(this.h<=610&&this.w>this.h)
     this.shift=(this.shift||0)+((this.offset?1:0)-(this.shift||0))*k
+    const high=v.r>345
+    if(high!==(this.cam.near>1)){
+      this.cam.near=high?5:.16
+      this.cam.far=high?1800:720
+      this.cam.updateProjectionMatrix()
+    }
     if(this.shift>.0001)this.cam.setViewOffset(this.w,this.h,
       narrow?0:-this.shift*Math.min(this.w*.24,214),narrow?this.shift*this.h*.167:0,this.w,this.h)
     else if(this.cam.view?.enabled)this.cam.clearViewOffset()

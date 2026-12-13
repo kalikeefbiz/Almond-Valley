@@ -3,7 +3,7 @@ import {operations,remaining,lineStaffed} from './fields.js'
 import {Atlas,legend} from './atlas.js'
 import {stormIn} from './weather.js'
 import {goods,names} from './book.js'
-import {plots,openPlot,sourceId,regions} from './land.js'
+import {basins,terrain,plots,openPlot,sourceId,regions} from './land.js'
 import {icon,portrait,time,btn,tile,signed,fmt,kicker,header,stats,action,actions} from './widgets.js'
 import {outlook,net} from './adviser.js'
 import {sheet,dialog,placement} from './sheets.js'
@@ -87,7 +87,8 @@ export class HUD{
       (S.dust>.08?(S.hw.shuttered?'Shutters closed':'Dust storm'):dustIn<=24?'Dust in '+dustIn+'h':hot?'Double Noon · '+Math.ceil(30-c.doy())+'d left':'Double Noon in '+until+'d'))
     put('fleetCount',String(S.clickers.length))
     const tracked=!p&&app.camera.follow
-    const o=tracked?(tracked.name?
+    const o=tracked?(tracked.home!=null?
+      {act:'bins:'+tracked.home,key:'case',title:'Wagon · Store '+tracked.home,note:tracked.note,label:fmt(tracked.shipped)+' delivered'}:tracked.name?
       {act:'person:'+tracked.id,face:tracked.modelIndex,title:tracked.name,note:tracked.observedNote,
        label:fmt(tracked.health)+'% health · '+fmt(tracked.fatigue||0)+'% fatigue'}:
       {act:'clicker:'+tracked.id,key:'fleet',title:'Clicker '+(tracked.id+1),note:tracked.note,label:fmt(tracked.cond)+'% condition'}):outlook(c)
@@ -135,12 +136,20 @@ export class HUD{
     }
     if(place){
       for(const p of plots){
-        if(!openPlot(S,p)||c.byId(p.id))continue
+        if(!openPlot(S,p)||c.byId(p.id)||(place.area!=null?(!p.far||p.zone!==place.area):p.far))continue
         const issue=pairing(S,place.type,p.id,place.chosen).issue
         if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,issue?'close':'plus','',issue?'unsuited':'build')
       }
     }else if(!page&&this.app.layer){
       const water=this.app.layer==='water'
+      if(this.app.layer==='trails'){
+        add('centre',plots[0],0,'home','well','Heartwell','source')
+        for(const d of basins){
+          const i=d.zone,r=S.regions[i]
+          add('basin'+i,d.center,1,(r.stage>=2?'basin:':'region:')+i,r.pass>=2?'home':'frontier',
+            r.stage?terrain[i].name:regions[i].name,r.integrity<=0?'danger':r.pass>=2?'source':'deposit')
+        }
+      }
       if(this.app.layer==='sites')sites()
       if(water||this.app.layer==='land'){
         for(const [i,r] of S.regions.entries()){
@@ -155,7 +164,14 @@ export class HUD{
       }
     }else if(!page){
       const camera=this.app.camera
-      if(!camera.preset&&!camera.follow&&camera.now.r>23)sites(false)
+      if(!camera.preset&&!camera.follow&&camera.now.r>23){
+        sites(false)
+        for(const d of basins){
+          const r=S.regions[d.zone]
+          if(r.pass===2)add('basin'+d.zone,d.center,5.4,'basin:'+d.zone,'home',terrain[d.zone].name,'source')
+          else if(r.stage>=2&&!S.jobs.some(j=>j.zone===d.zone&&j.kind==='road'))add('pass'+d.zone,d.spine[r.pass?8:4],5.3,'basin:'+d.zone,'frontier',terrain[d.zone].pass,'source')
+        }
+      }
       const repair=S.jobs.find(j=>j.kind==='repair'&&j.id===0)
       if(S.hw.broken.turA&&!repair)add('west',{x:-5.5,z:2.5},7.6,'well','wrench','','danger')
       if(S.hw.broken.turB&&!repair)add('east',{x:5.5,z:2.5},7.6,'well','wrench','','danger')
@@ -166,7 +182,7 @@ export class HUD{
       }
       for(const b of S.buildings)if(b.progress==null&&b.fit<b.slots&&b.id)add('short'+b.id,plots[b.id],6.2,'building:'+b.id,'people','','work')
     }
-    const key=pins.map(p=>p.tag+'/'+p.ico+'/'+p.label+'/'+p.kind).join(',')
+    const key=pins.map(p=>p.tag+'/'+p.act+'/'+p.ico+'/'+p.label+'/'+p.kind).join(',')
     if(key===this.pinKey)return
     this.pinKey=key
     this.pins=pins

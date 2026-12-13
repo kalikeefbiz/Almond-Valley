@@ -1,3 +1,4 @@
+import {basinSheet,allTrails,routeName} from './basinSheets.js'
 import {advice,pairing,towers,served,wet} from './siting.js'
 import {tree,unlocks} from './research.js'
 import {operations,rigField,fieldOf,bayCapacity} from './fields.js'
@@ -9,7 +10,7 @@ import {story} from './life.js'
 import {types,goods,names,buildTypes,studies,rigs,trades,patchCost,pipeCost,claimCost,expeditionCost,frameCost} from './book.js'
 import {nameOf,role,skills,shelterBeds} from './people.js'
 import {parts,partLabel,extras} from './projects.js'
-import {plots,regions,springId,sourceId} from './land.js'
+import {plots,terrain,regions,springId,sourceId} from './land.js'
 import {outlookSheet} from './forecast.js'
 import {incident} from './incidents.js'
 import {net} from './adviser.js'
@@ -164,7 +165,8 @@ function region(app){
   const district=districts[i]
   let str=para(stage?district.catalogue:def.note)
   if(stage){
-    str+=h(def.source+(r.finder?' · '+r.finder:''))+stats(['Water / shift',def.water],['Timber',r.cache?.wood??(stage===1?def.wood:0)],['Iron',r.cache?.metal??(stage===1?def.metal:0)])
+    str+=h(def.source+(r.finder?' · '+r.finder:''))+line('Spring yield',def.water+' / day')
+    if(stage>=2)str+=option('basin:'+i,terrain[i].name+' · '+routeName(r),r.pass===2?'Open basin, shifts and freight.':'Beyond '+terrain[i].pass+' · 10 new plots and three deposits.','frontier',r.pass===2)
   }
   const walker=S.people.find(p=>p.load?.zone===i||p.fetch?.zone===i||(order&&p.task===order.uid))
   const rig=S.clickers.find(m=>!m.broken&&(m.load?.zone===i||m.task==='cache'+i||(order&&m.task==='job'+order.uid)))
@@ -188,13 +190,13 @@ function region(app){
     str+=small('Spring water can travel by carrier or through a pressure main.')
     if(!order&&r.integrity<96)str+=task('mend:'+i,'Repair crossing',mendCost,S)
     if(!order&&!r.raised)str+=task('mend:'+i+':raised','Reinforce crossing',reinforced,S)
-    str+=h(r.hamlet?'Satellite settlement':'Frontier sites')+small(r.hamlet?'Settled · +20% flow. The road wears more slowly.':'Pair a staffed workplace with an occupied home for 20% more flow and a stronger route.')
+    str+=h(r.hamlet?'Crossing village':'Frontier sites')+small(r.hamlet?'Settled · +20% flow. The road wears more slowly.':'Pair a staffed workplace with an occupied home for 20% more flow and a stronger route.')
     for(const k of [id+1,id+2]){
       const b=c.byId(k)
       str+=b?row('building:'+k,nameOf(b),icon(operations[b.kind]?.key||symbol[b.type])):row('outpost:'+k,'Build on plot '+k,icon('plus'))
     }
   }
-  str+=actions(action('frontier','All districts'),action('locate:region:'+i,'Watch site',false,'focus'))
+  str+=actions(action('frontier:Water','All districts'),action('locate:region:'+i,'Watch site',false,'focus'))
   return str
 }
 function personSheet(app,p){
@@ -359,7 +361,7 @@ const pages={
   build:['Construction','build',['Shelter','Supply','Works']],people:['Our people','people',['Residents','Shifts','Orders']],
   well:['Heartwell','well',['Plant','Sources','Upgrades']],research:['Research','research',['Life','Industry','Water','Council']],
   field:['','metal',['Shift','Freight','Improve']],bins:['','case'],freight:['Delivery route','case'],
-  fleet:['Clicker fleet','fleet'],frontier:['Valley frontier','frontier',['Deposits','Stores','Water']],region:['','frontier'],
+  fleet:['Clicker fleet','fleet'],frontier:['Valley frontier','frontier',['Deposits','Stores','Water','Trails']],basin:['','frontier',['Sites','Residents','Route']],region:['','frontier'],
   council:['Independence','book',['Charter','Council','Record']],menu:['Almond Valley','well'],forecast:['Seven-day forecast','sun'],
   jobs:['Work queue','build'],ledger:['Valley journal','book',['Journal','Decisions']],trade:['High Noon line','rail'],
   memorial:['In memory','heart'],resources:['Stock ledger','case'],person:['','people',['Life','Post']],
@@ -369,6 +371,7 @@ const pages={
 export function sheet(app) {
   const {page:p,c}=app,S=c.S
   let [title,key,options]=pages[p.name],pic=icon(key),text='',strap='Year '+S.year+' · Day '+S.day
+  if(p.name==='basin'&&S.regions[p.id].pass!==2)options=null
   if(options&&!p.tab)p.tab=options[0]
   switch(p.name) {
     case 'well':text=waterworks(app);strap='Groundwater · '+pc(S.hw.aq/S.hw.size);break
@@ -403,14 +406,15 @@ export function sheet(app) {
       const f=S.clickers[p.id];title=rigs[f.rig].name+' Clicker'
       strap='Frame '+String(f.id+1).padStart(2,'0');text=machine(app,f);break
     }
+    case 'basin':title=terrain[p.id].name;strap='Beyond the ridge · '+routeName(S.regions[p.id]);text=basinSheet(app);break
     case 'region':title=regions[p.id].name;text=region(app);strap='Frontier · '+['Unknown','Surveyed','Secured','Connected'][S.regions[p.id].stage];break
     case 'frontier':
-      text=p.tab==='Deposits'?fieldsList(app):p.tab==='Stores'?warehouses(app):para('Find water before the old vein runs dry. Survey a district, secure it, then run a pressure main.')+
+      text=p.tab==='Deposits'?fieldsList(app):p.tab==='Stores'?warehouses(app):p.tab==='Trails'?allTrails(app):para('Find water before the old vein runs dry. Survey a district, secure it, then run a pressure main.')+
         S.regions.map((r,i)=>row('region:'+i,strong(regions[i].name)+sub(r.stage?regions[i].source+' · '+regions[i].water+' water / shift':'Unsurveyed'),icon(r.stage?'water':'frontier'),['Survey','Secure','Pipe','Online'][r.stage])).join('')+
         actions(action('trade','Railway',false,'rail'),action('map','View map',true,'map'))
       break
     case 'build':
-      strap=p.plot!=null?'Plot '+p.plot+' · choose a plan':S.spare+' available builders'
+      strap=p.area!=null?terrain[p.area].name+' · build':p.plot!=null?'Plot '+p.plot+' · choose a plan':S.spare+' available builders'
       text=(p.plot!=null?small('Construction at this site takes workers away from other orders.'):'')+
         buildTypes.filter(k=>types[k].group===p.tab).map(k=>{
           const d=types[k],locked=d.tech&&!S.tech[d.tech]
@@ -419,10 +423,10 @@ export function sheet(app) {
       break
     case 'plan':{
       const def=types[p.id],locked=def.tech&&!S.tech[def.tech]
-      title=def.name;pic=icon(symbol[p.id]);strap=def.group+' · '+(p.plot?'Plot '+p.plot:'Building plan')
+      title=def.name;pic=icon(symbol[p.id]);strap=def.group+' · '+(p.plot?'Plot '+p.plot:p.area!=null?terrain[p.area].name:'Building plan')
       const unavailable=p.id==='shade'&&!towers(S).length
       const hint=p.plot?pairing(S,p.id,p.plot,p.chosen).issue:p.chosen?advice(S,p.id,p.chosen):null
-      text=para(def.desc)+need(hint)+stats(['Labor',def.work+' h'],['Crew',def.crew||'None'],['Free builders',S.spare])+
+      text=para(p.area!=null&&p.id==='warehouse'?'Stages local goods. Its wagon carries loads into town before you can spend them.':def.desc)+need(hint)+stats(['Labor',def.work+' h'],['Crew',def.crew||'None'],['Free builders',S.spare])+
         h('Materials')+cost(def.cost,S)+need(c.shortage(def.cost))+
         (unavailable?option('plan:watertower','Plan a water tower','Finish the tower to supply your first arbor.','water',true):
         locked?option('study:'+def.tech,'Research '+studies[def.tech].name,'Needed to build this structure.','research',true):actions(action('place:'+p.id,'Choose site',true,'focus')))

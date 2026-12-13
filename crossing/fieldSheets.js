@@ -1,6 +1,6 @@
 import {goods,types,rigs,studies} from './book.js'
-import {plots,roadDistance,regions} from './land.js'
-import {capacity,available,loadSize,storeName,storesNear} from './stores.js'
+import {plots,terrain,roadDistance,regions} from './land.js'
+import {capacity,available,loadSize,isRelay,storeName,storesNear} from './stores.js'
 import {operations,machines,pipeFeeds,spent,machineRate,buffer,masterHands,remaining,fieldPosts,campAt,crewAt,framesAt,faceBonus,shiftOpen,haulTo,manifest,roomFor} from './fields.js'
 import {icon,portrait,fmt,pc,btn,tile,row,line,action,actions,option,meter,stats,h,small,cost,toggle} from './widgets.js'
 
@@ -18,12 +18,18 @@ export function fieldsList(app){
   const {c,S}=app
   return stats(['Free builders',S.spare],['Free Masters',S.clickers.filter(r=>r.rig==='master'&&!r.broken&&r.fieldId==null).length],['Loads',carriers(c).length])+
     actions(action('siteMap','View deposits',true,'map'),action('tab:Stores','Storage',false,'case'))+
-    h('Valley deposits · remaining')+S.fields.map(f=>fieldLink(c,f)).join('')+
+    h('Valley deposits · remaining')+S.fields.filter(f=>!plots[f.id].far).map(f=>fieldLink(c,f)).join('')+
+    S.regions.map((r,i)=>r.pass===2?row('basin:'+i,'<b>'+terrain[i].name+'</b><small>Coal · Iron · Timber</small>',icon('frontier')):'').join('')+
     small('Tap a site to set a daily shift. A posted Master stays off construction until recalled.')
 }
 export function storeBins(c,b){
   const S=c.S
   let str=''
+  if(b.wagon){
+    const w=b.wagon,i=plots[b.id].zone
+    str=option('wagon:'+b.id,'Follow wagon · '+fmt(w.shipped)+' delivered',w.note,'focus',true)+small('Stock is usable once the wagon reaches town.')+
+      row('basin:'+i,terrain[i].name,icon('frontier'))
+  }
   for(const [k,v] of Object.entries(b.bins||{})){
     const cap=capacity(S,b,k)
     str+=row('resources:'+k,'<b>'+goods[k]+'</b>'+meter(v/cap,v>=cap-.01?'warn':k==='water'?'cool':''),icon(k),fmt(v)+' / '+cap)
@@ -31,15 +37,15 @@ export function storeBins(c,b){
   const incoming=carriers(c).filter(a=>a.drop===b.id||a.task==='unload'+b.id)
   if(incoming.length)str+=h('Approaching')+incoming.map(passenger).join('')
   if(b.id)str+=toggle('drain:'+b.id,b.draining?(loadSize(b)>.001?'Emptying this store':'Empty · deliveries closed'):'Empty this store',
-    b.draining?'Switch off to accept deliveries again.':'Stop deliveries. Up to three free builders will carry stock to other stores.',!!b.draining)
+    b.draining?'Switch off to accept deliveries again.':b.wagon?'Stop new deliveries and send the last load by wagon.':'Stop deliveries. Up to three free builders will carry stock to other stores.',!!b.draining)
   return str
 }
 export function warehouses(app){
   const {c}=app,loads=carriers(c)
-  return small('Goods enter stock on delivery. Each store reserves separate bins for each material.')+c.stores.map(b=>{
+  return small('Goods enter stock on delivery. Each store reserves separate bins for each material.')+[...c.stores,...c.relays].map(b=>{
     const count=Object.values(b.bins).reduce((a,x)=>a+x,0)
     const total=Object.keys(b.bins).reduce((v,k)=>v+capacity(c.S,b,k),0)
-    return row('bins:'+b.id,'<b>'+storeName(b)+(b.draining?' · Closed':'')+'</b>'+meter(count/total),icon(b.id===0?'well':b.type==='watertower'?'water':'case'),fmt(count)+' / '+total)
+    return row('bins:'+b.id,'<b>'+storeName(b)+(b.draining?' · Closed':isRelay(b)?' · '+terrain[plots[b.id].zone].name:'')+'</b>'+meter(count/total),icon(b.id===0?'well':b.type==='watertower'?'water':'case'),fmt(count)+' / '+total)
   }).join('')+actions(action('plan:warehouse','Storehouse'),action('plan:watertower','Water tower'))+
     h('Freight · '+loads.length+' loads')+(loads.map(passenger).join('')||small('No goods in transit.'))
 }
@@ -51,7 +57,7 @@ export function freightPicker(c,b,k){
   for(const depot of stores){
     const id=depot.id,active=b.store===id
     const distance=roadDistance(b.id,id)
-    body+=option('destination:'+b.id+':'+id,storeName(depot),Math.round(distance)+' m by road · '+fmt(available(c.S,depot,k))+' free',active?'check':'case',active)
+    body+=option('destination:'+b.id+':'+id,storeName(depot)+(isRelay(depot)?' · Wagon':' '),Math.round(distance)+' m by road · '+fmt(available(c.S,depot,k))+' free',active?'check':'case',active)
   }
   body+=small('If a bin fills, carriers divert to the nearest open store.')+actions(action('bins:'+dest,'Inspect '+at,false,'focus'))
   const loads=carriers(c).filter(a=>a.pack.site===b.id)
@@ -111,6 +117,7 @@ export function deposit(app,f){
   }
   text+=actions(action('locate:field:'+f.id,'Watch',false,'focus'),action('tab:Freight','To '+storeName(c.byId(haulTo(c,f)))))
   if(machines[f.kind]&&!f.automated)text+=row('tab:Improve','<b>'+machines[f.kind].name+'</b><small>Automate this site</small>',icon('parts'))
+  if(plots[f.id].far)text+=row('basin:'+plots[f.id].zone,terrain[plots[f.id].zone].name+' · local freight',icon('frontier'))
   if(f.kind==='spring')text+=row('region:'+plots[f.id].zone,'<b>'+regions[plots[f.id].zone].name+'</b><small>Supply and pressure main</small>',icon('water'))
   if(crew.length||copies.length)text+=h('Assigned here')+copies.map(r=>row('clicker:'+r.id,'<b>'+identity(r)+'</b><small>'+r.note+'</small>',icon('fleet'))).join('')+crew.map(p=>row('person:'+p.id,'<b>'+p.name+'</b><small>'+p.observedNote+'</small>',portrait(p.modelIndex))).join('')
   return text

@@ -10,9 +10,9 @@
 - **Automated works** — Research shows prerequisites, payoffs and follow-on studies. Block and tackle opens larger stores, belt saws, cutters and, with sounding rods, pumps. Open a deposit → Improve to build. Machines work until the bay fills. Send haulers, or run mains from a spring for hands-free supply.
 - **Siting** — Blue circles show the 26 m tower supply. Green circles mark 17 m of cooling. Red crosses explain unavailable plots without charging resources. Camps and pitheads target one real deposit within 34 m.
 - **Moving stock** — Choose Empty this store to redirect deliveries and have free builders move remaining goods. Loaded packs survive a save and the plot can be reclaimed after the final pickup.
-- **Expansion simulation** — Four physical passes extend to 40 outer plots and 12 new deposits. Cut a pass and lay trail or freight road. A satellite’s warehouse stages loads for a real wagon. Washouts interrupt travel until repair. The new orders and homes are implemented in the simulation. Mobile controls for them are next.
-- **Checked** — phone-size touch pass, production build, 24 Crossing tests plus new pass construction and loaded-wagon washout checks and a paid campaign reaching independence on day 71. The same first-day route delivered 22 coal with five workers, 29 with a Master, 44 with ten workers.
-- **Next** — trail controls, wagon rendering and satellite interface, final campaign and public release. The live link still runs v2.
+- **Expansion simulation** — Four physical passes extend to 40 outer plots and 12 new deposits. Cut a pass and lay trail or freight road. A satellite’s warehouse stages loads for a real wagon. Washouts interrupt travel until repair. Frontier → Trails and Map → Roads open the basin sheets. Build locally, move families under Residents, or follow a wagon from Stores.
+- **Checked** — phone-size touch pass, production build, 26 Crossing cases including a washout and two paid campaigns. The second founded Ironstep on day 39, recovered from an iron shortage, shipped 498 units and earned independence on day 75. The same first-day route delivered 22 coal with five workers, 29 with a Master, 44 with ten workers.
+- **Next** — release checks for existing saves and the public build. The live link still runs v2.
 
 ## Last public playable state
 

@@ -1,3 +1,4 @@
+import {jobFront} from './frontier.js'
 import {pairing} from './siting.js'
 import {adjustCrew,operations} from './fields.js'
 import {drain,setDestination} from './stores.js'
@@ -7,7 +8,7 @@ import {View} from './view.js'
 import {Crossing,DAY_SECONDS,STEP,SAVE} from './game.js'
 import {HUD,speeds} from './hud.js'
 import {Score} from './sound.js'
-import {plots,openPlot,sourceId,radial} from './land.js'
+import {plots,openPlot,sourceId,radial,basins,outside} from './land.js'
 
 const get=key=>{try{return localStorage.getItem(key)}catch{return null}}
 const write=(key,text)=>{try{localStorage.setItem(key,text);return true}catch{return false}}
@@ -18,10 +19,10 @@ const resume=()=>{
   }catch(e){console.warn('Invalid local crossing',e)}
   return new Crossing()
 }
-const inspect=['field','bins','building','person','well','region','clicker']
-const pages=['field','bins','freight','build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
+const inspect=['basin','field','bins','building','person','well','region','clicker']
+const pages=['basin','field','bins','freight','build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
 const tabbed=['build','people','well','research','frontier']
-const camLost=(p,S)=>p&&!S.people.includes(p)&&!S.clickers.includes(p)
+const camLost=(p,S)=>p&&!S.people.includes(p)&&!S.clickers.includes(p)&&!S.buildings.some(b=>b.wagon===p)
 const parse=x=>/^-?\d+$/.test(x)?Number(x):x
 class Game {
   constructor(){
@@ -66,6 +67,19 @@ class Game {
       cam.focus({x:0,z:1.8},this.camera.portrait>.5?44:31,4.4,-.33,.39)
       return
     }
+    if(name==='basin'){
+      const d=basins[id],r=S.regions[id]
+      if(r.pass===2)cam.focus(d.center,44,1.85,d.a+Math.PI+.33,.71)
+      else cam.focus(d.spine[r.pass?8:4],30,1,d.a+.07,.56)
+      return
+    }
+    if(name==='wagon'){
+      p=this.c.byId(id)?.wagon
+      if(p){
+        cam.focus(p,12,1.18,p.face+2.4,.61);cam.tracking=null;cam.follow=p;this.scene.select(p,'clicker')
+      }
+      return
+    }
     if(name==='region')id=sourceId(id)
     if(name==='person'||name==='clicker'){
       p=name==='person'?this.c.person(id):S.clickers[id]
@@ -97,6 +111,7 @@ class Game {
     if(!hit){this.scene.select(null);this.camera.follow=null;this.hud.refresh();return}
     if(hit.kind==='plot'){
       const p=plots[hit.id]
+      if(p.gate||p.far&&!openPlot(this.S,p)&&!this.c.byId(p.id))return this.command((this.S.regions[p.zone].stage>=2?'basin:':'region:')+p.zone)
       if(p.field)return this.command(this.c.byId(p.id)?'field:'+p.id:'region:'+p.zone)
       if(p.source||p.outpost&&this.S.regions[p.zone].stage<2)return this.command('region:'+p.zone)
       if(this.c.byId(hit.id))return this.command('building:'+hit.id)
@@ -115,6 +130,8 @@ class Game {
     const p={name,inspect:inspect.includes(name)}
     if(tabbed.includes(name))p.tab=id
     else p.id=id
+    const area=outside(this.camera.to)?.zone
+    if(name==='build'||name==='plan')p.area=this.page?.area??(this.S.regions[area]?.pass>=2?area:null)
     if(name==='plan')p.plot=this.page?.plot
     this.page=p
     this.runningSheet=false
@@ -140,7 +157,7 @@ class Game {
     }
     if(pages.includes(k)){
       if(this.page?.name===k&&a==null)this.clear()
-      else {this.open(k,a);if(k==='plan')this.page.chosen=b}
+      else {this.open(k,a);if(k==='plan'){this.page.chosen=b;if(plots[b]?.far)this.page.area=plots[b].zone}}
     }else switch(k){
       case 'speed':
         if(this.place){this.clear()}
@@ -160,6 +177,7 @@ class Game {
         this.page={...this.page,tab:a};break
       case 'home':this.layer=null;this.clear();cam.home();break
       case 'mistMap':this.layer='water';this.clear();break
+      case 'country':this.layer='trails';this.clear();break
       case 'siteMap':this.layer='sites';this.clear();break
       case 'map':{
         this.layer=this.layer?null:'land'
@@ -210,8 +228,8 @@ class Game {
       case 'restore':this.clean=false;break
       case 'place':{
         this.layer=null
-        const {plot:id,chosen}=this.page
-        this.clear();this.place={type:a,id,chosen}
+        const {plot:id,chosen,area}=this.page
+        this.clear();this.place={type:a,id,chosen,area}
         if(id!=null)this.choose(id)
         else this.plotMap()
         break
@@ -256,7 +274,28 @@ class Game {
       case 'policy':c.policy(a,!S.policy[a]);if(this.page)delete this.page.projection;changed=true;break
       case 'begin':order(c.study(a),'Research started');break
       case 'endStudy':c.stopStudy();order('','Workshops returned to forging');break
-      case 'outpost':this.open('build');this.page.plot=a;break
+      case 'outpost':this.open('build');this.page.plot=a;this.page.area=plots[a].far?plots[a].zone:null;break
+      case 'basinPlan':this.open('plan',b);this.page.area=a;break
+      case 'basinBuild':this.open('build');this.page.area=a;break
+      case 'visit':
+        if(S.regions[a].pass!==2)return this.command('basin:'+a)
+        this.layer=null;this.clear();cam.basin(a);break
+      case 'settle':order(c.settle(a),'New homes assigned',false);break
+      case 'lookPass':{
+        this.layer=null;this.clear()
+        const d=basins[a]
+        cam.focus(d.spine[S.regions[a].pass?8:4],43,0,d.a+.06,.74);break
+      }
+      case 'road':{
+        order(c.road(a,b),'Road crew dispatched')
+        if(!issue){
+          this.layer=null
+          const d=basins[a]
+          cam.focus(d.spine[b==='cut'?4:8],59,0,d.a,.98)
+        }
+        break
+      }
+      case 'wagon':this.layer=null;this.clear();this.focus('wagon',a);if(!this.speed)this.speed=1;this.first=false;break
       case 'voyage':case 'mend':
         order(k==='mend'?c.mend(a,b==='raised'):c.voyage(a,b==='raised'),'Frontier order placed')
         if(!issue&&!this.layer)this.focus('region',a)
@@ -276,7 +315,8 @@ class Game {
         if(a==='job'){
           const j=S.jobs.find(j=>j.uid===b)
           if(j){
-            if(j.zone!=null)this.focus('region',j.zone)
+            if(j.kind==='road')cam.focus(jobFront(j),33,1,basins[j.zone].a,.8)
+            else if(j.zone!=null)this.focus('region',j.zone)
             else this.focus(j.id?'building':'well',j.id)
           }
         }else this.focus(a,b)
@@ -292,6 +332,7 @@ class Game {
   plotMap(){
     const cam=this.camera
     this.place.id=null;this.scene.select(null)
+    if(this.place.area!=null)return cam.basin(this.place.area,true)
     const radius=this.S.regions.some(r=>r.stage>=2)?50:37
     const half=Math.max(86,Math.min(cam.w*.427,cam.h*.5-156))
     cam.focus({x:0,z:0},Math.min(298,radius*cam.h/(2*half*Math.tan(cam.cam.fov*Math.PI/360))),0,0,1.45)
@@ -299,6 +340,7 @@ class Game {
   choose(id){
     const {c,scene,place,camera}=this
     if(!place||c.byId(id)||!openPlot(c.S,plots[id]))return
+    place.area=plots[id].far?plots[id].zone:null
     place.id=id
     const target=plots[id],issue=c.canBuild(place.type,id,place.chosen)
     scene.select(target,'plot',!issue,place.type)

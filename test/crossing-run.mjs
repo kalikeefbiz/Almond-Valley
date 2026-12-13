@@ -2,7 +2,7 @@
 import {Crossing} from '../crossing/game.js'
 import {pathToFileURL} from 'node:url'
 
-export function play(until=110,trace=false) {
+export function play(until=110,trace=false,ridge=false) {
   const c=new Crossing(),s=c.S
   const orders=[
     [1,'repair','turA'],[1,'slots',54,2],[2,'slots',53,1],[1,'build','farm',6],[1,'build','frontier',11],
@@ -18,6 +18,13 @@ export function play(until=110,trace=false) {
     [45,'build','warehouse',34],[46,'build','watertower',30]
   ]
   const research=['irrigation','insulation','service','survey','pipes','forestry','commons','rail','rigs','governor','reclaim','charter']
+  if(ridge){
+    orders.splice(orders.findIndex(a=>a[0]===33),0,[32,'road',1,'cut'])
+    orders.splice(orders.findIndex(a=>a[0]===37),0,[36,'road',1,'trail'])
+    orders.splice(orders.findIndex(a=>a[0]===39),0,[38,'build','warehouse',81],[39,'build','frontier',82])
+    research.splice(research.indexOf('charter'),0,'winch')
+    research.push('borer','mill','haulways','pumps')
+  }
   const act=(k,...args)=>c[k](...args)
   let lastDay=0
   while(s.day<=until&&!s.lost){
@@ -53,7 +60,11 @@ export function play(until=110,trace=false) {
         const issue=act(...a.slice(1))
         if(!issue)orders.splice(orders.indexOf(a),1)
       }
-      if(c.online('office')&&s.people.length>=40&&s.day>50)c.delegate()
+      if(ridge){
+        if(c.byId(81)?.wagon&&c.byId(89)&&c.byId(89).slots!==2)c.slots(89,2)
+        if(c.byId(82)?.progress===null&&!s.regions[1].satellite)c.settle(1)
+        if(s.time>=48*24-2)break
+      }else if(c.online('office')&&s.people.length>=40&&s.day>50)c.delegate()
     }
     c.advance(6)
   }

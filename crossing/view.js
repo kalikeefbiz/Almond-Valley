@@ -1,3 +1,4 @@
+import {wagonFleet} from './wagons.js'
 import {outerWorld} from './outlands.js'
 import {fieldModels} from './fieldModels.js'
 import {routes,mistLines} from './landmarks.js'
@@ -51,6 +52,7 @@ export class View {
     initSurface(gpu)
     this.mat=makeMaterial()
     this.dressing=scenery(scene,this.mat,this.sky)
+    this.wagons=wagonFleet(scene,this.mat)
     this.outer=outerWorld(scene,this.mat)
     this.sources=fieldModels(scene,this.mat)
     this.well=createHeartwell({quality:0})
@@ -240,7 +242,7 @@ export class View {
     })
   }
   beforeStep(S){
-    for(const p of [S.people,S.clickers].flat()){
+    for(const p of [S.people,S.clickers,S.buildings.flatMap(b=>b.wagon?[b.wagon]:[])].flat()){
       const state=this.motion.get(p)||{phase:0,x:p.x,z:p.z,face:p.face}
       state.px=p.x;state.pz=p.z
       this.motion.set(p,state)
@@ -381,6 +383,7 @@ export class View {
     this.network.update(S,this.t)
     this.well.update(dt,S.machine)
     this.actors(S,dt,alpha)
+    this.wagons.draw(this,S,dt,alpha)
     this.effects(this.t,S,this.dressing,this.buildings,this.canvas.height)
     if(!this.lite&&this.t-this.lastShadow>(this.camera.now.r>95?.98:.32)){
       this.gpu.shadowMap.needsUpdate=true
@@ -390,7 +393,7 @@ export class View {
   }
   pick(x,y) {
     const pointer=this.camera.pointer(x,y)
-    const targets=[this.tents,...this.sources.faces,this.well.root,...this.buildings.values(),...this.pipes,...this.network.visible,...this.outer.visible,...this.fleet.map(f=>f.root)]
+    const targets=[this.tents,...this.sources.faces,this.well.root,...this.buildings.values(),...this.pipes,...this.network.visible,...this.outer.visible,...this.wagons.visible,...this.fleet.map(f=>f.root)]
     const hit=pointer.intersectObjects(targets.filter(t=>t.visible),true).find(a=>{
       for(let o=a.object;o;o=o.parent)if(!o.visible)return false
       return true
@@ -402,6 +405,7 @@ export class View {
       if(root.userData.field)result={kind:'field',id:root.userData.field}
       if(root.userData.source)result={kind:'source',id:root.userData.source}
       if(root.userData.basin!=null)result={kind:'basin',id:root.userData.basin}
+      if(root.userData.wagon)result={kind:'bins',id:root.userData.wagon}
       if(root===this.tents)result={kind:'people',id:'Residents'}
       if(root===this.well.root)result={kind:'building',id:0}
       for(const [id,m] of this.buildings)if(m===root)result={kind:'building',id}

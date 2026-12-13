@@ -1,11 +1,11 @@
 import {supply,cooling,pairing,sourceOptions,linked,served} from './siting.js'
 import {reach,haulTo,operations,lineStaffed} from './fields.js'
-import {plots,sourceId,radial,TAU,route,door} from './land.js'
+import {basins,plots,sourceId,radial,TAU,route,door} from './land.js'
 import {btn,icon,fmt,pc} from './widgets.js'
 import {shelterBeds} from './people.js'
 
 const brass='#ffc267',aqua='#76f0ff',red='#ff886a',mint='#9beebb',dim='#efcc97'
-const layers=[['land','Valley','map'],['sites','Sites','metal'],['water','Water','water'],['people','People','people'],['works','Work','build']]
+const layers=[['land','Valley','map'],['sites','Sites','metal'],['trails','Roads','frontier'],['water','Water','water'],['people','People','people'],['works','Work','build']]
 export function legend(app) {
   const S=app.S
   const ramp=layers.map(([key,name,i])=>btn('layer:'+key,icon(i)+name,'tab'+(app.layer===key?' active':''))).join('')
@@ -14,6 +14,7 @@ export function legend(app) {
   const lines=S.regions.filter(r=>r.stage===3&&r.integrity>0).length
   const note={
     land:['frontier',S.regions.filter(r=>r.stage>=2).length+' / 4 crossings · Tap a district to explore'],
+    trails:['frontier:Trails',S.regions.filter(r=>r.pass>=2).length+' / 4 roads open · Tap a basin'],
     sites:['frontier',S.spare+' builders · Tap a deposit to set shifts'],
     water:['well','Aquifer '+pc(S.hw.aq/S.hw.size)+' · '+lines+' lines · '+fmt(S.hw.edge||0)+' spring water / day'],
     people:['people',S.unhoused+' outside · <b style="color:'+red+'">'+S.sick+' sick</b> · <b style="color:'+brass+'">'+injured+' tired</b> · Mist in blue'],
@@ -127,6 +128,21 @@ export class Atlas {
     }
     g.fillStyle=mode==='land'?'#22141720':'#100d18'+(S.hour<6||S.hour>19?'26':'74')
     g.fillRect(0,0,w,h)
+    if(mode==='trails'){
+      // Nationwide view uses the very same camera and road survey, with
+      // a heavy ink outline so traffic remains readable at phone scale.
+      zone(plots[0],53,brass,'#ecb55725')
+      for(const d of basins){
+        const r=S.regions[d.zone],path=[plots[0],...d.spine,d.center]
+        const color=r.integrity<=0?red:r.pass===2?mint:r.stage>=2?brass:dim
+        poly(path,'#180d0ca4',6)
+        poly(path,dim,1.5,[3,5])
+        if(r.stage>=2)poly(path.slice(0,r.pass>=2?path.length:r.pass?10:2),color,r.paved?4:2.7)
+        zone(d.center,35,color,r.pass>=2?'#66db952e':'#35201b58')
+        for(const b of c.relays)if(plots[b.id].zone===d.zone)disk(xy(b.wagon),5,b.wagon.pack?mint:brass,'#241c18',2)
+      }
+      return
+    }
     if(mode==='water'||mode==='land'){
       S.regions.forEach((r,i)=>{
         const id=sourceId(i),p=plots[id],b=c.byId(id)
@@ -160,7 +176,8 @@ export class Atlas {
         poly(path,'#110e11a8',5)
         poly(path,brass,1.5,[5,4])
       }
-      for(const store of c.stores)tag(plots[store.id],store.id?'S'+store.id:'H',mint,'bins:'+store.id,Math.max(dot,13))
+      for(const b of c.relays){const w=b.wagon;if(w.path.length)poly([w,...w.path],mint,2.5,[4,3]);tag(w,'W',brass,'wagon:'+b.id,12)}
+      for(const store of [...c.stores,...c.relays])tag(plots[store.id],store.id?'S'+store.id:'H',mint,'bins:'+store.id,Math.max(dot,13))
       for(const a of [...S.people,...S.clickers])if(a.pack){
         const q=xy(a,1)
         disk(q,a.rig?6:4,a.pack.ready?mint:brass,'#271812')
