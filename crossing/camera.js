@@ -132,11 +132,12 @@ export class SurveyCamera {
       const dx=Math.sin(a),dz=Math.cos(a)
       let cost=Math.abs(turn)*.39
       for(const b of this.town.buildings){
+        if(p===plots[b.id])continue
         const q=plots[b.id],x=q.x-p.x,z=q.z-p.z
         const r=b.id?4.23:13.46
         if(Math.abs(x)>radius+r||Math.abs(z)>radius+r)continue
         const d=clamp(x*dx+z*dz,.65,radius)
-        if(t.y+alt*d/radius>(b.type==='watertower'?11:7.9))continue
+        if(t.y+alt*d/radius>(b.type==='watertower'||!b.id?14:8.6))continue
         const sep=Math.hypot(x-d*dx,z-d*dz)
         if(sep<r)cost+=1.2+2.5*(r-sep)
       }

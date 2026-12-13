@@ -1,3 +1,4 @@
+import {pairing} from './siting.js'
 import {adjustCrew,operations} from './fields.js'
 import {setDestination} from './stores.js'
 import {types} from './book.js'
@@ -79,6 +80,7 @@ class Game {
         cam.focus(face,25,1.7,p.a+Math.PI+.48,.64)
       }else cam.focus(p,name==='region'?28:17,1.4,p.a+Math.PI+.33,name==='region'?.91:.69)
     }
+    if(name==='building'||name==='field')cam.chooseBearing(p)
     this.scene.select(p,name)
   }
   tap(hit,x,y){
@@ -137,7 +139,7 @@ class Game {
     }
     if(pages.includes(k)){
       if(this.page?.name===k&&a==null)this.clear()
-      else this.open(k,a)
+      else {this.open(k,a);if(k==='plan')this.page.chosen=b}
     }else switch(k){
       case 'speed':
         if(this.place){this.clear()}
@@ -156,6 +158,7 @@ class Game {
       case 'tab':
         this.page={...this.page,tab:a};break
       case 'home':this.layer=null;this.clear();cam.home();break
+      case 'mistMap':this.layer='water';this.clear();break
       case 'siteMap':this.layer='sites';this.clear();break
       case 'map':{
         this.layer=this.layer?null:'land'
@@ -206,20 +209,17 @@ class Game {
       case 'restore':this.clean=false;break
       case 'place':{
         this.layer=null
-        const id=this.page.plot
-        this.clear();this.place={type:a,id}
+        const {plot:id,chosen}=this.page
+        this.clear();this.place={type:a,id,chosen}
         if(id!=null)this.choose(id)
-        else {
-          const radius=S.regions.some(r=>r.stage>=2)?50:37
-          const half=Math.max(86,Math.min(cam.w*.427,cam.h*.5-156))
-          cam.focus({x:0,z:0},Math.min(298,radius*cam.h/(2*half*Math.tan(cam.cam.fov*Math.PI/360))),0,0,1.45)
-        }
+        else this.plotMap()
         break
       }
+      case 'plots':this.plotMap();break
       case 'site':this.choose(a);break
       case 'confirmSite':{
-        const {type,id}=this.place
-        order(c.build(type,id),'Construction ordered')
+        const {type,id,chosen}=this.place
+        order(c.build(type,id,chosen),'Construction ordered')
         if(!issue)this.focus('building',id)
         break
       }
@@ -287,12 +287,26 @@ class Game {
     this.sound.fx(issue?'tap':changed?'order':'tap')
     hud.refresh()
   }
+  plotMap(){
+    const cam=this.camera
+    this.place.id=null;this.scene.select(null)
+    const radius=this.S.regions.some(r=>r.stage>=2)?50:37
+    const half=Math.max(86,Math.min(cam.w*.427,cam.h*.5-156))
+    cam.focus({x:0,z:0},Math.min(298,radius*cam.h/(2*half*Math.tan(cam.cam.fov*Math.PI/360))),0,0,1.45)
+  }
   choose(id){
     const {c,scene,place,camera}=this
+    if(!place||c.byId(id)||plots[id]?.source||plots[id]?.field)return
     place.id=id
-    const target=plots[id],issue=c.canBuild(place.type,id)
+    const target=plots[id],issue=c.canBuild(place.type,id,place.chosen)
     scene.select(target,'plot',!issue,place.type)
-    camera.focus(target,29,1,target.a+Math.PI+.27,1.02)
+    const pair=pairing(c.S,place.type,id,place.chosen)
+    if(pair.source&&pair.meters<48){
+      const p=plots[pair.source.id]
+      const mid={x:(p.x+target.x)*.5,z:(p.z+target.z)*.5}
+      const fit=Math.max(44,(pair.meters+17)*camera.h/(Math.max(184,Math.min(camera.w*.84,camera.h-315))*2*Math.tan(camera.cam.fov*Math.PI/360)))
+      camera.focus(mid,fit,0,target.a+Math.PI+.27,1.28)
+    }else camera.focus(target,place.type==='watertower'?74:34,1,target.a+Math.PI+.27,1.13)
   }
   async run(){
     await this.scene.load(this.S)

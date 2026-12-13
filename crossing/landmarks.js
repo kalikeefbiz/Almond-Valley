@@ -1,8 +1,32 @@
 import * as T from 'three'
 import {G,PAL as P,setSeed} from '../src/models.js'
-import {TAU,plots,sourceId} from './land.js'
+import {TAU,plots,sourceId,route,door,range} from './land.js'
 import {randomStream} from './heartwell/asset/finishes.js'
 import {trunk} from './structures.js'
+
+// Feed the arbor along the curb. This is the same connection selected when
+// validating the site. The water map shows the maximum straight-line reach.
+export function mistLines(S){
+  const g=new G()
+  let drawn=false
+  for(const b of S.buildings){
+    if(b.type!=='shade'||b.progress!=null||b.tower==null)continue
+    const src=plots[b.tower],end=plots[b.id],from=door(src.id),to=door(end.id)
+    const path=[src,from,...route(from,to,1.03),end]
+    for(let j=1;j<path.length;j++){
+      const a=path[j-1],p=path[j]
+      if(range(a,p)<.04)continue
+      g.pipe(a.x,.09,a.z,p.x,.09,p.z,.108,P.copper,{seg:6,joint:true})
+    }
+    for(const p of [from,to]){
+      g.cyl(p.x,.04,p.z,.118,.71,P.alloy)
+      g.cyl(p.x,.68,p.z,.207,.12,P.brass)
+      g.cyl(p.x,.81,p.z,.119,.14,P.glow,{glow:1.6})
+    }
+    drawn=true
+  }
+  return drawn?g.done():null
+}
 
 // Geometry around each outpost is built in coordinates of its approach road,
 // with the Heartwell at the origin and the spring at metre 55.

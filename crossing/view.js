@@ -1,5 +1,5 @@
 import {fieldModels} from './fieldModels.js'
-import {routes} from './landmarks.js'
+import {routes,mistLines} from './landmarks.js'
 import {gestures,laborPose,equipment,distantCrew} from './crew.js'
 import {yard,worksites,canvasTent,wheelDesk,gameFence,scaffold,extras,lodge,headworks} from './structures.js'
 import {attachments,dress,operate} from './fleet.js'
@@ -190,6 +190,15 @@ export class View {
         }
         this.lastShadow=-1
       })
+    }
+    if(this.mist){
+      this.mist.removeFromParent()
+      this.mist.geometry.dispose();this.mist=null
+    }
+    const lines=mistLines(S)
+    if(lines){
+      this.mist=new T.Mesh(lines,this.mat)
+      this.mist.receiveShadow=true;this.scene.add(this.mist)
     }
     for(const obj of this.pipes||[])obj.removeFromParent()
     this.pipes=[]

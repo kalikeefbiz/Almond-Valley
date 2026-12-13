@@ -83,7 +83,7 @@ export function deposit(app,f){
   if(page.tab==='Improve'){
     let str=install(c,f)
     if(camp)str+=option('building:'+camp.id,types[camp.type].name+' · '+camp.id,'All extraction here gains '+pc(faceBonus(c,f)-1)+'.','build')
-    else if(op.works)str+=option('plan:'+op.works,'Build a '+types[op.works].name.toLowerCase(),'Equip workers and Clickers here. +25% extraction.','build')
+    else if(op.works)str+=option('plan:'+op.works+':'+f.id,'Build a '+types[op.works].name.toLowerCase(),'Equip workers and Clickers here. +25% extraction.','build')
     else if(!machines[f.kind])str+=small('No further upgrades for this site.')
     return str
   }

@@ -1,3 +1,4 @@
+import {advice,pairing,towers,served,wet} from './siting.js'
 import {tree,unlocks} from './research.js'
 import {operations,rigField,fieldOf,bayCapacity} from './fields.js'
 import {storeName} from './stores.js'
@@ -8,7 +9,7 @@ import {story} from './life.js'
 import {types,goods,names,buildTypes,studies,rigs,trades,patchCost,pipeCost,claimCost,expeditionCost,frameCost} from './book.js'
 import {nameOf,role,skills,shelterBeds} from './people.js'
 import {parts,partLabel,extras} from './projects.js'
-import {plots,regions,springId,sourceId,range} from './land.js'
+import {plots,regions,springId,sourceId} from './land.js'
 import {outlookSheet} from './forecast.js'
 import {incident} from './incidents.js'
 import {net} from './adviser.js'
@@ -106,6 +107,16 @@ function deed(app) {
     if(S.study&&b.type==='workshop')str+=need('Forging suspended during research.')
     if(b.type==='farm'&&S.res.water<S.people.length*(S.policy.ration?.82:.18))str+=need('Water held for households. Irrigation suspended.')
   }
+  if(b.type==='shade'){
+    str+=b.tower!=null?option('building:'+b.tower,'Tower '+b.tower+' · '+(wet(S)?(S.heat>.12?'Misting':'Standby'):'Rationed'),(wet(S)?'Sites in reach · '+served(S,b.id).length:'Water reserved for drinking.'),'water'):
+      option('plan:watertower','Water supply missing','Build a tower within 26 m to start cooling.','water',true)
+  }
+  if(b.type==='watertower'){
+    const feeds=S.buildings.filter(a=>a.tower===b.id)
+    str+=h('Mist network · 26 m')
+    str+=feeds.map(a=>row('building:'+a.id,'Mist arbor '+a.id,icon('water'),a.progress!=null?'Building':wet(S)?'Linked':'Rationed')).join('')||small('Storage is active. Add a mist arbor nearby to cool homes and works.')
+    str+=actions(action('plan:shade','Place arbor',false,'build'),action('mistMap','Show reach',false,'map'))
+  }
   if(b.bins)str+=storeBins(c,b)
   if(b.breach)str+=need('Broken fence. Leave two free builders and an empty queue at 07:00 to salvage the rails.')
   if(b.type==='market'&&b.fit)str+=line('Trimmings for a free supper',fmt(S.gleanings||0)+' / '+Math.ceil(S.people.length/2))
@@ -116,7 +127,7 @@ function deed(app) {
   if(b.type==='office')str+=actions(action('council','Town charter',true,'book'))
   if(b.type==='fabrication'||b.type==='utility')str+=actions(action('fleet','Manage Clickers',true,'fleet'))
   str+=para(b.type==='frontier'&&b.lv>1?'A cooled roof cuts heat exposure at home and protects the daily shift.':def.desc)
-  if(b.type!=='shade')str+=small(c.shaded(b)?'In reach of a mist arbor.':'Outside mist coverage.')
+  if(!['shade','watertower'].includes(b.type))str+=small(c.shaded(b)?'In reach of a supplied mist arbor.':'Outside active mist coverage.')
   return str
 }
 
@@ -409,9 +420,12 @@ export function sheet(app) {
     case 'plan':{
       const def=types[p.id],locked=def.tech&&!S.tech[def.tech]
       title=def.name;pic=icon(symbol[p.id]);strap=def.group+' · '+(p.plot?'Plot '+p.plot:'Building plan')
-      text=para(def.desc)+stats(['Labor',def.work+' h'],['Crew',def.crew||'None'],['Free builders',S.spare])+
+      const unavailable=p.id==='shade'&&!towers(S).length
+      const hint=p.plot?pairing(S,p.id,p.plot,p.chosen).issue:p.chosen?advice(S,p.id,p.chosen):null
+      text=para(def.desc)+need(hint)+stats(['Labor',def.work+' h'],['Crew',def.crew||'None'],['Free builders',S.spare])+
         h('Materials')+cost(def.cost,S)+need(c.shortage(def.cost))+
-        (locked?option('study:'+def.tech,'Research '+studies[def.tech].name,'Needed to build this structure.','research',true):actions(action('place:'+p.id,'Choose site',true,'focus')))
+        (unavailable?option('plan:watertower','Plan a water tower','Finish the tower to supply your first arbor.','water',true):
+        locked?option('study:'+def.tech,'Research '+studies[def.tech].name,'Needed to build this structure.','research',true):actions(action('place:'+p.id,'Choose site',true,'focus')))
       break
     }
     case 'research':{
@@ -454,13 +468,20 @@ export function sheet(app) {
 }
 export function placement(app) {
   const {place:p,c}=app,d=types[p.type],pt=plots[p.id]
-  const issue=pt?c.canBuild(p.type,p.id):c.shortage(d.cost)
-  const impact=!pt?'':p.type==='shade'?c.S.buildings.filter(b=>b.id&&range(pt,plots[b.id])<17).length+' sites in reach':
-    (c.shaded({id:p.id})?'Mist coverage':'Exposed')+(d.crew?' · '+d.crew+' posts':'')
+  const issue=pt?c.canBuild(p.type,p.id,p.chosen):c.shortage(d.cost)
+  const pair=pt?pairing(c.S,p.type,p.id,p.chosen):{}
+  let hint=advice(c.S,p.type,p.chosen)||'Tap a green plot. Drag to move.'
+  if(pt){
+    const n=p.type==='shade'?served(c.S,p.id).length:0
+    const suffix=p.type==='shade'?(n?n+' site'+(n===1?'':'s')+' within 17 m':'No homes or work in reach'):'+25% extraction'
+    if(pair.source)hint=pair.label+' · '+Math.round(pair.meters)+' m<br>'+suffix
+    else if(p.type==='watertower')hint='+180 storage · 26 m supply<br>'+c.S.buildings.filter(b=>b.type==='shade'&&Math.hypot(plots[b.id].x-pt.x,plots[b.id].z-pt.z)<=26).length+' arbors within reach'
+    else hint='Plot '+p.id+' · '+(c.shaded({id:p.id})?'Mist coverage':'Exposed')+(d.crew?' · '+d.crew+' posts':'')
+  }
+  const status=issue?'<span class="bad">'+issue+'</span>':hint
   return '<div class="strip">'+icon(symbol[p.type])+'<div class="grow"><h3>'+d.name+'</h3>'+cost(d.cost,c.S)+'</div>'+
-    tile('close','close','Cancel placement')+'</div><div class="split"><span class="small grow">'+
-    (issue||(!pt?'Tap a marked plot. Drag to move.':'Plot '+p.id+' · '+(pt.r<25?'Inner ring':pt.outpost?'Frontier':'Outer ring')+'<br>'+impact))+
-    '</span>'+(pt?action('confirmSite','Build here',true,'check'):'')+'</div>'
+    tile('close','close','Cancel placement')+'</div><div class="split"><span class="small grow">'+status+'</span>'+
+    (pt?tile('plots','map','Choose another plot'):'')+(pt&&!issue?action('confirmSite','Build here',true,'check'):'')+'</div>'
 }
 export function dialog(app) {
   const {c}=app,S=c.S

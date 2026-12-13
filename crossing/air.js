@@ -1,3 +1,4 @@
+import {wet} from './siting.js'
 import {lanterns} from "./lanterns.js"
 import * as T from 'three'
 import {randomStream} from './heartwell/asset/finishes.js'
@@ -91,6 +92,13 @@ export function effects(scene,u) {
       const x=p.x-Math.sin(p.a)*3.73,z=p.z-Math.cos(p.a)*3.73
       lamp(x,2.33,z,.82)
       if(b.userData.smoke)smoke(...b.userData.smoke,.64)
+    }
+    if(S.heat>.12&&wet(S))for(const arbor of S.buildings)if(arbor.tower!=null&&arbor.progress==null){
+      const p=plots[arbor.id]
+      for(const [f,a,d] of trails){
+        const t=(time*.53+f)%1,r=2.+t*(2.+d)
+        gas.put(p.x+Math.sin(a)*r+t,2.38-1.9*t,p.z+Math.cos(a)*r,1.+t*2.3,.45,.89,1.,.43*(1.-t))
+      }
     }
     smoke(props.train.position.x+1.6,16.8,-62,1.1,true)
     if(S.machine.fuel!==0)smoke(-5.11,11.18,-4,.94)

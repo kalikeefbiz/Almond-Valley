@@ -371,3 +371,35 @@ test('A secured spring can supply a tanker before a pipeline and feed an intake 
   assert(c.byId(41).delivery>0)
   assert.equal(bank.assigned,0)
 })
+
+test('Placement and cooling share one tower connection, protection radius and drinking reserve',()=>{
+  const c=new Crossing(),s=c.S
+  const before={...s.res}
+  assert.match(c.build('shade',40),/tower/)
+  assert.deepEqual(s.res,before)
+  assert.equal(c.build('watertower',16),'')
+  assert(c.build('shade',40))
+  c.advance(12)
+  assert.equal(c.cap('water'),350)
+  const parts={...s.res}
+  assert.match(c.build('shade',25),/26 m/)
+  assert.deepEqual(s.res,parts)
+  assert.equal(c.build('shade',40),'')
+  c.advance(18)
+  assert.equal(c.byId(40).tower,16)
+  c.grant('water',100)
+  assert(c.shaded(c.byId(16)))
+  assert(!c.shaded(c.byId(7)))
+  assert.match(c.remove(16),/arbor/)
+  c.grant('water',-200)
+  assert(!c.shaded(c.byId(16)))
+})
+test('A pithead must equip one real seam in reach and keeps that seam through a reload',()=>{
+  const c=new Crossing()
+  assert(c.canBuild('mine',10))
+  assert(c.canBuild('mine',20,54))
+  assert.equal(c.build('mine',20,53),'')
+  assert.equal(c.byId(20).fieldId,53)
+  assert.match(c.canBuild('mine',21,53),/equipment/)
+  assert.equal(new Crossing(JSON.parse(c.serialize())).byId(20).fieldId,53)
+})

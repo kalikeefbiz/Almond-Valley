@@ -98,6 +98,10 @@ span.flag .seal{position:absolute;z-index:2;width:42px;height:42px;left:6px;top:
 .marker.work .pin{background:#854518}.marker.source .pin{background:#15434b;border-color:#79e1e9}
 .marker.build .pin{background:#243820df;border-color:#c5e898;width:25px;height:25px}
 .marker.build .icon{color:#e0ffba}
+.marker.unsuited .pin{width:21px;height:21px;background:#51201ce8;border-color:#ee8f7c;box-shadow:0 0 0 2px #411b17bf}
+.marker.unsuited .icon{color:#ffb7a1;width:14px;height:14px}
+#placement .split button{flex-shrink:0}
+#placement .small{line-height:1.28}
 .marker .label{position:absolute;top:calc(100% + 2px);white-space:nowrap;color:#ffedc0;font:600 14px/1.2 var(--sign);background:#211616e6;border:1px solid #845839;padding:2px 7px;border-radius:3px}
 #snack{position:absolute;bottom:calc(var(--bottom) + var(--nav) + 24px);left:50%;transform:translateX(-50%);max-width:90vw;width:max-content;text-align:center;font:600 16px/1.25 Barlow;padding:11px 16px;background:#191414ef;color:var(--pale);border:1px solid var(--edge);box-shadow:0 2px 9px #0005;border-radius:4px;z-index:9}
 #panel,#dialog,#placement{pointer-events:auto;display:flex;flex-direction:column;background:linear-gradient(157deg,#44312afc 0%,#211c1bfc 32%,#171518fa) padding-box,var(--border) border-box;border:1px solid transparent;box-shadow:inset 0 0 0 3px #130f10,0 9px 29px #0b060960;border-radius:7px}

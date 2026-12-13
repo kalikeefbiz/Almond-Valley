@@ -1,4 +1,5 @@
-import {haulTo,operations,lineStaffed} from './fields.js'
+import {supply,cooling,pairing,sourceOptions,linked,served} from './siting.js'
+import {reach,haulTo,operations,lineStaffed} from './fields.js'
 import {plots,sourceId,radial,TAU,route,door} from './land.js'
 import {btn,icon,fmt,pc} from './widgets.js'
 import {shelterBeds} from './people.js'
@@ -44,7 +45,7 @@ export class Atlas {
       canvas.hidden=true;this.hits=[];this.key=null
       return
     }
-    const key=[mode,S.time,S.revision,place?.id,place?.type,w,h,...Object.values(camera.now).map(v=>v.toFixed(4)),camera.shift.toFixed(3)].join('/')
+    const key=[mode,S.time,S.revision,place?.id,place?.type,place?.chosen,w,h,...Object.values(camera.now).map(v=>v.toFixed(4)),camera.shift.toFixed(3)].join('/')
     if(this.key===key)return
     this.key=key
     canvas.hidden=false
@@ -91,14 +92,33 @@ export class Atlas {
       this.hits.push({...q,r:Math.max(18,r+4),action})
     }
     if(mode==='plan'){
+      const mist=place.type==='shade',tower=place.type==='watertower'
+      if(linked(place.type)){
+        for(const b of sourceOptions(S,place.type,place.chosen)){
+          const center=plots[b.id]
+          if(!camera.inView(center,36))continue
+          const color=mist?aqua:brass
+          zone(center,mist?supply:reach,color,mist?'#4ecce12b':'#e79e2b26')
+          tag(center,mist?'T':operations[b.kind].name,color,null,19)
+        }
+      }else if(!tower)for(const b of c.arbors)if(camera.inView(plots[b.id],cooling))zone(plots[b.id],cooling,aqua,'#4ecce12b')
       if(place.id!=null){
-        const p=plots[place.id]
-        if(place.type==='shade')zone(p,17,aqua,'#48cce242')
-        else for(const b of c.arbors)zone(plots[b.id],17,aqua,'#4ecce12b')
+        const p=plots[place.id],pair=pairing(S,place.type,p.id,place.chosen)
+        if(tower)zone(p,supply,aqua,'#4ecce12b')
+        if(mist){
+          zone(p,cooling,pair.issue?red:mint,pair.issue?'#f3644322':'#5cec9c30')
+          for(const b of served(S,p.id))disk(xy(plots[b.id],3.6),4,pair.issue?red:mint,'#191213',2)
+        }
+        if(pair.source&&pair.meters<60){
+          const from=plots[pair.source.id]
+          poly([p,from],'#281b18c4',6)
+          poly([p,from],pair.issue?red:mist?aqua:brass,3,[5,4])
+          tag(from,mist?'T':operations[pair.source.kind].name,mist?aqua:brass,null,19)
+        }
         const corners=[[-3.9,-4],[3.9,-4],[3.9,4],[-3.9,4]].map(([x,z])=>({
           x:p.x+x*Math.cos(p.a)+z*Math.sin(p.a),z:p.z-x*Math.sin(p.a)+z*Math.cos(p.a)
         }))
-        const valid=!c.canBuild(place.type,p.id)
+        const valid=!c.canBuild(place.type,p.id,place.chosen)
         poly(corners,valid?mint:red,2.2,[],valid?'#3aba7826':'#f6664726')
         const road=radial(p.a,p.street)
         poly([road,radial(p.a,p.r-4)],brass,3,[3,4])
@@ -122,7 +142,14 @@ export class Atlas {
       if(mode==='water'){
         zone(plots[0],13,aqua,'#49cde12b')
         for(const b of S.buildings)if(b.type==='watertower'&&b.progress==null){
-          disk(xy(plots[b.id],2),6,'#184555',aqua,2)
+          zone(plots[b.id],supply,aqua,'#4ecce11c')
+          tag(plots[b.id],'T',aqua,'building:'+b.id,12)
+        }
+        for(const b of S.buildings)if(b.type==='shade'){
+          const color=c.arbors.includes(b)?mint:red
+          if(b.tower!=null)poly([plots[b.id],plots[b.tower]],color,2.5,[4,4])
+          zone(plots[b.id],cooling,color,'#5be1be15')
+          tag(plots[b.id],'M',color,'building:'+b.id,12)
         }
       }
     }

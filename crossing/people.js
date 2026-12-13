@@ -117,7 +117,7 @@ export function schedule(sim) {
   w.T=S.temp
   w.curfewOn=S.policy.rest&&S.temp>=35
   w.trainHere=sim.trainHere()
-  w.S.buildings=S.buildings.map(b=>!b.id?{...b,id:origin}:b)
+  w.S.buildings=S.buildings.filter(b=>b.type!=='shade'||sim.arbors.includes(b)).map(b=>!b.id?{...b,id:origin}:b)
   w.S.hw=S.hw
   for(const p of S.people){
     const field=fieldOf(sim,p.post)

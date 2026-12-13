@@ -1,3 +1,4 @@
+import {pairing} from './siting.js'
 import {operations,remaining,lineStaffed} from './fields.js'
 import {Atlas,legend} from './atlas.js'
 import {stormIn} from './weather.js'
@@ -136,7 +137,8 @@ export class HUD{
       for(const p of plots){
         if(!p.id||p.field||c.byId(p.id)||p.source)continue
         if(p.outpost&&S.regions[p.zone].stage<2)continue
-        if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,'plus','','build')
+        const issue=pairing(S,place.type,p.id,place.chosen).issue
+        if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,issue?'close':'plus','',issue?'unsuited':'build')
       }
     }else if(!page&&this.app.layer){
       const water=this.app.layer==='water'
@@ -169,7 +171,7 @@ export class HUD{
     if(key===this.pinKey)return
     this.pinKey=key
     this.pins=pins
-    put('markers',pins.map(p=>btn(p.act,'<span class="pin">'+icon(p.ico)+'</span>'+(p.label?'<span class="label">'+p.label+'</span>':''),'marker '+p.kind,p.kind==='build'?'Choose plot '+p.tag:p.label||'Inspect '+p.tag)).join(''))
+    put('markers',pins.map(p=>btn(p.act,'<span class="pin">'+icon(p.ico)+'</span>'+(p.label?'<span class="label">'+p.label+'</span>':''),'marker '+p.kind,p.kind==='build'||p.kind==='unsuited'?'Choose plot '+p.tag:p.label||'Inspect '+p.tag)).join(''))
     this.pins.forEach((p,i)=>p.dom=el('markers').children[i])
   }
   project(){

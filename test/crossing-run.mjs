@@ -14,7 +14,7 @@ export function play(until=110,trace=false) {
     [24,'upgrade',12],[25,'build','market',26],[27,'build','fabrication',29],
     [29,'queueFrame'],[32,'build','station',28],[32,'upgrade',50],
     [33,'build','reclaim',27],[35,'upgrade',44],[37,'build','office',33],
-    [39,'upgrade',10],[42,'build','shade',23],[43,'upgrade',1],
+    [39,'upgrade',10],[42,'build','shade',40],[43,'upgrade',1],
     [45,'build','warehouse',34],[46,'build','watertower',30]
   ]
   const research=['irrigation','insulation','service','survey','pipes','forestry','commons','rail','rigs','governor','reclaim','charter']

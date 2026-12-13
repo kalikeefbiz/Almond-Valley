@@ -1,3 +1,4 @@
+import {pairing,towerFor} from './siting.js'
 import {capacity,loadSize} from './stores.js'
 import {fieldOf,spent,pipeFeeds} from './fields.js'
 import {discovery,openRoad,frontierOffer,reinforced} from './frontier.js'
@@ -44,22 +45,25 @@ export const campaigns={
     S.revision++
     return ''
   },
-  canBuild(type,id){
+  canBuild(type,id,chosen){
     const p=plots[id],def=types[type]
     if(!def?.group)return 'Use the water map for sources.'
     if(!p||p.field||p.source||this.byId(id))return 'Site occupied'
     if(p.outpost&&this.S.regions[p.zone].stage<2)return 'Secure this district first.'
     if(def.tech&&!this.S.tech[def.tech])return 'Research '+studies[def.tech].name
     if(['station','office','fabrication'].includes(type)&&this.S.buildings.some(b=>b.type===type))return 'Already placed'
-    return this.shortage(def.cost)
+    return pairing(this.S,type,id,chosen).issue||this.shortage(def.cost)
   },
-  build(type,id){
-    const reason=this.canBuild(type,id)
+  build(type,id,chosen){
+    const reason=this.canBuild(type,id,chosen)
     if(reason)return reason
     const def=types[type]
     const issue=this.createJob('build',id,'Build '+def.name,def.cost,def.work,{type})
     if(issue)return issue
-    this.S.buildings.push(structure(type,id,false))
+    const site=structure(type,id,false)
+    const {source}=pairing(this.S,type,id,chosen)
+    if(source?.type==='field')site.fieldId=source.id
+    this.S.buildings.push(site)
     this.index()
     return ''
   },
@@ -224,6 +228,7 @@ export const campaigns={
     if(!b||!types[b.type].group)return 'Permanent structure'
     if(this.S.jobs.some(j=>j.id===id))return 'Cancel orders first'
     if(['workshop','lumber'].includes(b.type)&&this.S.buildings.filter(a=>a.type===b.type&&a.progress==null).length===1)return 'Keep one in service'
+    if(b.type==='watertower'&&this.S.buildings.some(a=>a.tower===id&&!towerFor(this.S,a.id,id)))return 'An arbor depends on this tower'
     for(const k in b.bins)if(this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
     if(b.bay>.001)return 'Empty the loading bay first'
     if(loadSize(b)>.001)return 'Empty this store before dismantling'
