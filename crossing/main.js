@@ -22,14 +22,16 @@ const parse=x=>/^\d+$/.test(x)?Number(x):x
 class Game {
   constructor(){
     this.c=resume()
-    this.page=null;this.stack=[]
+    this.page=null;this.stack=[];this.layer=null
     this.place=null;this.confirm=null
     this.speed=0;this.first=this.c.S.time===6.25
     this.clean=false;this.review=false;this.lite=get(SAVE+'.lite')==='true'
     this.sound=new Score(get(SAVE+'.audio')!=='false')
     this.acc=0;this.last=0;this.saved=this.c.S.time
-    this.scene=new View(document.getElementById('world'),hit=>this.tap(hit))
+    this.scene=new View(document.getElementById('world'),(hit,x,y)=>this.tap(hit,x,y))
     this.camera=this.scene.camera
+    this.camera.town=this.S
+    this.camera.home();this.camera.now={...this.camera.to}
     this.hud=new HUD(this)
     this.camera.manual=()=>{if(!this.page&&!this.place){this.scene.select(null);this.hud.reevaluate=true}}
     this.scene.setQuality(this.lite)
@@ -63,7 +65,8 @@ class Game {
     if(name==='person'||name==='clicker'){
       p=name==='person'?this.c.person(id):S.clickers[id]
       if(!p)return
-      cam.focus(p,name==='person'?8.4:13,1.15,Math.atan2(p.x,p.z)+.35,.53)
+      cam.focus(p,name==='person'?7.8:13,1.15,Math.atan2(p.x,p.z)+1.87,.48)
+      cam.tracking=null
       cam.follow=p
     }else{
       p=plots[id]
@@ -72,8 +75,10 @@ class Game {
     }
     this.scene.select(p,name)
   }
-  tap(hit){
+  tap(hit,x,y){
     if(this.clean||this.modal())return
+    const overlay=!this.page&&this.layer&&this.hud.atlas.hit(x,y)
+    if(overlay)return this.command(overlay)
     if(this.place){
       if(hit?.kind==='plot')this.command('site:'+hit.id)
       else if(hit)this.hud.toast('That ground is already in use.')
@@ -109,6 +114,7 @@ class Game {
   clear(keep=false){
     this.page=null;this.stack=[];this.place=null;this.runningSheet=false
     if(!keep){this.scene.select(null);this.camera.follow=null}
+    if(this.layer)this.camera.map(this.layer)
   }
   command(code){
     const [k,a,b,d]=code.split(':').map(parse)
@@ -132,7 +138,9 @@ class Game {
         this.first=false
         this.speed=a;this.runningSheet=!!a
         break
-      case 'close': this.clear();break
+      case 'close':
+        if(!this.page&&this.layer){this.layer=null;cam.home()}
+        this.clear();break
       case 'back':{
         this.page=this.stack.pop()||null
         if(this.page?.inspect)this.focus(this.page.name,this.page.id)
@@ -140,13 +148,16 @@ class Game {
       }
       case 'tab':
         this.page={...this.page,tab:a};break
-      case 'home':this.clear();cam.home();break
+      case 'home':this.layer=null;this.clear();cam.home();break
       case 'map':{
+        this.layer=this.layer?null:'land'
         this.clear()
-        if(cam.preset==='map')cam.home()
-        else cam.map()
+        if(!this.layer)cam.home()
         break
       }
+      case 'layer':
+        this.layer=a;cam.map(a)
+        break
       case 'orbit':cam.control();cam.orbit(Math.PI/4,0);break
       case 'in':case 'out':cam.control();cam.zoom(k==='in'?.78:1.29);break
       case 'save':this.save();notice=this.saveError?'Device storage unavailable':'Crossing saved on this device.';break
@@ -154,12 +165,12 @@ class Game {
       case 'remove':this.confirm={name:'remove',id:a};break
       case 'removeNow':this.confirm=null;order(c.remove(a),'Plot cleared');break
       case 'deny':this.confirm=null;break
-      case 'review':this.review=true;this.clear();cam.map();break
+      case 'review':this.review=true;this.layer='land';this.clear();break
       case 'restart':{
-        this.c=new Crossing()
+        this.layer=null;this.c=new Crossing()
         this.save()
         this.confirm=null;this.review=false;this.clear();this.first=true;this.speed=0;this.acc=0
-        scene.reset(this.S);cam.home();break
+        cam.town=this.S;scene.reset(this.S);cam.home();break
       }
       case 'resolve':{
         const incident=S.incident
@@ -183,9 +194,10 @@ class Game {
       case 'continue':S.ending=false;S.retired=false;this.clear();this.speed=1;this.save();break
       case 'audio':this.sound.toggle();write(SAVE+'.audio',String(this.sound.enabled));break
       case 'lite':this.lite=!this.lite;scene.setQuality(this.lite);write(SAVE+'.lite',String(this.lite));break
-      case 'clean':this.clear();this.clean=true;break
+      case 'clean':this.layer=null;this.clear();this.clean=true;break
       case 'restore':this.clean=false;break
       case 'place':{
+        this.layer=null
         const id=this.page.plot
         this.clear();this.place={type:a,id}
         if(id!=null)this.choose(id)
@@ -225,7 +237,7 @@ class Game {
       case 'outpost':this.open('build');this.page.plot=a;break
       case 'voyage':case 'mend':
         order(k==='mend'?c.mend(a,b==='raised'):c.voyage(a,b==='raised'),'Frontier order placed')
-        if(!issue)this.focus('region',a)
+        if(!issue&&!this.layer)this.focus('region',a)
         break
       case 'tradeSet':S.trade=a;order('','Contract updated');break
       case 'priority':c.reorder(a);changed=true;break
@@ -234,11 +246,11 @@ class Game {
       case 'frame':order(c.queueFrame(),'Assembly started');break
       case 'delegate':order(c.delegate(),S.council?'Council in session':'Manual orders');break
       case 'follow':case 'watch':
-        this.clear();this.focus(k==='follow'?'person':'clicker',a)
+        this.layer=null;this.clear();this.focus(k==='follow'?'person':'clicker',a)
         if(!this.speed)this.speed=1
         this.first=false;break
       case 'locate':{
-        this.clear()
+        this.layer=null;this.clear()
         if(a==='job'){
           const j=S.jobs.find(j=>j.uid===b)
           if(j){
@@ -265,8 +277,12 @@ class Game {
     await this.scene.load(this.S)
     this.hud.refresh()
     const frame=t=>{
+      if(document.hidden){this.last=t;requestAnimationFrame(frame);return}
+      const minFrame=(this.lite||!this.rate()&&!this.camera.follow&&!this.hud.reevaluate)?31:15
+      if(t-this.last<minFrame){requestAnimationFrame(frame);return}
       const dt=Math.max(0,Math.min(.35,(t-(this.last||t))*.001))
       this.last=t
+      this.scene.adjustResolution(dt)
       const S=this.S,news=S.news
       this.acc+=dt*speeds[this.rate()]*24/DAY_SECONDS
       let dirty=false
@@ -276,7 +292,7 @@ class Game {
       }
       if(dirty){
         if(camLost(this.camera.follow,S))this.clear()
-        if(this.c.stopped()){this.acc=0;this.clear();this.clean=false}
+        if(this.c.stopped()){this.acc=0;this.layer=null;this.clear();this.clean=false}
         if(news!==S.news){
           const item=S.log[0]
           if(!this.modal())this.hud.toast(item.text)

@@ -134,7 +134,7 @@ export function routes(scene,mat){
           const n=a.pipe.geometry.attributes.position.count
           a.pipe.geometry.setDrawRange(0,Math.floor(n*progress/3)*3)
         }
-        a.flow.visible=stage===3&&r.integrity>0&&S.buildings.some(b=>b.id===sourceId(i)&&b.flow>.1)
+        a.flow.visible=stage===3&&r.integrity>0&&S.buildings.some(b=>b.id===sourceId(i)&&b.delivery>.1)
         a.flow.position.z=21.98-(t*(r.integrity<40?.72:2.3)%8.22)
       }
     }

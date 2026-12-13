@@ -209,3 +209,23 @@ test('Reinforcement and reliable water can avert petitions. A real rupture offer
   seasonalEvents(c)
   assert.equal(s.incident,'fault')
 })
+
+test('Intake meters and the map report only water entering a reservoir with room',async()=>{
+  const {utility}=await import('../crossing/industry.js')
+  const c=new Crossing(),s=c.S
+  const b={type:'intake',id:41,tank:42,fit:2,labor:0,lv:1}
+  s.buildings.push(b)
+  s.regions[0]={stage:3,integrity:100}
+  s.hw.broken={};s.hw.cond.turA=90
+  c.index()
+  s.res.water=c.cap('water')
+  utility(c,.25)
+  assert.equal(b.delivery,0)
+  assert(b.flow>0)
+  s.res.water-=5
+  utility(c,.25)
+  assert(b.delivery>0&&b.delivery===s.hw.edge)
+  delete b.delivery
+  const d=new Crossing(JSON.parse(c.serialize()))
+  assert.equal(d.byId(41).delivery,d.S.hw.edge)
+})

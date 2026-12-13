@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {clamp} from './land.js'
+import {clamp,plots} from './land.js'
 
 const tau=Math.PI*2
 const wrap=a=>a-tau*Math.round(a/tau)
@@ -9,7 +9,10 @@ const middle=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2})
 
 export class SurveyCamera {
   constructor(canvas, tap) {
-    this.cam=new T.PerspectiveCamera(45,1,.16,420)
+    this.cam=new T.PerspectiveCamera(45,1,.16,460)
+    this.clip=new T.Frustum()
+    this.matrix=new T.Matrix4()
+    this.bounds=new T.Sphere()
     this.canvas=canvas
     this.ray=new T.Raycaster()
     this.resize()
@@ -68,22 +71,30 @@ export class SurveyCamera {
     this.cam.fov=45+20*this.portrait
     this.cam.updateProjectionMatrix()
     if(this.preset==='home')this.home()
-    if(this.preset==='map')this.map()
+    if(this.preset==='map')this.map(this.layer)
   }
   home() {
     const m=this.portrait
     this.preset='home'
     this.follow=null
-    this.to={x:0,z:0,y:4.15+m*1.85,r:46+m*15,yaw:-.145,pitch:.216+m*.11}
+    const built=this.town?.buildings||[]
+    const hasFrontRow=built.some(b=>b.id&&(b.id===1||b.id===16||b.id===17||b.id===40))
+    // The arrival shot looks under the trestle. A built-up town needs a
+    // steeper view over the new southern roofs to keep the pumps readable.
+    this.to=hasFrontRow?
+      {x:0,z:0,y:2.81,r:52+m*18,yaw:.007,pitch:.49+m*.121}:
+      {x:0,z:0,y:4.15+m*1.85,r:46+m*15,yaw:-.145,pitch:.216+m*.11}
   }
-  map() {
-    this.preset='map'; this.follow=null
-    const half=Math.min(this.w*.411,this.h*.5-Math.min(135,this.h*.22))
-    const r=57*this.h/(2*half*Math.tan(this.cam.fov*Math.PI/360))
-    this.to={x:0,z:0,y:0,r:Math.min(318,r),yaw:0,pitch:1.47}
+  map(layer='land') {
+    this.preset='map';this.follow=null;this.layer=layer
+    const wide=this.w>this.h&&this.h<=610
+    const far=layer==='water'||layer==='land'
+    const half=Math.min(this.w*(far?.39:.46),Math.max(61,this.h*.5-(wide?(far?111:76):this.w<=890?179:151)))
+    const r=(far?56:32)*this.h/(2*half*Math.tan(this.cam.fov*Math.PI/360))
+    this.to={x:0,z:0,y:0,r:Math.min(349,r),yaw:0,pitch:1.493}
   }
   focus(p,range=21,y=1,yaw=null,pitch=.72){
-    this.preset=null;this.follow=null
+    this.preset=null;this.follow=null;this.sight=null
     this.to={x:p.x,z:p.z,y,r:range,yaw:yaw??this.to.yaw,pitch}
   }
   control(){
@@ -109,9 +120,43 @@ export class SurveyCamera {
   orbit(yaw,pitch){
     this.to.yaw+=yaw;this.to.pitch=clamp(this.to.pitch+pitch,.1,1.49)
   }
+  // Price a small fan of sight lines against real plots and the plant.
+  // Keep the current bearing where possible to avoid sudden camera turns.
+  chooseBearing(p) {
+    const t=this.to,base=t.yaw
+    const radius=t.r*Math.cos(t.pitch)
+    const alt=t.r*Math.sin(t.pitch)
+    let best=Infinity,yaw=base
+    for(let j=0;j<=16;j++){
+      const turn=Math.ceil(j/2)*(j%2?1:-1)*Math.PI/8,a=base+turn
+      const dx=Math.sin(a),dz=Math.cos(a)
+      let cost=Math.abs(turn)*.39
+      for(const b of this.town.buildings){
+        const q=plots[b.id],x=q.x-p.x,z=q.z-p.z
+        const r=b.id?4.23:13.46
+        if(Math.abs(x)>radius+r||Math.abs(z)>radius+r)continue
+        const d=clamp(x*dx+z*dz,.65,radius)
+        if(t.y+alt*d/radius>(b.type==='watertower'?11:7.9))continue
+        const sep=Math.hypot(x-d*dx,z-d*dz)
+        if(sep<r)cost+=1.2+2.5*(r-sep)
+      }
+      if(cost<best){best=cost;yaw=a}
+      if(!cost)break
+    }
+    t.yaw=yaw
+    this.sight={x:p.x,z:p.z}
+  }
+  inView(p,r=2){
+    this.bounds.center.set(p.x,1,p.z);this.bounds.radius=r
+    return this.clip.intersectsSphere(this.bounds)
+  }
   update(dt) {
     const v=this.now,t=this.to
-    if(this.follow){const track=this.tracking||this.follow;t.x=track.x;t.z=track.z}
+    if(this.follow){
+      const track=this.tracking||this.follow
+      t.x=track.x;t.z=track.z
+      if(!this.sight||Math.hypot(t.x-this.sight.x,t.z-this.sight.z)>1.62)this.chooseBearing(track)
+    }
     const k=1-Math.exp(-dt*(this.preset?5:9))
     for (const f in t) {
       let delta=t[f]-v[f]
@@ -127,6 +172,7 @@ export class SurveyCamera {
     this.cam.position.set(v.x+Math.sin(v.yaw)*d,v.y+Math.sin(v.pitch)*v.r,v.z+Math.cos(v.yaw)*d)
     this.cam.lookAt(v.x,v.y,v.z)
     this.cam.updateMatrixWorld()
+    this.clip.setFromProjectionMatrix(this.matrix.multiplyMatrices(this.cam.projectionMatrix,this.cam.matrixWorldInverse))
   }
   project(p,y=0){
     const v=new T.Vector3(p.x,y,p.z).project(this.cam)

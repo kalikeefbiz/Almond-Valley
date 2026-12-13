@@ -44,7 +44,7 @@ export function ground(scene, u) {
       totalEmissiveRadiance+=ink.b*vec3(.91,.29,.044)*rough*(.86-.69*day);
     `)
   }
-  const plane=new T.PlaneGeometry(420,420)
+  const plane=new T.PlaneGeometry(1040,1040)
   plane.rotateX(-Math.PI/2)
   const mesh=new T.Mesh(plane,mat)
   mesh.receiveShadow=true;mesh.position.y=-.019;scene.add(mesh)

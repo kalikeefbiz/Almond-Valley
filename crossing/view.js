@@ -1,5 +1,5 @@
 import {routes} from './landmarks.js'
-import {gestures,laborPose,equipment} from './crew.js'
+import {gestures,laborPose,equipment,distantCrew} from './crew.js'
 import {yard,worksites,canvasTent,wheelDesk,gameFence,scaffold,extras,lodge,headworks} from './structures.js'
 import {attachments,dress,operate} from './fleet.js'
 import {effects} from './air.js'
@@ -25,7 +25,7 @@ export class View {
     this.canvas=canvas
     const gpu=this.gpu=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
     const scene=this.scene=new T.Scene()
-    this.camera=new SurveyCamera(canvas,(x,y)=>tap(this.pick(x,y)))
+    this.camera=new SurveyCamera(canvas,(x,y)=>tap(this.pick(x,y),x,y))
     this.resize()
     window.addEventListener('resize',()=>this.resize())
     gpu.toneMapping=T.ACESFilmicToneMapping
@@ -70,14 +70,26 @@ export class View {
     this.sync(S)
   }
   setQuality(lite){
-    this.lite=lite
+    this.lite=lite;this.scale=1;this.slow=0;this.smooth=0
     this.gpu.shadowMap.enabled=!lite
     this.resize()
   }
-  resize() {
-    this.camera.resize()
+  // Hysteresis avoids repeatedly reallocating the drawing buffer. High DPR
+  // phones step down first. No viewport or touch coordinates are rescaled.
+  adjustResolution(dt){
+    if(this.lite||dt<=0||!this.scale||window.devicePixelRatio<1.25)return
+    this.slow=dt>.046?this.slow+1:Math.max(0,this.slow-1)
+    this.smooth=dt<.027?this.smooth+1:0
+    if(this.slow>40&&this.scale>.65){
+      this.scale=Math.max(.64,this.scale-.18);this.slow=0;this.resize(false)
+    }else if(this.smooth>340&&this.scale<1){
+      this.scale=Math.min(1,this.scale+.09);this.smooth=0;this.resize(false)
+    }
+  }
+  resize(reshape=true) {
+    if(reshape)this.camera.resize()
     const {w,h}=this.camera
-    this.gpu.setPixelRatio(Math.min(this.lite?1.1:2,window.devicePixelRatio,Math.sqrt((this.lite?840000:2170000)/(w*h))))
+    this.gpu.setPixelRatio((this.scale||1)*Math.min(this.lite?1.1:2,window.devicePixelRatio,Math.sqrt((this.lite?840000:2170000)/(w*h))))
     this.gpu.setSize(w,h,false)
   }
   async load(S) {
@@ -87,6 +99,7 @@ export class View {
       ...S.buildings.filter(b=>b.id).map(b=>this.asset(b.type,b.lv,b.id))
     ])
     this.kit=equipment(this.scene,this.mat)
+    this.farPeople=distantCrew(this.scene,this.mat)
     this.network=routes(this.scene,this.mat)
     this.gear=attachments()
     this.tents=new T.InstancedMesh(canvasTent(),this.mat,44)
@@ -237,11 +250,22 @@ export class View {
   actors(S,dt,alpha){
     if(!this.humans)return
     this.kit.start()
+    this.farPeople.count=0
+    const cam=this.camera
+    const far=cam.h/(2*Math.tan(cam.cam.fov*Math.PI/360))*(this.lite?.073:.095)
     for(const h of this.humans)h.mesh.count=0
     for (const p of S.people) {
+      const pose=this.pose(p,dt,alpha)
+      if(!cam.inView(pose,2.35))continue
+      if(cam.cam.position.distanceToSquared(vec.set(pose.x,1,pose.z))>far*far){
+        obj.position.set(pose.x,pose.moving?.052*Math.sin(pose.stride):0,pose.z)
+        obj.rotation.set(0,pose.face,0);obj.scale.setScalar(1)
+        obj.updateMatrix()
+        this.farPeople.setMatrixAt(this.farPeople.count++,obj.matrix)
+        continue
+      }
       const h=this.humans[p.modelIndex]
       const index=h.mesh.count++
-      const pose=this.pose(p,dt,alpha)
       obj.position.set(pose.x,0,pose.z)
       obj.rotation.set(0,pose.face,0)
       obj.scale.setScalar((1.65+p.modelIndex%3*.047)/HEIGHT)
@@ -251,7 +275,11 @@ export class View {
       h.frame.setX(index,frame)
       this.kit.actor(p,pose,h,frame,obj.scale.y,p.post==null?'builder':this.buildings.get(p.post)?.userData.type||'heartwell',this.t)
     }
+    this.farPeople.visible=this.farPeople.count>0
+    if(this.farPeople.visible)this.farPeople.instanceMatrix.needsUpdate=true
     for(const h of this.humans){
+      h.mesh.visible=h.mesh.count>0
+      if(!h.mesh.visible)continue
       h.mesh.instanceMatrix.needsUpdate=true
       h.frame.needsUpdate=true
     }
@@ -263,8 +291,10 @@ export class View {
         this.scene.add(rig.root)
       }
       const inst=this.fleet[i]
-      operate(inst,c,this.t)
       const pose=this.pose(c,dt,alpha,true)
+      inst.root.visible=cam.inView(pose,5.5)
+      if(!inst.root.visible)continue
+      operate(inst,c,this.t)
       this.kit.rig(pose)
       inst.root.position.set(pose.x,0,pose.z)
       inst.root.rotation.y=pose.face
@@ -327,12 +357,13 @@ export class View {
     this.t+=dt
     if(this.camera.follow)this.camera.tracking=this.motion.get(this.camera.follow)
     this.camera.update(dt)
+    this.dressing.detail(this.camera,this.lite)
     this.illuminate(S.hour,S.heat,S.dust)
     this.network.update(S,this.t)
     this.well.update(dt,S.machine)
     this.actors(S,dt,alpha)
     this.effects(this.t,S,this.dressing,this.buildings,this.canvas.height)
-    if(this.t-this.lastShadow>.24){
+    if(!this.lite&&this.t-this.lastShadow>(this.camera.now.r>95?.98:.32)){
       this.gpu.shadowMap.needsUpdate=true
       this.lastShadow=this.t
     }
@@ -341,7 +372,10 @@ export class View {
   pick(x,y) {
     const pointer=this.camera.pointer(x,y)
     const targets=[this.tents,this.well.root,...this.buildings.values(),...this.pipes,...this.network.visible,...this.fleet.map(f=>f.root)]
-    const hit=pointer.intersectObjects(targets,true).find(a=>a.object.visible)
+    const hit=pointer.intersectObjects(targets.filter(t=>t.visible),true).find(a=>{
+      for(let o=a.object;o;o=o.parent)if(!o.visible)return false
+      return true
+    })
     let distance=hit?.distance??1e6,result=null
     if(hit){
       let root=hit.object

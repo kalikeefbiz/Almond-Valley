@@ -174,8 +174,9 @@ export function utility(sim,dt) {
   // when full. The measured flows also drive the actual BHLab animation.
   const want=Math.max(0,waterCap-S.res.water)*24/dt
   const surface=Math.min(want,filtering,edge)
-  if(edge>0)for(const b of S.buildings)if(b.type==='intake'){
-    b.tank=Math.max(0,b.tank-surface*b.flow/edge*dt/24)
+  for(const b of S.buildings)if(b.type==='intake'){
+    b.delivery=edge?surface*b.flow/edge:0
+    b.tank=Math.max(0,b.tank-b.delivery*dt/24)
   }
   const drawn=Math.min(want-surface,filtering-surface,raw,hw.aq*24/dt)
   hw.aq=Math.max(0,hw.aq-drawn*dt/24)

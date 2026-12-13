@@ -155,7 +155,7 @@ export function scenery(scene,mat,sky) {
   const trees=juniper(rnd)
   const grove=groupOf(scene,trees,mat,forest,true)
   groupOf(scene,trees,mat,woods)
-  groupOf(scene,new T.OctahedronGeometry(1),new T.MeshLambertMaterial(),chips)
+  const grit=groupOf(scene,new T.OctahedronGeometry(1),new T.MeshLambertMaterial(),chips)
   const cliffs=new T.MeshLambertMaterial({flatShading:true})
   cliffs.onBeforeCompile=sh=>{
     sh.uniforms.clay=sky.stone
@@ -180,9 +180,9 @@ export function scenery(scene,mat,sky) {
       agaves.push([x+rnd()-.45,0,z+rnd()-.45,w,w,w,rnd()*6.28,j?0xd9b663:0x9dbc7c])
     }
   }
-  groupOf(scene,saltbrush(),new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),agaves)
+  const brush=groupOf(scene,saltbrush(),new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),agaves)
   groupOf(scene,cactus(),mat,cacti,true)
-  groupOf(scene,grass(rnd),new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),plants)
+  const grasses=groupOf(scene,grass(rnd),new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true}),plants)
   const g=new G()
   const lamps=[]
   for(let i=0;i<16;i++){
@@ -200,5 +200,12 @@ export function scenery(scene,mat,sky) {
     }
   }
   place(g.done())
-  return {lamps,train,grove}
+  function detail(cam,lite){
+    const distance=cam.now.r
+    // At map scale individual pebbles and blades are subpixel.
+    grit.visible=distance<(lite?52:110)
+    grasses.visible=distance<(lite?60:120)
+    brush.visible=distance<(lite?74:138)
+  }
+  return {lamps,train,grove,detail}
 }

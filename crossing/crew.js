@@ -102,3 +102,19 @@ export function equipment(scene,material){
     finish(){for(const k in objects){const m=objects[k];if(m.count)m.instanceMatrix.needsUpdate=true}}
   }
 }
+
+// The overhead camera sees a person at a few pixels tall. Keep the resident's
+// actual position, facing and stride while replacing the skinned costume.
+export function distantCrew(scene,material){
+  const g=new G()
+  g.box(0,0,0,.35,.8,.23,P.timberD)
+  g.cyl(0,.69,0,.264,.67,P.tan,{seg:5,rt:.214})
+  g.box(0,.94,-.189,.355,.37,.19,P.timber)
+  g.cyl(0,1.34,0,.15,.27,P.plank,{seg:5})
+  g.cyl(0,1.58,0,.244,.082,P.yellowD,{seg:6})
+  const m=new T.InstancedMesh(g.done(),material,92)
+  m.frustumCulled=false;m.castShadow=true
+  m.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  scene.add(m)
+  return m
+}

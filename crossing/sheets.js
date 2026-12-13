@@ -3,7 +3,7 @@ import {story} from './life.js'
 import {types,goods,names,buildTypes,studies,rigs,trades,patchCost,pipeCost,claimCost,expeditionCost,frameCost} from './book.js'
 import {nameOf,role,skills,shelterBeds} from './people.js'
 import {parts,partLabel,extras} from './projects.js'
-import {plots,regions,sourceId} from './land.js'
+import {plots,regions,sourceId,range} from './land.js'
 import {outlookSheet} from './forecast.js'
 import {incident} from './incidents.js'
 import {net} from './adviser.js'
@@ -105,7 +105,7 @@ function deed(app) {
   }
   if(b.breach)str+=need('Broken fence. Leave two free builders and an empty queue at 07:00 to salvage the rails.')
   if(b.type==='market'&&b.fit)str+=line('Trimmings for a free supper',fmt(S.gleanings||0)+' / '+Math.ceil(S.people.length/2))
-  if(b.type==='intake')str+=actions(action('region:'+plots[b.id].zone,'Crossing and outpost',false,'frontier'))+stats(['Buffer',fmt(b.tank||0)],['To plant / day',fmt(b.flow||0)])
+  if(b.type==='intake')str+=actions(action('region:'+plots[b.id].zone,'Crossing and outpost',false,'frontier'))+stats(['Buffer',fmt(b.tank||0)],['Available / day',fmt(b.flow||0)],['To plant / day',fmt(b.delivery||0)])
   if(b.type==='station')str+=actions(action('trade','Rail contract',true,'rail'))
   if(b.type==='workshop'||b.type==='school')str+=actions(action('research','Research',true,'research'))
   if(b.type==='market')str+=S.supper>S.time-3.5?need(S.supper>S.time?'Tables reserved for 18:00.':'Supper is being served.'):task('supper','Set a common table',{food:Math.ceil(S.people.length*.5),water:Math.ceil(S.people.length*.25)},S,'18:00 · Guests gain trust and recover from fatigue. Regular shifts only.',true)
@@ -392,9 +392,11 @@ export function sheet(app) {
 export function placement(app) {
   const {place:p,c}=app,d=types[p.type],pt=plots[p.id]
   const issue=pt?c.canBuild(p.type,p.id):c.shortage(d.cost)
+  const impact=!pt?'':p.type==='shade'?c.S.buildings.filter(b=>b.id&&range(pt,plots[b.id])<17).length+' sites in reach':
+    (c.shaded({id:p.id})?'Mist coverage':'Exposed')+(d.crew?' · '+d.crew+' posts':'')
   return '<div class="strip">'+icon(symbol[p.type])+'<div class="grow"><h3>'+d.name+'</h3>'+cost(d.cost,c.S)+'</div>'+
     tile('close','close','Cancel placement')+'</div><div class="split"><span class="small grow">'+
-    (issue||(!pt?'Tap a marked plot. Drag to move.':'Plot '+p.id+' · '+(pt.r<25?'Inner ring':pt.outpost?'Frontier':'Outer ring')+'<br>'+(c.shaded({id:p.id})?'Mist coverage':'Open to heat')))+
+    (issue||(!pt?'Tap a marked plot. Drag to move.':'Plot '+p.id+' · '+(pt.r<25?'Inner ring':pt.outpost?'Frontier':'Outer ring')+'<br>'+impact))+
     '</span>'+(pt?action('confirmSite','Build here',true,'check'):'')+'</div>'
 }
 export function dialog(app) {

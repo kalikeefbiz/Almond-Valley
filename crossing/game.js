@@ -35,6 +35,9 @@ export class Crossing {
     this.index()
     const S=this.S
     for(const r of S.regions)if(r.stage>=2)r.integrity??=100
+    const lines=S.buildings.filter(b=>b.type==='intake')
+    const supply=lines.reduce((v,b)=>v+(b.flow||0),0)
+    for(const b of lines)b.delivery??=supply?(S.hw.edge||0)*(b.flow||0)/supply:0
     S.policy.storm??=false;S.policy.fuel??=false;S.hw.clog??=0
     if(!saved){
       arrive(this,24,true)

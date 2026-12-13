@@ -1,0 +1,155 @@
+import {plots,sourceId,radial,TAU} from './land.js'
+import {btn,icon,fmt,pc} from './widgets.js'
+import {shelterBeds} from './people.js'
+
+const brass='#ffc267',aqua='#76f0ff',red='#ff886a',mint='#9beebb',dim='#efcc97'
+const layers=[['land','Valley','map'],['water','Water','water'],['people','People','people'],['works','Work','build']]
+export function legend(app) {
+  const S=app.S
+  const ramp=layers.map(([key,name,i])=>btn('layer:'+key,icon(i)+name,'tab'+(app.layer===key?' active':''))).join('')
+  const injured=S.people.filter(p=>!p.sick&&p.fatigue>=50).length
+  const busy=S.clickers.filter(c=>c.moving||c.acting&&!c.broken).length
+  const lines=S.regions.filter(r=>r.stage===3&&r.integrity>0).length
+  const note={
+    land:['frontier',S.regions.filter(r=>r.stage>=2).length+' / 4 crossings · Tap a district to explore'],
+    water:['well','Aquifer '+pc(S.hw.aq/S.hw.size)+' · '+lines+' lines · '+fmt(S.hw.edge||0)+' spring water / day'],
+    people:['people',S.unhoused+' outside · <b style="color:'+red+'">'+S.sick+' sick</b> · <b style="color:'+brass+'">'+injured+' tired</b> · Mist in blue'],
+    works:['people:Shifts',S.unfilled+' vacant · '+S.spare+' builders · '+busy+' / '+S.clickers.length+' Clickers busy']
+  }[app.layer]
+  return '<div class="tabs">'+ramp+'</div>'+btn(note[0],'<span>'+note[1]+'</span>'+icon('next'),'atlasNote')
+}
+
+// A camera-registered ink layer. The simulation owns all routes, occupancy,
+// staffing and flows. The atlas only projects that data and resolves touches.
+export class Atlas {
+  constructor(canvas){
+    this.canvas=canvas
+    this.g=canvas.getContext('2d')
+    this.hits=[]
+  }
+  hit(x,y){
+    let closest=Infinity,action=null
+    for(const target of this.hits){
+      const d=Math.hypot(target.x-x,target.y-y)
+      if(d<target.r&&d<closest){closest=d;action=target.action}
+    }
+    return action
+  }
+  draw(app){
+    const {camera,S,layer,c,place}=app,mode=app.page||app.modal()||app.clean?null:place?'plan':layer
+    const canvas=this.canvas,g=this.g,w=camera.w,h=camera.h
+    if(!mode){
+      canvas.hidden=true;this.hits=[];this.key=null
+      return
+    }
+    const key=[mode,S.time,S.revision,place?.id,place?.type,w,h,...Object.values(camera.now).map(v=>v.toFixed(4)),camera.shift.toFixed(3)].join('/')
+    if(this.key===key)return
+    this.key=key
+    canvas.hidden=false
+    const ratio=Math.min(2,devicePixelRatio)
+    if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
+      canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)
+      g.setTransform(ratio,0,0,ratio,0,0)
+    }
+    g.clearRect(0,0,w,h)
+    this.hits=[]
+    g.lineCap=g.lineJoin='round'
+    const xy=(p,y=.25)=>camera.project(p,y)
+    const poly=(points,color,size=2,dash=[],fill=null)=>{
+      g.beginPath()
+      for(let i=0;i<points.length;i++){
+        const pt=xy(points[i]);if(!i)g.moveTo(pt.x,pt.y);else g.lineTo(pt.x,pt.y)
+      }
+      if(fill){g.closePath();g.fillStyle=fill;g.fill()}
+      g.setLineDash(dash);g.strokeStyle=color;g.lineWidth=size;g.stroke();g.setLineDash([])
+    }
+    const zone=(p,r,color,fill)=>{
+      const points=[]
+      for(let i=0;i<=48;i++){
+        const {x,z}=radial(i*TAU/48,r)
+        points.push({x:x+p.x,z:z+p.z})
+      }
+      poly(points,color,1.3,[],fill)
+    }
+    const disk=(p,r,ink,edge,width=1.4)=>{
+      g.beginPath();g.arc(p.x,p.y,r,0,TAU)
+      g.fillStyle=ink;g.fill()
+      if(edge){g.strokeStyle=edge;g.lineWidth=width;g.stroke()}
+    }
+    const dot=Math.min(15,Math.max(10,1.33*h/(Math.tan(camera.cam.fov*Math.PI/360)*camera.now.r)))
+    const tag=(p,text,color,action,r=dot)=>{
+      const q=xy(p,1.4)
+      if(!q.visible)return
+      disk(q,r+2,'#130f0dd5','#040508c7',2)
+      disk(q,r,'#211919f2',color,1.8)
+      g.fillStyle=color
+      g.font='600 '+(text.length>3?12:14)+'px "Barlow Condensed",sans-serif'
+      g.textBaseline='middle';g.textAlign='center'
+      g.fillText(text,q.x,q.y+.3,2*r-3)
+      this.hits.push({...q,r:Math.max(18,r+4),action})
+    }
+    if(mode==='plan'){
+      if(place.id!=null){
+        const p=plots[place.id]
+        if(place.type==='shade')zone(p,17,aqua,'#48cce242')
+        else for(const b of c.arbors)zone(plots[b.id],17,aqua,'#4ecce12b')
+        const corners=[[-3.9,-4],[3.9,-4],[3.9,4],[-3.9,4]].map(([x,z])=>({
+          x:p.x+x*Math.cos(p.a)+z*Math.sin(p.a),z:p.z-x*Math.sin(p.a)+z*Math.cos(p.a)
+        }))
+        const valid=!c.canBuild(place.type,p.id)
+        poly(corners,valid?mint:red,2.2,[],valid?'#3aba7826':'#f6664726')
+        const road=radial(p.a,p.street)
+        poly([road,radial(p.a,p.r-4)],brass,3,[3,4])
+      }
+      return
+    }
+    g.fillStyle=mode==='land'?'#22141720':'#100d18'+(S.hour<6||S.hour>19?'26':'74')
+    g.fillRect(0,0,w,h)
+    if(mode==='water'||mode==='land'){
+      S.regions.forEach((r,i)=>{
+        const id=sourceId(i),p=plots[id],b=c.byId(id)
+        const link=mode==='land'?r.stage>=2:r.stage===3
+        const color=!link?dim:r.integrity<40?red:mode==='land'?brass:b?.fit===2?aqua:brass
+        const road=[radial(p.a,13.5),radial(p.a,51)]
+        poly(road,'#181314b8',link?8:4)
+        poly(road,color,link?3.2:1.6,link?[]:[4,6])
+        if(mode==='water'&&link&&b?.delivery>.1){
+          for(let j=0;j<3;j++)disk(xy(radial(p.a,15+((j+S.time*-.5+3)%3+3)%3*11.4)),3.3,'#fff',aqua)
+        }
+      })
+      if(mode==='water'){
+        zone(plots[0],13,aqua,'#49cde12b')
+        for(const b of S.buildings)if(b.type==='watertower'&&b.progress==null){
+          disk(xy(plots[b.id],2),6,'#184555',aqua,2)
+        }
+      }
+    }
+    if(mode==='people'||mode==='works'){
+      if(mode==='people')for(const b of c.arbors)zone(plots[b.id],17,aqua,'#4bdbff32')
+      for(const a of [...S.people,...S.clickers]){
+        if(!a.path?.length)continue
+        if(mode==='works'&&!(a.task||a.load||a.fetch||a.rig))continue
+        poly([a,...a.path],a.rig?'#ffc473ed':a.sick?red:a.load?'#72efeec9':'#f9e5bc66',a.rig?2.7:1.25,[3,4])
+      }
+      for(const b of S.buildings){
+        const p=plots[b.id]
+        if(mode==='people'){
+          const beds=shelterBeds(b)
+          if(beds)tag(p,b.occupants+'/'+beds,b.occupants>=beds?dim:mint,'building:'+b.id)
+          else if(b.type==='medical')tag(p,'+',b.fit?mint:red,'building:'+b.id)
+        }else if(b.progress!=null)tag(p,pc(b.progress),brass,'jobs')
+        else if(b.slots>0||b.assigned>0)tag(p,b.fit+'/'+b.slots,b.fit<b.slots?red:mint,'building:'+b.id)
+      }
+      if(mode==='people')for(const p of S.people){
+        const q=xy(p,1)
+        if(!q.visible)continue
+        const color=p.sick?red:p.fatigue>=50?brass:p.homeId==null?dim:mint
+        disk(q,p.star?6.8:p.sick?5.6:3.8,color,p.star?'#fff':'#160d0e',1.5)
+        this.hits.push({...q,r:17,action:'person:'+p.id})
+      }
+      if(mode==='works')for(const rig of S.clickers){
+        tag(rig,'C'+(rig.id+1),rig.broken?red:brass,'clicker:'+rig.id,Math.min(dot,13))
+      }
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import {Atlas,legend} from './atlas.js'
 import {stormIn} from './weather.js'
 import {goods,names} from './book.js'
 import {plots,sourceId,regions} from './land.js'
@@ -17,7 +18,7 @@ export class HUD{
     this.app=app
     this.root=el('hud')
     this.root.innerHTML=`
-      <div id="markers"></div>
+      <canvas id="mapInk" hidden></canvas><div id="markers"></div><div id="layers" class="plate" hidden></div>
       <div id="head">
         <button id="brand" class="plate" data-act="council" title="Valley charter"><span class="flag">${icon('well')}</span>
           <span><b>ALMOND VALLEY</b><small id="calendar"></small></span>
@@ -50,6 +51,7 @@ export class HUD{
     this.root.addEventListener('pointerdown',()=>{this.touched=true})
     for(const name of ['pointercancel','pointerup'])window.addEventListener(name,()=>{this.touched=false})
     this.pins=[]
+    this.atlas=new Atlas(el('mapInk'))
   }
   toast(text){
     clearTimeout(this.timeout)
@@ -101,6 +103,9 @@ export class HUD{
     }
     if(app.place&&!modal)put('placement',placement(app))
     if(modal)this.writePanel('dialog',dialog(app),app.modal())
+    el('layers').hidden=!app.layer||!!p||!!app.place||modal
+    if(!el('layers').hidden)put('layers',legend(app))
+    this.root.classList.toggle('surveying',!el('layers').hidden)
     this.markers()
   }
   writePanel(id,html,key){
@@ -122,18 +127,31 @@ export class HUD{
         if(p.r===33.5&&!S.tech.survey||p.outpost&&S.regions[p.zone].stage<2)continue
         if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,'plus','','build')
       }
+    }else if(!page&&this.app.layer){
+      const water=this.app.layer==='water'
+      if(water||this.app.layer==='land'){
+        for(const [i,r] of S.regions.entries()){
+          const id=sourceId(i),j=S.jobs.find(j=>j.id===id),b=c.byId(id)
+          const fault=r.stage>=2&&(r.integrity<40||r.stage===3&&b?.fit<2)
+          const label=j?fmt(100*j.done/j.work)+'%':
+            r.stage===3&&water?(r.integrity<=0?'Cut':(b?.delivery||0).toFixed(1)+' / day'):regions[i].name
+          add('district'+i,plots[id],2,'region:'+i,j?'build':r.stage?'water':'frontier',label,fault?'danger':'source')
+        }
+        if(water)add('plant',plots[0],2,'well','water',fmt(S.res.water)+' / '+c.cap('water'),'source')
+        else for(const j of S.jobs)if(j.zone==null)add('site'+j.uid,plots[j.id],2,'jobs','build',fmt(j.done/j.work*100)+'%','work')
+      }
     }else if(!page){
       const repair=S.jobs.find(j=>j.kind==='repair'&&j.id===0)
       if(S.hw.broken.turA&&!repair)add('west',{x:-5.5,z:2.5},7.6,'well','wrench','','danger')
       if(S.hw.broken.turB&&!repair)add('east',{x:5.5,z:2.5},7.6,'well','wrench','','danger')
       for(const j of S.jobs)add(j.uid,j.id===0?{x:j.part==='turB'?5:-5,z:3}:plots[j.id],j.id===0?7.8:5.9,'jobs','build',Math.floor(j.done/j.work*100)+'%','work')
-      if(S.tech.survey||this.app.scene.camera.preset==='map')for(const [i,r] of S.regions.entries()){
+      if(S.tech.survey&&this.app.camera.preset!=='home'&&!this.app.camera.follow)for(const [i,r] of S.regions.entries()){
         const id=sourceId(i)
         if(!S.jobs.some(j=>j.id===id)&&r.stage<3)add('s'+i,plots[id],5.8,'region:'+i,r.stage?'water':'frontier',regions[i].name,'source')
       }
       for(const b of S.buildings)if(b.progress==null&&b.fit<b.slots&&b.id)add('short'+b.id,plots[b.id],6.2,'building:'+b.id,'people','','work')
     }
-    const key=pins.map(p=>p.tag+'/'+p.label).join(',')
+    const key=pins.map(p=>p.tag+'/'+p.ico+'/'+p.label+'/'+p.kind).join(',')
     if(key===this.pinKey)return
     this.pinKey=key
     this.pins=pins
@@ -143,11 +161,15 @@ export class HUD{
   project(){
     if(this.reevaluate){this.reevaluate=false;this.refresh()}
     const camera=this.app.scene.camera
-    this.root.classList.toggle('surveying',camera.preset==='map')
+    this.atlas.draw(this.app)
     for(const p of this.pins){
       const pt=camera.project(p.p,p.y)
       const visible=pt.visible&&pt.y>(camera.h<=610&&camera.w>camera.h?55:camera.w<891?106:74)&&pt.y<camera.h-(this.app.place?145:camera.h<=610?61:90)
       p.dom.hidden=!visible
+      if(visible&&p.label){
+        const edge=Math.max(0,47-pt.x)-Math.max(0,47+pt.x-camera.w)
+        p.dom.lastElementChild.style.transform='translateX('+Math.round(edge)+'px)'
+      }
       if(visible)p.dom.style.transform='translate3d('+Math.round(pt.x-21)+'px,'+Math.round(pt.y-21)+'px,0)'
     }
   }
