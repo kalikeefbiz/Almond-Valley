@@ -361,7 +361,7 @@ export class View {
     this.camera.update(dt)
     this.dressing.detail(this.camera,this.lite)
     this.illuminate(S.hour,S.heat,S.dust)
-    this.sources.update(S,this.camera)
+    this.sources.update(S,this.camera,this.t)
     this.network.update(S,this.t)
     this.well.update(dt,S.machine)
     this.actors(S,dt,alpha)

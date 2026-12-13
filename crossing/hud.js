@@ -1,4 +1,4 @@
-import {operations,remaining} from './fields.js'
+import {operations,remaining,lineStaffed} from './fields.js'
 import {Atlas,legend} from './atlas.js'
 import {stormIn} from './weather.js'
 import {goods,names} from './book.js'
@@ -134,8 +134,8 @@ export class HUD{
     }
     if(place){
       for(const p of plots){
-        if(!p.id||c.byId(p.id)||p.source)continue
-        if(p.r===33.5&&!S.tech.survey||p.outpost&&S.regions[p.zone].stage<2)continue
+        if(!p.id||p.field||c.byId(p.id)||p.source)continue
+        if(p.outpost&&S.regions[p.zone].stage<2)continue
         if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,'plus','','build')
       }
     }else if(!page&&this.app.layer){
@@ -144,7 +144,7 @@ export class HUD{
       if(water||this.app.layer==='land'){
         for(const [i,r] of S.regions.entries()){
           const id=sourceId(i),j=S.jobs.find(j=>j.id===id),b=c.byId(id)
-          const fault=r.stage>=2&&(r.integrity<40||r.stage===3&&b?.fit<2)
+          const fault=r.stage>=2&&(r.integrity<40||r.stage===3&&!lineStaffed(c,b))
           const label=j?fmt(100*j.done/j.work)+'%':
             r.stage===3&&water?(r.integrity<=0?'Cut':(b?.delivery||0).toFixed(1)+' / day'):regions[i].name
           add('district'+i,plots[id],2,'region:'+i,j?'build':r.stage?'water':'frontier',label,fault?'danger':'source')

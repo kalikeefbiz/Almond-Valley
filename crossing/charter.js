@@ -1,6 +1,7 @@
+import {fieldOf,spent} from './fields.js'
 import {types,trades} from './book.js'
 import {nameOf,staff} from './people.js'
-import {regions,sourceId} from './land.js'
+import {regions,sourceId,springId} from './land.js'
 
 export const offices=[
   {key:'water',title:'Water & repairs',jobs:['heartwell','intake','utility','reclaim'],note:'Shield the pumps, assign tenders and order repairs.'},
@@ -78,7 +79,7 @@ export function convene(sim){
   if(can('stores')){
     for(const b of S.buildings){
       if(!b.slots)continue
-      if(b.type==='hunter'&&S.stocks.herd<65||b.type==='mine'&&S.stocks.metal<2||b.type==='fabrication'&&!S.frame){
+      if(b.type==='hunter'&&S.stocks.herd<65||b.fieldId!=null&&spent(S,fieldOf(sim,b.id))||b.type==='fabrication'&&!S.frame){
         b.slots=0
         log('stores','Returned the '+nameOf(b).toLowerCase()+' crew to the labor pool.',b.id)
       }
@@ -119,9 +120,11 @@ export function convene(sim){
   const order=['heartwell','intake','medical','farm','lumber','utility','workshop','station','market','reclaim','mine','fabrication','school']
   for(const type of order){
     const key=offices.find(d=>d.jobs.includes(type)).key
-    if(!can(key)||type==='mine'&&S.stocks.metal<2||type==='fabrication'&&!S.frame)continue
+    if(!can(key)||type==='fabrication'&&!S.frame)continue
     for(const b of S.buildings){
       if(b.type!==type||b.progress!=null||!S.spare||b.slots>=types[type].crew)continue
+      if(type==='intake'&&sim.byId(springId(sim.plot(b.id).zone))?.automated)continue
+      if(b.fieldId!=null&&spent(S,fieldOf(sim,b.id)))continue
       const before=b.slots
       sim.slots(b.id,before+S.spare)
       log(key,'Sent '+(b.slots-before)+' to the '+nameOf(b).toLowerCase()+' shift.',b.id)

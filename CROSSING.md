@@ -7,8 +7,9 @@
 ## Beyond the Ridge · v3 development checkpoint
 
 - **Playable on the branch** — Frontier → Deposits and Map → Sites locate five local deposits. Shifts repeat until reassignment or depletion. A Master contributes 6½ hands and needs manual recall. Coal feeds the boiler before emergency timber. Crews carry actual loads from deposits, farms and workshops to dedicated storage bins. Choose a delivery route in Freight. V2 saves keep their inventory, workers and orders.
-- **Checked** — phone-size touch pass, production build, 19 Crossing tests and a paid campaign reaching independence on day 71. The same first-day route delivered 22 coal with five workers, 29 with a Master, 44 with ten workers.
-- **Next** — powered field machinery, water haulage and technology branches, siting feedback, traversable outer basins with satellite logistics, final campaign and public release. The live link still runs v2.
+- **Automated works** — Research shows prerequisites, payoffs and follow-on studies. Block and tackle opens larger stores, belt saws, cutters and, with sounding rods, pumps. Open a deposit → Improve to build. Machines work until the bay fills. Send haulers, or run mains from a spring for hands-free supply.
+- **Checked** — phone-size touch pass, production build, 21 Crossing tests and a paid campaign reaching independence on day 71. The same first-day route delivered 22 coal with five workers, 29 with a Master, 44 with ten workers.
+- **Next** — siting feedback, traversable outer basins with satellite logistics, final campaign and public release. The live link still runs v2.
 
 ## Last public playable state
 

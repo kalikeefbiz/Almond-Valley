@@ -315,3 +315,59 @@ test('Ore stays in the load until delivered, full bins hold up work and releases
   assert.equal(d.S.scrap,scrap)
   assert.equal(d.byId(7).bins.metal,120)
 })
+
+test('Industry branches require their parent, machine bays stop at capacity, and only a hauler credits storage',async()=>{
+  const {buffer}=await import('../crossing/fields.js')
+  const c=new Crossing(),s=c.S
+  c.repair('turA')
+  assert(c.techBlock('borer').includes('Block and tackle'))
+  c.grant('parts',30)
+  assert(c.automate(53))
+  s.tech.winch=true;s.tech.borer=true
+  assert.equal(c.automate(53),'')
+  c.advance(70)
+  const f=c.byId(53),r=s.clickers[0]
+  assert(f.automated)
+  assert(Math.abs(f.bay-buffer(f))<1e-7)
+  assert(!f.assigned&&!f.delivered)
+  assert(Math.abs(s.stocks.coal-(186-f.bay))<1e-6)
+  const loaded=new Crossing(JSON.parse(c.serialize()))
+  assert.equal(loaded.byId(53).bay,f.bay)
+  assert.equal(c.postFrame(0,f.id),'')
+  for(let i=0;i<100&&!r.pack;i++){
+    if(s.incident)c.resolve(0)
+    c.step()
+  }
+  assert(r.pack&&r.pack.site===53&&r.pack.ready)
+  assert.equal(f.delivered,0)
+  const n=r.pack.n
+  c.postFrame(0,null)
+  c.advance(6)
+  assert.equal(f.delivered,n)
+  assert(!r.pack)
+  assert(f.bay>0)
+  assert(Math.abs(186-s.stocks.coal-f.bay-f.delivered)<1e-6)
+})
+test('A secured spring can supply a tanker before a pipeline and feed an intake autonomously afterwards',async()=>{
+  const {springId}=await import('../crossing/land.js')
+  const c=new Crossing(),s=c.S
+  s.regions[0]={stage:2,integrity:100}
+  c.index()
+  const id=springId(0),bank=c.byId(id)
+  c.repair('turA')
+  s.tech.survey=true;s.tech.pumps=true;s.tech.pipes=true
+  c.grant('parts',24);c.grant('metal',68)
+  assert.equal(c.automate(id),'')
+  c.advance(20)
+  assert(bank.bay>0&&bank.delivered===0)
+  assert.equal(c.postFrame(0,id),'')
+  c.advance(18)
+  assert(bank.delivered>0)
+  c.postFrame(0,null)
+  assert.equal(c.voyage(0),'')
+  c.advance(36)
+  assert.equal(c.byId(41).slots,0)
+  assert(c.byId(41).flow>0)
+  assert(c.byId(41).delivery>0)
+  assert.equal(bank.assigned,0)
+})

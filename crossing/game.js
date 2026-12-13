@@ -1,4 +1,4 @@
-import {initFields,linkCamps,beginHarvest,assignFrame} from './fields.js'
+import {initFields,linkCamps,beginHarvest,assignFrame,stepMachines,automate} from './fields.js'
 import {indexStores,changeStock} from './stores.js'
 import {charterState,mandate,intervene} from './charter.js'
 import {nextEvening,initiatives} from './life.js'
@@ -72,6 +72,7 @@ export class Crossing {
   onDuty(type){return this.S.buildings.reduce((a,b)=>b.type===type?a+b.labor/(types[type].crew||1):a,0)}
   shaded(b){return this.arbors.some(a=>range(plots[a.id],plots[b.id])<17)}
   cap(k){return this.capacity[k]||0}
+  automate(id){return automate(this,id)}
   postFrame(id,site){return assignFrame(this,id,site)}
   flow(k,v,destination){return changeStock(this,k,v,destination)}
   grant(k,v){return changeStock(this,k,v,null,false)}
@@ -151,6 +152,7 @@ export class Crossing {
     if(hour===8&&S.day%6===4)train(this)
     if(this.dirty||hour%.5===0){schedule(this);this.dirty=false}
     beginHarvest(this)
+    stepMachines(this,STEP)
     walk(this,STEP)
     works(this,STEP)
     utility(this,STEP)

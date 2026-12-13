@@ -1,3 +1,4 @@
+import {springBank,installModel} from './siteMachines.js'
 import * as T from 'three'
 import {G,PAL as P,setSeed} from '../src/models.js'
 import {randomStream} from './heartwell/asset/finishes.js'
@@ -133,6 +134,10 @@ const builders={herd:pronghorn,wood:timber,scrap:wreck}
 export function fieldModels(scene,mat){
   const models=new Map(),faces=[],roots=new Map()
   function geometry(kind){
+    if(kind==='spring'){
+      if(!models.has(kind))models.set(kind,[springBank()])
+      return models.get(kind)
+    }
     if(!models.has(kind)){
       const rnd=randomStream(7341+kind.length)
       setSeed(4149)
@@ -148,7 +153,7 @@ export function fieldModels(scene,mat){
     }
     return models.get(kind)
   }
-  return {faces,update(S,camera){
+  return {faces,update(S,camera,t){
     for(const root of faces)root.visible=false
     for(const f of S.fields){
       const p=plots[f.id]
@@ -165,8 +170,19 @@ export function fieldModels(scene,mat){
       }
       root.visible=camera.inView(p,9)
       if(!root.visible)continue
+      if(f.automated&&!root.userData.machine)root.userData.machine=installModel(root,f.kind,mat)
+      const machine=root.userData.machine
+      if(machine){
+        machine.rig.visible=!!f.automated
+        if(f.automated)machine.update(f,t)
+      }
+      if(f.kind==='spring')continue
       const level=clamp(remaining(S,f)/p.limit)
-      for(let i=1;i<=4;i++)root.children[i].visible=level>(i-1)*.25
+      for(let i=1;i<=4;i++){
+        const bank=root.children[i]
+        bank.visible=level>(i-1)*.25
+        bank.position.z=f.automated?-2.55:0
+      }
     }
   }}
 }

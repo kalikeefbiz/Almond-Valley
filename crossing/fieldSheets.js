@@ -1,8 +1,8 @@
-import {goods,types,rigs} from './book.js'
-import {plots,roadDistance} from './land.js'
+import {goods,types,rigs,studies} from './book.js'
+import {plots,roadDistance,regions} from './land.js'
 import {capacity,available,storeName,storesNear} from './stores.js'
-import {operations,masterHands,remaining,fieldPosts,campAt,crewAt,framesAt,faceBonus,shiftOpen,haulTo,manifest,roomFor} from './fields.js'
-import {icon,portrait,fmt,pc,btn,tile,row,line,action,actions,option,meter,stats,h,small} from './widgets.js'
+import {operations,machines,pipeFeeds,spent,machineRate,buffer,masterHands,remaining,fieldPosts,campAt,crewAt,framesAt,faceBonus,shiftOpen,haulTo,manifest,roomFor} from './fields.js'
+import {icon,portrait,fmt,pc,btn,tile,row,line,action,actions,option,meter,stats,h,small,cost,toggle} from './widgets.js'
 
 const carriers=c=>[...c.S.people,...c.S.clickers].filter(a=>a.pack)
 const identity=p=>p.name||'Clicker '+(p.id+1)
@@ -11,8 +11,8 @@ const badge=n=>Number(n.toFixed(1))
 export function fieldLink(c,f){
   const op=operations[f.kind],workers=crewAt(c,f),rigs=framesAt(c,f)
   const left=remaining(c.S,f)
-  const detail=f.automated?'Powered · '+fmt(f.bay)+' waiting':workers.length?workers.length+' on shift':'No crew'
-  return row('field:'+f.id,'<b>'+f.name+'</b><small>'+op.name+' · '+detail+(rigs.length?' · '+rigs.length+' Clicker':'')+'</small>',icon(op.key),left?fmt(left):'Spent')
+  const detail=f.automated?f.motor+' · '+fmt(f.bay)+' ready':workers.length?workers.length+' on shift':'No crew'
+  return row('field:'+f.id,'<b>'+f.name+'</b><small>'+op.name+' · '+detail+(rigs.length?' · '+rigs.length+' Clicker':'')+'</small>',icon(op.key),spent(c.S,f)?'Spent':fmt(left))
 }
 export function fieldsList(app){
   const {c,S}=app
@@ -59,36 +59,57 @@ export function freightPicker(c,b,k){
 export function recall(r){
   return option('postFrame:'+r.id+':free','Recall Master '+(r.id+1),'Finish any load and return to construction.','fleet',true)
 }
+function install(c,f){
+  const spec=machines[f.kind]
+  if(!spec)return ''
+  const job=c.S.jobs.find(j=>j.kind==='machine'&&j.id===f.id)
+  if(job)return row('jobs','<b>Installing '+spec.name.toLowerCase()+'</b>'+meter(job.done/job.work),icon('parts'),pc(job.done/job.work))
+  const {name,tech}=spec,ready=c.S.tech[tech]
+  const amount=badge(machineRate(c,f)),live=pipeFeeds(c.S,f)
+  let text=h(name)+(f.automated?stats(['Output / day',amount],['Bay',badge(f.bay)+' / '+buffer(f)],['Drive',f.motor])+toggle('motor:'+f.id,'Run automatically','Uses steam from either working turbine.',!f.paused):
+    small('Up to '+amount+' '+operations[f.kind].name.toLowerCase()+' per day without a crew. '+buffer(f)+' fit in the loading bay.'))
+  if(!f.automated&&spent(c.S,f)&&f.kind!=='wood')return text+small('This site is exhausted.')
+  if(!f.automated){
+    text+=cost(spec.cost,c.S)
+    text+=ready?option('install:'+f.id,'Install here',c.shortage(spec.cost)||spec.work+' hours of construction.','build',true):
+      option('study:'+tech,'Study '+studies[tech].name,'Unlock this machine at the workshop.','research',true)
+  }
+  return text+small(live?'The pressure main feeds the Heartwell. Recall extra haulers when ready.':'Workers and Clickers collect loads. The machine stops when the bay fills.')
+}
 export function deposit(app,f){
   const {c,S,page}=app,op=operations[f.kind],left=remaining(S,f)
   const copies=framesAt(c,f),crew=crewAt(c,f),posts=fieldPosts(c,f),camp=campAt(c,f)
   if(page.tab==='Freight')return freightPicker(c,f,op.key)
   if(page.tab==='Improve'){
-    let str=''
+    let str=install(c,f)
     if(camp)str+=option('building:'+camp.id,types[camp.type].name+' · '+camp.id,'All extraction here gains '+pc(faceBonus(c,f)-1)+'.','build')
     else if(op.works)str+=option('plan:'+op.works,'Build a '+types[op.works].name.toLowerCase(),'Equip workers and Clickers here. +25% extraction.','build')
-    else str+=small('No further upgrades for this site.')
+    else if(!machines[f.kind])str+=small('No further upgrades for this site.')
     return str
   }
   const slots=posts.reduce((n,b)=>n+b.slots,0)
   const carried=carriers(c).reduce((n,a)=>a.pack.site===f.id?n+a.pack.n:n,0)
   const vacant=slots-crew.length,fit=crew.filter(p=>!p.sick).length
-  let text=stats(['Remaining',fmt(left)],['In transit',badge(carried)],['Delivered',fmt(f.delivered)])
-  if(!left&&!f.bay)text+=small('Exhausted. The shift is released.'+(copies.length?' Recall the Clicker below.':''))
+  let text=stats([f.kind==='spring'?'Spring':'Remaining',fmt(left)],['In transit',badge(carried)],['Delivered',fmt(f.delivered)])
+  if(f.automated)text+=row('tab:Improve','<b>'+machines[f.kind].name+' · '+f.motor+'</b>'+meter(f.bay/buffer(f)),icon('parts'),badge(f.bay)+' / '+buffer(f))
+  if(spent(S,f))text+=small('Exhausted. The shift is released.'+(copies.length?' Recall the Clicker below.':''))
   else{
-    text+='<div class="row"><span class="grow"><b>Daily shift · '+fit+' fit</b><small>'+S.spare+' free builders · '+f.here+' here</small></span>'+
+    text+='<div class="row"><span class="grow"><b>'+(f.automated?'Haulers':'Daily shift')+' · '+fit+' fit</b><small>'+S.spare+' free builders · '+f.here+' here</small></span>'+
       tile('crew:'+f.id+':-1','minus','Remove worker from shift')+'<b>'+slots+'</b>'+tile('crew:'+f.id+':1','plus','Add worker to shift')+'</div>'
     if(vacant)text+=option('people:Shifts',vacant+' open posts','Release workers or reassign a resident.','people')
+    else if(f.automated)text+=small(pipeFeeds(S,f)?'Main connected. Extra haulers are optional.':'Only hauling needs a crew. Choose settlers or a Master.')
     else text+=small((S.policy.long?'05–21':'06–18')+' · '+(roomFor(c,op.key)<.001?'Storage full':!shiftOpen(S)?'Off duty':!crew.length&&!copies.length?'Open':op.verb)+' · '+badge(op.rate*faceBonus(c,f))+' per hand / h')
   }
   for(const r of copies)text+=r.fieldId!=null?recall(r):option('clicker:'+r.id,rigs[r.rig].name+' '+(r.id+1),'Change rig in Fleet.','fleet')
-  if(op.tool&&(left||f.bay)){
+  if(op.tool&&!spent(S,f)){
     const free=S.clickers.filter(r=>r.rig==='master'&&r.fieldId==null&&!r.broken)
     const assigned=S.clickers.find(r=>r.rig==='master'&&r.fieldId!=null)
-    if(free.length)for(const r of free)text+=option('postFrame:'+r.id+':'+f.id,'Post Master '+(r.id+1),masterHands+' hands. No building until recalled.','fleet',true)
+    if(free.length)for(const r of free)text+=option('postFrame:'+r.id+':'+f.id,'Post Master '+(r.id+1),(f.automated?'Hauls freight':masterHands+' hands')+'. No building until recalled.','fleet',true)
     else if(!copies.length)text+=option(assigned?'clicker:'+assigned.id:'fleet',assigned?'Master posted to '+c.byId(assigned.fieldId).name:'No free Master','Manage Clickers in Fleet.','fleet')
   }
   text+=actions(action('locate:field:'+f.id,'Watch',false,'focus'),action('tab:Freight','To '+storeName(c.byId(haulTo(c,f)))))
+  if(machines[f.kind]&&!f.automated)text+=row('tab:Improve','<b>'+machines[f.kind].name+'</b><small>Automate this site</small>',icon('parts'))
+  if(f.kind==='spring')text+=row('region:'+plots[f.id].zone,'<b>'+regions[plots[f.id].zone].name+'</b><small>Supply and pressure main</small>',icon('water'))
   if(crew.length||copies.length)text+=h('Assigned here')+copies.map(r=>row('clicker:'+r.id,'<b>'+identity(r)+'</b><small>'+r.note+'</small>',icon('fleet'))).join('')+crew.map(p=>row('person:'+p.id,'<b>'+p.name+'</b><small>'+p.observedNote+'</small>',portrait(p.modelIndex))).join('')
   return text
 }

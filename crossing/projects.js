@@ -1,7 +1,7 @@
 import {capacity,loadSize} from './stores.js'
-import {fieldOf,remaining} from './fields.js'
+import {fieldOf,spent,pipeFeeds} from './fields.js'
 import {discovery,openRoad,frontierOffer,reinforced} from './frontier.js'
-import {clamp,plots,sourceId,regions} from './land.js'
+import {clamp,plots,springId,sourceId,regions} from './land.js'
 import {trades,types,goods,studies,patchCost,expeditionCost,claimCost,pipeCost,frameCost,jobNames,rigs} from './book.js'
 import {nameOf,staff,schedule} from './people.js'
 
@@ -47,9 +47,8 @@ export const campaigns={
   canBuild(type,id){
     const p=plots[id],def=types[type]
     if(!def?.group)return 'Use the water map for sources.'
-    if(!p||p.source||this.byId(id))return 'Site occupied'
+    if(!p||p.field||p.source||this.byId(id))return 'Site occupied'
     if(p.outpost&&this.S.regions[p.zone].stage<2)return 'Secure this district first.'
-    if(p.r>25&&p.r<40&&!this.S.tech.survey)return 'Survey the outer ring with Sounding rod.'
     if(def.tech&&!this.S.tech[def.tech])return 'Research '+studies[def.tech].name
     if(['station','office','fabrication'].includes(type)&&this.S.buildings.some(b=>b.type===type))return 'Already placed'
     return this.shortage(def.cost)
@@ -68,6 +67,7 @@ export const campaigns={
     const b=this.byId(id)
     if(!b||b.progress!=null)return null
     const home=b.type==='frontier'
+    if(b.type==='warehouse'&&b.lv===1)return {tech:'winch',name:'Freight loft',text:'Double every bin in this storehouse.',cost:{wood:24,metal:9,parts:2},work:28}
     if(home&&b.lv===1)return {tech:'insulation',name:'Cooled home',text:'7 beds. Half the heat stress.',cost:{wood:20,metal:8,parts:2},work:22}
     if(home&&b.lv===2)return {tech:'commons',name:'Valley house',text:'9 beds. Strongest thermal protection.',cost:{wood:34,metal:14,parts:4},work:32}
     if(b.lv===1&&['farm','mine','hunter','workshop','medical','lumber','intake'].includes(b.type)){
@@ -149,8 +149,9 @@ export const campaigns={
   slots(id,count) {
     const b=this.byId(id)
     if(!b||!types[b.type].crew)return 'Choose a workplace'
+    if(b.type==='intake'&&count>0&&this.byId(springId(plots[id].zone))?.automated)return 'Automatic pump needs no tenders'
     const field=fieldOf(this,id)
-    if(count>0&&field&&!remaining(this.S,field)&&!field.bay)return 'Deposit exhausted'
+    if(count>0&&field&&spent(this.S,field))return 'Deposit exhausted'
     b.slots=clamp(count,0,types[b.type].crew)
     this.dirty=true
     staff(this)
@@ -161,8 +162,9 @@ export const campaigns={
     if(!p||p.sick)return 'Worker is off sick'
     if(id!==null){
       if(!b||b.progress!=null||!types[b.type].crew||types[b.type].crew<=b.assigned)return 'Post is full'
+      if(b.type==='intake'&&this.byId(springId(plots[id].zone))?.automated)return 'Automatic pump needs no tenders'
       const f=fieldOf(this,id)
-      if(f&&!remaining(this.S,f)&&!f.bay)return 'Deposit exhausted'
+      if(f&&spent(this.S,f))return 'Deposit exhausted'
       if(b.assigned>=b.slots)b.slots++
     }
     const old=this.byId(p.post)
@@ -250,6 +252,12 @@ export const campaigns={
         const c=S.clickers[Number(j.part)]
         c.cond=100;c.broken=false
       }
+    }else if(j.kind==='machine'){
+      Object.assign(b,{automated:true,bay:0,paused:false,motor:'Ready'})
+      for(const p of S.people)if(p.pack?.site===b.id)p.pack.ready=true
+      for(const r of S.clickers)if(r.pack?.site===b.id)r.pack.ready=true
+      if(pipeFeeds(S,b))this.byId(sourceId(plots[b.id].zone)).slots=0
+      note=b.name+' automated. '+(pipeFeeds(S,b)?'The main is self-fed.':'Crews now haul from the loading bay.')
     }else if(j.kind==='clean'){
       S.hw.clog=0;note='The crew cleared the screens.'
     }else if(j.kind==='well')S.hw.lv[j.part]++
@@ -263,9 +271,11 @@ export const campaigns={
       if(j.kind==='scout')note=discovery(this,j)
       if(j.kind==='claim')note=openRoad(this,j)
       if(j.kind==='connect'){
-        S.buildings.push(structure('intake',j.id))
+        const bank=this.byId(springId(j.zone)),intake=structure('intake',j.id)
+        if(bank?.automated)intake.slots=0
+        S.buildings.push(intake)
         this.trust(6)
-        note=def.source+' connected. Two tenders needed.'
+        note=def.source+(intake.slots?' connected. Two tenders needed.':' connected. Pump feeding the main.')
       }
     }
     this.log(note,'good',j.id)

@@ -1,4 +1,4 @@
-import {haulTo,operations} from './fields.js'
+import {haulTo,operations,lineStaffed} from './fields.js'
 import {plots,sourceId,radial,TAU,route,door} from './land.js'
 import {btn,icon,fmt,pc} from './widgets.js'
 import {shelterBeds} from './people.js'
@@ -111,7 +111,7 @@ export class Atlas {
       S.regions.forEach((r,i)=>{
         const id=sourceId(i),p=plots[id],b=c.byId(id)
         const link=mode==='land'?r.stage>=2:r.stage===3
-        const color=!link?dim:r.integrity<40?red:mode==='land'?brass:b?.fit===2?aqua:brass
+        const color=!link?dim:r.integrity<40?red:mode==='land'?brass:lineStaffed(c,b)?aqua:brass
         const road=[radial(p.a,13.5),radial(p.a,51)]
         poly(road,'#181314b8',link?8:4)
         poly(road,color,link?3.2:1.6,link?[]:[4,6])

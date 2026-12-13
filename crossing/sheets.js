@@ -1,4 +1,5 @@
-import {operations,remaining,rigField,fieldOf,bayCapacity} from './fields.js'
+import {tree,unlocks} from './research.js'
+import {operations,rigField,fieldOf,bayCapacity} from './fields.js'
 import {storeName} from './stores.js'
 import {deposit,fieldsList,storeBins,warehouses,freightPicker,fieldLink,recall} from './fieldSheets.js'
 import {offices} from './charter.js'
@@ -7,7 +8,7 @@ import {story} from './life.js'
 import {types,goods,names,buildTypes,studies,rigs,trades,patchCost,pipeCost,claimCost,expeditionCost,frameCost} from './book.js'
 import {nameOf,role,skills,shelterBeds} from './people.js'
 import {parts,partLabel,extras} from './projects.js'
-import {plots,regions,sourceId,range} from './land.js'
+import {plots,regions,springId,sourceId,range} from './land.js'
 import {outlookSheet} from './forecast.js'
 import {incident} from './incidents.js'
 import {net} from './adviser.js'
@@ -23,17 +24,12 @@ const pending=(c,id)=>c.S.jobs.filter(j=>j.id===id).map(j=>row('jobs',strong(j.l
 const face=(p,trace=true)=>row('person:'+p.id,strong((p.star?'★ ':'')+p.name)+sub(trace?p.observedNote:role(p)),portrait(p.modelIndex),p.sick?icon('medical'):'')
 const staffer=(b,c)=>{
   const max=types[b.type].crew
+  if(b.type==='intake'&&c.byId(springId(plots[b.id].zone))?.automated)return small('Automatic pump · no tenders required.')
   if(!max)return ''
   const S=c.S
   return '<div class="row"><span class="grow">'+strong('Shift · '+b.fit+' / '+max)+sub(b.here+' on site · '+S.spare+' free builders')+'</span>'+
     tile('slots:'+b.id+':-1','minus','Release worker')+strong(b.slots)+tile('slots:'+b.id+':1','plus','Assign worker')+'</div>'+
     (b.fit<b.slots?need(b.assigned<b.slots?'A post is open. Release workers at another site.':'Someone on this shift is sick.'):'')
-}
-const studyItem=(key,S,c)=>{
-  const t=studies[key],done=S.tech[key],current=S.study?.key===key
-  const issue=c.techBlock(key)
-  return row('study:'+key,strong(t.name)+(done?sub('Discovered'):current?meter(S.study.done/t.hours):issue?.startsWith('First')?sub(issue):cost(t.cost,S)),
-    icon(done?'check':current?'clock':'research'),done?'':Math.ceil(t.hours/36*10)/10+'d')
 }
 const use=(app,title,detail,buttons)=>header('Confirm order',title,icon('alert'),false,false)+'<div class="scroll">'+para(detail)+buttons+'</div>'
 
@@ -113,7 +109,7 @@ function deed(app) {
   if(b.bins)str+=storeBins(c,b)
   if(b.breach)str+=need('Broken fence. Leave two free builders and an empty queue at 07:00 to salvage the rails.')
   if(b.type==='market'&&b.fit)str+=line('Trimmings for a free supper',fmt(S.gleanings||0)+' / '+Math.ceil(S.people.length/2))
-  if(b.type==='intake')str+=actions(action('region:'+plots[b.id].zone,'Crossing and outpost',false,'frontier'))+stats(['Buffer',fmt(b.tank||0)],['Available / day',fmt(b.flow||0)],['To plant / day',fmt(b.delivery||0)])
+  if(b.type==='intake')str+=fieldLink(c,c.byId(springId(plots[b.id].zone)))+actions(action('region:'+plots[b.id].zone,'Crossing and outpost',false,'frontier'))+stats(['Buffer',fmt(b.tank||0)],['Available / day',fmt(b.flow||0)],['To plant / day',fmt(b.delivery||0)])
   if(b.type==='station')str+=actions(action('trade','Rail contract',true,'rail'))
   if(b.type==='workshop'||b.type==='school')str+=actions(action('research','Research',true,'research'))
   if(b.type==='market')str+=S.supper>S.time-3.5?need(S.supper>S.time?'Tables reserved for 18:00.':'Supper is being served.'):task('supper','Set a common table',{food:Math.ceil(S.people.length*.5),water:Math.ceil(S.people.length*.25)},S,'18:00 · Guests gain trust and recover from fatigue. Regular shifts only.',true)
@@ -136,6 +132,7 @@ function roster(app) {
   }else if(tag==='Shifts'){
     body+=actions(action('frontier','Deposit shifts',false,'metal'),action('fleet','Fleet',false,'fleet'))+small(S.spare+' free to build · '+S.unfilled+' vacant or sick. Lower slots to free up workers. Tap a workplace to find it.')
     for(const b of c.posts.filter(b=>types[b.type].crew&&b.progress==null)){
+      if(b.type==='intake'&&c.byId(springId(plots[b.id].zone))?.automated)continue
       body+='<div class="row">'+btn(b.id?'building:'+b.id:'well',icon(operations[b.kind]?.key||symbol[b.type])+strong(nameOf(b)),'grow')+
         tile('slots:'+b.id+':-1','minus','Release from '+nameOf(b))+strong(b.fit+'/'+b.slots)+tile('slots:'+b.id+':1','plus','Assign to '+nameOf(b))+'</div>'
     }
@@ -161,12 +158,12 @@ function region(app){
   const walker=S.people.find(p=>p.load?.zone===i||p.fetch?.zone===i||(order&&p.task===order.uid))
   const rig=S.clickers.find(m=>!m.broken&&(m.load?.zone===i||m.task==='cache'+i||(order&&m.task==='job'+order.uid)))
   if(order)str+=pending(c,id)
-  else if(stage===3)str+=option('building:'+id,'Manage intake','Check tending shifts and pressure.','water')
+  else if(stage===3)str+=option('building:'+id,'Manage intake',c.byId(springId(i))?.automated?'Automatic pump · check pressure.':'Check tending shifts and pressure.','water')
   else {
     const tech=stage===0?'survey':stage===2?'pipes':null
     if(tech&&!S.tech[tech])str+=option('study:'+tech,'Research '+studies[tech].name,'Required to proceed.','research',true)
     else str+=task('voyage:'+i,['Send surveyors','Secure · timber crossing','Run pressure main'][stage],[expeditionCost,claimCost,pipeCost][stage],S,
-      ['Send free builders or a Clicker to the rim.','A quick route. Vulnerable to dust.','Connect to the Heartwell. Needs two tenders.'][stage],true)
+      ['Send free builders or a Clicker to the rim.','A quick route. Vulnerable to dust.',c.byId(springId(i))?.automated?'Self-fed by your pump.':'Connect to the Heartwell. Needs two tenders.'][stage],true)
     if(stage===1)str+=task('voyage:'+i+':raised','Secure · reinforced crossing',reinforced,S,'Takes longer. Resists 71% of storm damage.')
   }
   if(walker||rig)str+=actions(...[
@@ -174,9 +171,10 @@ function region(app){
     rig&&action('watch:'+rig.id,'Follow Clicker '+(rig.id+1),false,'focus')
   ].filter(Boolean))
   if(stage>=2){
+    str+=fieldLink(c,c.byId(springId(i)))
     str+=h(district.crossing+(r.raised?' · Reinforced':''))+meter(r.integrity/100,r.integrity<40?'warn':'ok')
     str+=line(r.integrity<=0?'Route closed':r.integrity<40?'Low pressure':'Road open',fmt(r.integrity)+'%')
-    str+=small((r.delivered||0)+' raw materials delivered. Builders and Clickers haul when town supplies run low.')
+    str+=small('Spring water can travel by carrier or through a pressure main.')
     if(!order&&r.integrity<96)str+=task('mend:'+i,'Repair crossing',mendCost,S)
     if(!order&&!r.raised)str+=task('mend:'+i+':raised','Reinforce crossing',reinforced,S)
     str+=h(r.hamlet?'Satellite settlement':'Frontier sites')+small(r.hamlet?'Settled · +20% flow. The road wears more slowly.':'Pair a staffed workplace with an occupied home for 20% more flow and a stronger route.')
@@ -418,9 +416,7 @@ export function sheet(app) {
     }
     case 'research':{
       strap='Workshop · '+Object.keys(S.tech).length+' / '+Object.keys(studies).length
-      text=S.study?box(studyItem(S.study.key,S,c)):small('Engineers pause parts production during research. Estimates assume three engineers on a regular shift.')
-      text+=Object.entries(studies).filter(([k,v])=>v.branch===p.tab&&k!==S.study?.key).map(([k])=>studyItem(k,S,c)).join('')
-      if(p.tab==='Council')text+=actions(action('council','Victory conditions'))
+      text=tree(c,p.tab)
       break
     }
     case 'study':{
@@ -437,6 +433,7 @@ export function sheet(app) {
         if(!issue)text+=actions(action('begin:'+p.id,'Begin research',true,'research'))
         if(S.study)text+=actions(action('study:'+S.study.key,'Current research'))
       }
+      text+=unlocks(c,p.id)
       break
     }
     case 'council':text=council(app);break

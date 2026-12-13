@@ -1,6 +1,6 @@
-import {workFieldRig,bayCapacity} from './fields.js'
+import {workFieldRig,bayCapacity,pipeFeeds} from './fields.js'
 import {unload,depot,maintain,supplyLabel,lineEfficiency} from './frontier.js'
-import {sourceId,clamp,route,door,move,radial,regions} from './land.js'
+import {springId,clamp,route,door,move,radial,regions} from './land.js'
 import {parts,clicker,partLabel} from './projects.js'
 import {types,studies,rigs} from './book.js'
 
@@ -156,9 +156,17 @@ export function utility(sim,dt) {
     if(b.type!=='intake')continue
     const zone=sim.plot(b.id).zone,def=regions[zone]
     const mult=lineEfficiency(S.regions[zone])
-    b.output=def.water*mult*b.labor/12/2*(b.lv===1?1:1.4)
+    const r=S.regions[zone],bank=sim.byId(springId(zone))
+    const automated=bank?.automated
+    const supply=automated?bank.bay:r.head
+    const speed=automated?(pipeFeeds(S,bank)?1/24:0):b.labor/24
+    // Both the loading bank and the intake draw from the same spring.
+    const amount=Math.max(0,Math.min(supply,def.water*mult*speed*(b.lv===1?1:1.4)*dt,def.water*1.5-(b.tank||0)))
+    if(automated)bank.bay-=amount
+    else r.head-=amount
+    b.output=amount/dt
     // The header tank fills on the day shift and keeps gravity-feeding the
-    // line overnight. If pressure backs up, the small tank can spill over.
+    // line overnight. A full tank cuts the pumps out.
     b.tank=Math.min(def.water*1.5,(b.tank||0)+b.output*dt)
     b.flow=Math.min(b.tank*24/dt,def.water*mult*(b.lv===1?1:1.4))
     edge+=b.flow
@@ -221,8 +229,9 @@ export function industry(sim,dt){
     }
     if(b.type==='farm'){
       const irrigated=S.tech.irrigation
-      amount*=1-S.heat*(irrigated?.035:.18)
-      const wet=(irrigated?.234:.47)*(1+S.heat*.38)
+      const seeds=S.tech.terraces?1.22:1
+      amount=Math.min(bayCapacity(b)-(b.bay||0),amount*seeds*(1-S.heat*(irrigated?.035:.18)))
+      const wet=(irrigated?.234:.47)*(1+S.heat*.38)/seeds
       const floor=S.people.length*(S.policy.ration?.82:.18)
       amount=Math.min(amount,Math.max(0,S.res.water-floor)/wet)
       sim.flow('water',-amount*wet)

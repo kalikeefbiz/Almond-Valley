@@ -21,7 +21,7 @@ const inspect=['field','bins','building','person','well','region','clicker']
 const pages=['field','bins','freight','build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
 const tabbed=['build','people','well','research','frontier']
 const camLost=(p,S)=>p&&!S.people.includes(p)&&!S.clickers.includes(p)
-const parse=x=>/^\d+$/.test(x)?Number(x):x
+const parse=x=>/^-?\d+$/.test(x)?Number(x):x
 class Game {
   constructor(){
     this.c=resume()
@@ -94,9 +94,8 @@ class Game {
     if(!hit){this.scene.select(null);this.camera.follow=null;this.hud.refresh();return}
     if(hit.kind==='plot'){
       const p=plots[hit.id]
-      if(p.field)return this.command('field:'+p.id)
+      if(p.field)return this.command(this.c.byId(p.id)?'field:'+p.id:'region:'+p.zone)
       if(p.source||p.outpost&&this.S.regions[p.zone].stage<2)return this.command('region:'+p.zone)
-      if(p.r===33.5&&!this.S.tech.survey)return this.command('study:survey')
       if(this.c.byId(hit.id))return this.command('building:'+hit.id)
       this.command('build')
       this.page.plot=hit.id
@@ -211,7 +210,7 @@ class Game {
         this.clear();this.place={type:a,id}
         if(id!=null)this.choose(id)
         else {
-          const radius=S.regions.some(r=>r.stage>=2)?50:S.tech.survey?37:26
+          const radius=S.regions.some(r=>r.stage>=2)?50:37
           const half=Math.max(86,Math.min(cam.w*.427,cam.h*.5-156))
           cam.focus({x:0,z:0},Math.min(298,radius*cam.h/(2*half*Math.tan(cam.cam.fov*Math.PI/360))),0,0,1.45)
         }
@@ -231,6 +230,11 @@ class Game {
       case 'overdrive':S.hw.overdrive=!S.hw.overdrive;order('',S.hw.overdrive?'Overdrive · heavy wear':'Normal pressure',false);break
       case 'slots':order(c.slots(a,c.byId(a).slots+b),'',false);break
       case 'crew':order(adjustCrew(c,a,b),'',false);break
+      case 'install':order(c.automate(a),'Installation ordered');break
+      case 'motor':{
+        const f=c.byId(a)
+        f.paused=!f.paused;order('',f.paused?'Motor stopped':'Motor engaged',false);break
+      }
       case 'postFrame':order(c.postFrame(a,b==='free'?null:b),b==='free'?'Returning to construction':'Master assigned to '+c.byId(b).name,false);break
       case 'destination':{
         const site=c.byId(a),key=operations[site.kind]?.key||types[site.type].resource

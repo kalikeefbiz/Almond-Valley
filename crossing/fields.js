@@ -1,5 +1,5 @@
 import {chooseStore,storeName} from './stores.js'
-import {plots,localFields,door,radial,range} from './land.js'
+import {plots,localFields,springId,sourceId,regions,door,radial,range} from './land.js'
 import {goods} from './book.js'
 
 // Production per worker-hour at the face. A Master has the same shift and
@@ -11,6 +11,7 @@ export const operations={
   metal:{key:'metal',name:'Iron',role:'Miner',verb:'Cutting iron',rate:.655,tool:'excavation',works:'mine'},
   wood:{key:'wood',name:'Timber',role:'Cutter',verb:'Felling junipers',rate:.885,tool:'harvesting',works:'lumber'},
   herd:{key:'food',name:'Game',role:'Hunter',verb:'Gathering game',rate:.80,works:'hunter'},
+  spring:{key:'water',name:'Water',role:'Water carrier',verb:'Drawing water',rate:1.39,tool:'hauling'},
   scrap:{key:'metal',name:'Salvage',role:'Salvager',verb:'Recovering scrap',rate:.56,tool:'hauling'}
 }
 export const worksAt=type=>['mine','hunter','lumber'].includes(type)
@@ -27,11 +28,15 @@ export function initFields(S){
 }
 export function remaining(S,f){
   if(!f)return 0
+  if(f.kind==='spring')return S.regions[plots[f.id].zone].head
   if(f.kind==='scrap')return S.scrap
   return S.stocks[f.kind]
 }
 function deduct(S,f,amount){
-  if(f.kind==='scrap')S.scrap=Math.max(0,S.scrap-amount)
+  if(f.kind==='spring'){
+    const r=S.regions[plots[f.id].zone]
+    r.head=Math.max(0,r.head-amount)
+  }else if(f.kind==='scrap')S.scrap=Math.max(0,S.scrap-amount)
   else S.stocks[f.kind]=Math.max(0,S.stocks[f.kind]-amount)
 }
 export function nearby(S,type,id,limit=reach){
@@ -39,6 +44,11 @@ export function nearby(S,type,id,limit=reach){
     .sort((a,b)=>range(plots[a.id],plots[id])-range(plots[b.id],plots[id]))[0]
 }
 export function linkCamps(S){
+  for(const [zone,r] of S.regions.entries())if(r.stage>=2){
+    const id=springId(zone)
+    r.head??=plots[id].limit
+    if(!S.fields.some(f=>f.id===id))S.fields.push(makeField(id))
+  }
   for(const b of S.buildings)if(worksAt(b.type)&&b.fieldId==null){
     const field=nearby(S,b.type,b.id)||nearby(S,b.type,b.id,Infinity)
     if(field)b.fieldId=field.id
@@ -95,9 +105,94 @@ export function beginHarvest(sim){
 export function haulDue(sim,a,f){
   return a.pack&&(a.pack.ready||f?.id!==a.pack.site||!shiftOpen(sim.S)||remaining(sim.S,f)<=0||hasRoom(sim,f)<.001)
 }
+export function spent(S,f){
+  return f.kind!=='spring'&&remaining(S,f)<1e-7&&!(f.bay>1e-7)
+}
+export function releaseSpent(sim,f){
+  const S=sim.S
+  if(!spent(S,f)||f.released)return
+  f.released=true
+  f.slots=0
+  for(const b of S.buildings)if(b.fieldId===f.id)b.slots=0
+  for(const p of crewAt(sim,f)){
+    p.post=null
+    if(p.pack)p.pack.ready=true
+    sim.memory(p,'Worked the last shift at '+f.name+'.')
+  }
+  sim.log(f.name+' depleted. Crew released.'+(framesAt(sim,f).length?' Recall the Clicker.':''),'warn',f.id)
+  sim.dirty=true
+}
+export const machines={
+  wood:{name:'Lumber mill',tech:'mill',cost:{wood:29,metal:18,parts:5},work:51,rate:18},
+  coal:{name:'Coal mine',tech:'borer',cost:{wood:25,metal:21,parts:6},work:59,rate:14},
+  metal:{name:'Iron mine',tech:'borer',cost:{wood:25,metal:21,parts:6},work:59,rate:15},
+  spring:{name:'Automatic pump',tech:'pumps',cost:{wood:18,metal:16,parts:5},work:44}
+}
+export function machineRate(sim,f){
+  const def=machines[f.kind]
+  if(!def)return 0
+  if(f.kind==='spring'){
+    const i=plots[f.id].zone
+    return regions[i].water*(sim.byId(sourceId(i))?.lv===2?1.4:1)
+  }
+  return def.rate*faceBonus(sim,f)
+}
+export const buffer=f=>f.kind==='spring'?Math.ceil(plots[f.id].limit):machines[f.kind].rate*2
+export const loadFactor=S=>S.tech.winch?1.4:1
+export function automate(sim,id){
+  const f=sim.byId(id),def=machines[f?.kind]
+  if(f?.type!=='field'||!def)return 'No machine for this site'
+  if(spent(sim.S,f)&&f.kind!=='wood')return 'Deposit exhausted'
+  if(f.automated||sim.S.jobs.some(j=>j.id===id))return 'Machine already installed or ordered'
+  if(!sim.S.tech[def.tech])return 'Research this machinery first'
+  return sim.createJob('machine',id,'Install '+def.name.toLowerCase(),def.cost,def.work)
+}
+export function pipeFeeds(S,f){
+  return f.kind==='spring'&&f.automated&&S.regions[plots[f.id].zone].stage===3&&!f.haulOnly
+}
+export function lineStaffed(sim,b){
+  if(!b||b.type!=='intake')return false
+  const pump=sim.byId(springId(plots[b.id].zone))
+  return pump?.automated?pipeFeeds(sim.S,pump)&&!pump.paused&&pump.motor!=='No steam':b.fit>=2
+}
+export function stepMachines(sim,dt){
+  const S=sim.S
+  for(const f of S.fields){
+    const p=plots[f.id],r=S.regions[p.zone]
+    if(f.released&&remaining(S,f)>0)f.released=false
+    if(f.kind==='spring'){
+      const intake=sim.byId(sourceId(p.zone))
+      const recharge=regions[p.zone].water*(intake?.lv===2?1.4:1)*(r.hamlet?1.2:1)
+      r.head=Math.min(p.limit,r.head+recharge*dt/24)
+    }
+    if(!f.automated)continue
+    const max=buffer(f)
+    // Aether drives run from either turbine. The motor cuts out on back
+    // pressure, so leaving a machine unattended cannot waste a whole seam.
+    const power=S.machine.fuel!==0&&(!S.hw.broken.turA||!S.hw.broken.turB)
+    const n=Math.max(0,Math.min(remaining(S,f),max-f.bay,machineRate(sim,f)*dt/24))
+    f.motor=f.paused?'Stopped':!power?'No steam':f.bay>=max-.001?'Bay full':n<=0?(f.kind==='spring'?'Recharging':'Exhausted'):'Running'
+    if(f.motor!=='Running')continue
+    deduct(S,f,n)
+    f.bay+=n
+  }
+}
 export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   const S=sim.S,op=operations[f.kind]
-  if(!shiftOpen(S)||!remaining(S,f))return 0
+  if(!shiftOpen(S))return 0
+  if(f.automated){
+    if(a.pack||!f.bay)return 0
+    const size=7.5*hands*loadFactor(S)
+    const n=Math.min(size,f.bay,hasRoom(sim,f))
+    if(n<1e-7)return 0
+    // Wait for a useful load unless the shift or this seam is ending.
+    const closing=S.hour>=(S.policy.long?20:17)
+    if(!closing&&f.motor==='Running'&&remaining(S,f)>.001&&n<Math.min(size*.7,machineRate(sim,f)/4,hasRoom(sim,f)))return 0
+    stow(sim,a,f,op.key,n)
+    releaseSpent(sim,f)
+    return n
+  }
+  if(!remaining(S,f))return 0
   const rate=op.rate*hands*faceBonus(sim,f)*(1-.36*S.dust)*efficiency
   const amount=Math.min(remaining(S,f),rate*dt,hasRoom(sim,f))
   if(amount<1e-7)return 0
@@ -108,21 +203,11 @@ export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   f.labor+=hands
   const camp=campAt(sim,f)
   if(camp)camp.output+=amount/dt
-  if(pack.n>=hands*op.rate*5.5||!remaining(S,f)){
+  if(pack.n>=hands*op.rate*5.5*loadFactor(S)||!remaining(S,f)){
     pack.ready=true
     sim.dirty=true
   }
-  if(!remaining(S,f)){
-    f.slots=0
-    for(const b of S.buildings)if(b.fieldId===f.id)b.slots=0
-    for(const p of crewAt(sim,f)){
-      p.post=null
-      if(p.pack)p.pack.ready=true
-      sim.memory(p,'Worked the last shift at '+f.name+'.')
-    }
-    sim.log(f.name+' depleted. Crew released.'+(framesAt(sim,f).length?' Recall the Clicker.':''),'warn',f.id)
-    sim.dirty=true
-  }
+  releaseSpent(sim,f)
   return amount
 }
 export const bayCapacity=b=>b.type==='farm'?52:16
@@ -138,7 +223,7 @@ export function stow(sim,a,b,key,amount){
 export function pickUp(sim,p,b){
   if(!b.bay||p.pack)return
   const farm=b.type==='farm',key=farm?'food':'parts'
-  const full=farm?12:4
+  const full=(farm?12:4)*loadFactor(sim.S)
   const close=sim.S.hour>=(sim.S.policy.long?20:17)
   if(!close&&b.bay<full)return
   stow(sim,p,b,key,Math.min(full,b.bay,roomFor(sim,key)))
@@ -161,8 +246,8 @@ export function assignFrame(sim,id,site){
   const r=sim.S.clickers[id],f=sim.byId(site)
   if(!r||r.rig!=='master')return 'Fit the Master rig first'
   if(site!=null){
-    if(f?.type!=='field'||!operations[f.kind].tool)return 'Choose timber, coal, iron or salvage'
-    if(!remaining(sim.S,f))return 'Deposit exhausted'
+    if(f?.type!=='field'||!operations[f.kind].tool)return 'Choose a haulable deposit'
+    if(spent(sim.S,f))return 'Deposit exhausted'
     if(r.fieldId!=null&&r.fieldId!==site)return 'Recall this Clicker first'
   }
   if(r.pack)r.pack.ready=true
@@ -188,7 +273,7 @@ export function workFieldRig(sim,r,dt,drive){
     return true
   }
   const off=!shiftOpen(S)
-  r.note=f.name+' · '+(!remaining(S,f)?'Exhausted · recall needed':off?'Off shift':hasRoom(sim,f)<.001?'Stores full':op.verb)
+  r.note=f.name+' · '+(spent(S,f)?'Exhausted · recall needed':off?'Off shift':hasRoom(sim,f)<.001?'Stores full':f.automated?f.bay?'Collecting':'Awaiting a load':op.verb)
   if(!drive(sim,r,'face'+f.id,workSpot(f,-1-r.id%2),dt))return true
   r.face=plots[f.id].a
   const hands=r.rig==='master'?masterHands:8

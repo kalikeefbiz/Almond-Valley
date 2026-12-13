@@ -39,6 +39,15 @@ export const localFields=[
   plot(TAU*spoke/48,r,{field:true,street:r-4.18,kind,name,limit,spoke})
   return id
 })
+// A spring can be worked before a main reaches it. Its loading bank and
+// the line's intake have independent addresses, rosters and inventories.
+export const springId=i=>58+i
+for(let i=0;i<4;i++){
+  const lateral=[-7.1,-7.7,8.1,6.9][i]
+  const a=i*TAU/4+Math.atan2(lateral,55)
+  const r=Math.hypot(55,lateral)
+  plot(a,r,{zone:i,kind:'spring',name:regions[i].source,street:r-4.18,field:true,limit:regions[i].water*1.5})
+}
 export const starting = [
   ['heartwell',0],['workshop',3],['frontier',4],['frontier',5],
   ['frontier',12],['lumber',13],['hunter',14],['warehouse',7],['frontier',2],['frontier',15]
@@ -80,6 +89,7 @@ function addNode(pt,parent){
   return id
 }
 for(const id of localFields)addNode(door(id),edge[2]+plots[id].spoke)
+for(let i=0;i<4;i++)addNode(door(springId(i)),edge[3]+i)
 const nearest = p=>{
   let k=0,d=Infinity
   for(let i=0;i<nodes.length;i++){let r=range(nodes[i],p);if(r<d){k=i;d=r}}
