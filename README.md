@@ -2,7 +2,9 @@
 
 A mobile-first 3D survival settlement builder set in BlackHouse's Ashes × Aether universe.
 
-**Play:** https://kalikeefbiz.github.io/Almond-Valley/
+**[Play Beyond the Ridge · Heartwell Crossing v3](https://almond-valley-heartwell.ghostframestudio.chatgpt.site/)** · [Development checkpoint](CROSSING.md)
+
+[Original Almond Valley](https://kalikeefbiz.github.io/Almond-Valley/)
 
 Grow a frontier settlement in a dry canyon beneath two suns, keep the Heartwell pumping, and bring your people through Double Noon every summer.
 
@@ -10,6 +12,10 @@ Grow a frontier settlement in a dry canyon beneath two suns, keep the Heartwell 
 
 ```
 npm install
+npm run crossing        # Heartwell Crossing on this branch
+npm run test:crossing   # settlement, transport and campaign checks
+npm run build:crossing  # independent release in crossing/dist
+
 npm run dev      # local dev server
 npm test         # headless simulation tests
 npm run build    # production build in dist/ (base path /Almond-Valley/)
