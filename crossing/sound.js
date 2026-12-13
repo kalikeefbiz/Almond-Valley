@@ -41,6 +41,12 @@ export class Score {
   }
   fx(key) {
     if(key==='order'){this.note(153,.28,.27,'triangle',.007,0,.42);this.note(596,.42,.19,'sine',.01,.067)}
+    else if(key==='freedom'){
+      for(const [i,f] of [146.83,220,293.66,369.99,440,587.33,880,739.99,587.33].entries()){
+        this.note(f,4.1,.14,'sine',.12,i*.36)
+        this.note(f*.5,3.8,.08,'triangle',.41,i*.36)
+      }
+    }
     else if(key==='good') [293.66,440,587.33].forEach((f,i)=>this.note(f,1.35,.136,'sine',.04,.15*i))
     else if(key==='bad'){this.note(148,2,.26,'triangle',.12);this.note(138,2,.23,'triangle',.19,.06,.86)}
     else {this.note(558,.075,.1,'triangle',.006,0,.56);this.note(102,.092,.18)}

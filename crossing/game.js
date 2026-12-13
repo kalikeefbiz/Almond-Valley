@@ -1,3 +1,4 @@
+import {charterState,mandate,intervene} from './charter.js'
 import {nextEvening,initiatives} from './life.js'
 import {YEAR} from '../src/data.js'
 import {plots,regions,starting,range,clamp} from './land.js'
@@ -46,6 +47,7 @@ export class Crossing {
     }
     // Keep ongoing routes on reload. The BHWE roster shares the save's residents.
     schedule(this)
+    charterState(this)
     if(S.incident&&!incident(this))S.incident=null
     this.dirty=false
   }
@@ -109,11 +111,8 @@ export class Crossing {
     return this.createJob('clean',0,'Clean the screens',{},27)
   }
   supper(){return nextEvening(this)}
-  delegate(){
-    if(!this.online('office'))return 'Staff a council hall'
-    this.S.council=!this.S.council
-    return ''
-  }
+  delegate(key){return mandate(this,key)}
+  intervene(){intervene(this)}
   resolve(i){
     const S=this.S,event=incident(this),option=event?.choices[i]
     if(!option)return 'No decision pending'

@@ -1,5 +1,6 @@
 import {trades} from './book.js'
-import {arrive,staff} from './people.js'
+import {arrive} from './people.js'
+import {convene,foundingRecord} from './charter.js'
 
 export function train(sim){
   const S=sim.S
@@ -34,7 +35,7 @@ export function checks(sim) {
     ['Reach 40 residents',n,40],
     ['A bed for everyone',S.beds,n],
     ['Staff the clinic and service yard',Number(sim.online('medical'))+Number(sim.online('utility')),2],
-    ['Entrust shifts to a staffed council',Number(sim.online('office')&&S.council),1],
+    ['Seat all three elected stewards',Number(sim.online('office')&&S.council&&Object.values(S.hall.members).filter(m=>sim.person(m.id)&&!sim.person(m.id).sick).length===3),1],
     ['Trust at 70 or higher',Math.floor(S.trust),70],
     ['Three days of meals',Math.floor(S.res.food),n*3],
     ['Water reserve for three days',Math.floor(S.res.water),n*4],
@@ -42,28 +43,6 @@ export function checks(sim) {
     ['Keep everyone fit to work',n-S.sick,n],
     ['Sustainable timber and food systems',Number(S.tech.forestry&&sim.online('farm')),1]
   ]
-}
-
-function council(sim){
-  const S=sim.S
-  if(!S.council||!sim.online('office'))return
-  S.policy.storm=true
-  S.policy.long=false;S.policy.ration=false;S.hw.overdrive=false
-  S.policy.rest=S.season==='Double Noon'&&S.res.food>S.people.length*4
-  S.policy.gates=S.people.length>=44||S.res.food<S.people.length*2||S.res.water<S.people.length*2
-  if(sim.online('station'))S.trade=S.res.food<S.people.length*2&&S.res.metal>=19?'food':'scrap'
-  // With few available workers, return exhausted industries to the reserve.
-  for(const b of S.buildings){
-    if(b.type==='hunter'&&S.stocks.herd<65)b.slots=0
-    if(b.type==='mine'&&S.stocks.metal<2)b.slots=0
-    if(b.type==='fabrication'&&!S.frame)b.slots=0
-  }
-  staff(sim)
-  for(const type of ['heartwell','intake','medical','farm','lumber','utility','workshop','station','market','reclaim']) {
-    for(const b of S.buildings.filter(b=>b.type===type&&b.progress==null)){
-      if(S.spare>0)sim.slots(b.id,b.slots+S.spare)
-    }
-  }
 }
 
 export function daybreak(sim) {
@@ -82,7 +61,7 @@ export function daybreak(sim) {
     sim.log('Double Noon passed. '+(lost?lost+' names added to the memorial.':'Everyone survived.'),'good')
   }
   if(S.day===43&&!S.regions.some(r=>r.stage===3))sim.log('The well shakes with every stroke. Connect another source before year two.','bad',0)
-  council(sim)
+  convene(sim)
 }
 
 export function verdict(sim,dt){
@@ -93,13 +72,20 @@ export function verdict(sim,dt){
     return
   }
   if(!S.won&&S.summers>=2) {
-    const ready=checks(sim).every(([,n,t])=>n>=t)
-    if(ready)S.stable+=dt
-    else S.stable=0
+    const missing=checks(sim).find(([,n,t])=>n<t)
+    if(!missing){
+      if(!S.stable){S.pauseReason=null;sim.log('The independent watch has begun. Six days without orders.','good')}
+      S.stable+=dt
+    }else{
+      if(S.stable>=6)sim.log('The watch stopped. '+missing[0]+'.','warn')
+      S.pauseReason=missing[0]
+      S.stable=0
+    }
     if(S.stable>=144){
       S.won=S.day
       S.ending=true
-      sim.log('The valley governs itself. Six days in balance.','good')
+      foundingRecord(sim)
+      sim.log('The valley governs itself. Six days in balance.','freedom')
     }
   }
 }

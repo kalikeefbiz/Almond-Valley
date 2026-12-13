@@ -1,3 +1,4 @@
+import {lanterns} from "./lanterns.js"
 import * as T from 'three'
 import {randomStream} from './heartwell/asset/finishes.js'
 import {plots} from './land.js'
@@ -64,6 +65,7 @@ function sprites(scene,u,additive=false){
 export function effects(scene,u) {
   const gas=sprites(scene,u),light=sprites(scene,u,true)
   const rnd=randomStream(677)
+  const celebrate=lanterns(scene)
   const motes=Array.from({length:320},()=>[rnd()*110-55,rnd()*18,rnd()*110-55,rnd()])
   const trails=Array.from({length:28},()=>[rnd(),rnd()*6.28,rnd()])
   return function animate(time,S,props,body,height){
@@ -120,6 +122,7 @@ export function effects(scene,u) {
       light.put(px,py,z,.113+q*.12,.95,.65,.34,.22+.37*Math.abs(Math.sin(t)))
       if(q<.12+S.dust*.4)gas.put(px,py*.49,z,12+q*11,.98,.62,.32,(.076+S.dust*.33)*(.32+.68*day))
     }
+    celebrate(time,S,light)
     gas.end(height)
     light.end(height)
   }

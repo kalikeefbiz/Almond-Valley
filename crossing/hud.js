@@ -64,6 +64,7 @@ export class HUD{
     const index=app.rate()
     const modal=!!app.modal()
     this.root.classList.toggle('clean',app.clean&&!modal)
+    this.root.classList.toggle('independent',!!(S.ending||S.retired)&&!app.confirm)
     el('restore').hidden=!app.clean
     put('hour',time(S.hour))
     Array.from(el('time').querySelectorAll('button')).forEach((b,i)=>{

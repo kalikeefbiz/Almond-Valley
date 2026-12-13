@@ -229,3 +229,27 @@ test('Intake meters and the map report only water entering a reservoir with room
   const d=new Crossing(JSON.parse(c.serialize()))
   assert.equal(d.byId(41).delivery,d.S.hw.edge)
 })
+
+test('Independent government has elected stewards, paid repairs and a continuous six-day watch',()=>{
+  const c=play(65),s=c.S
+  assert(s.stable>0&&!s.won)
+  assert.equal(new Set(Object.values(s.hall.members).map(m=>m.id)).size,3)
+  const d=new Crossing(JSON.parse(c.serialize()))
+  assert.deepEqual(d.S.hall,s.hall)
+  c.intervene()
+  assert.equal(s.stable,0)
+  c.advance(143)
+  assert(!s.won)
+  c.advance(1)
+  assert(s.won&&s.legacy.sources.length>=2)
+  const p=d.S.hall.members.water
+  assert(p.votes>0&&d.person(p.id))
+  assert.equal(d.delegate('water'),'')
+  assert(!d.S.council&&!d.S.hall.members.water)
+  d.S.hw.broken.turA=true;d.S.hw.cond.turA=0
+  const parts=d.S.res.parts
+  assert.equal(d.delegate('water'),'')
+  assert(d.S.council&&d.S.hall.members.water)
+  assert(d.S.jobs.some(j=>j.part==='turA'))
+  assert(d.S.res.parts<parts)
+})

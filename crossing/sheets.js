@@ -1,3 +1,4 @@
+import {offices} from './charter.js'
 import {districts,reinforced,mendCost} from './frontier.js'
 import {story} from './life.js'
 import {types,goods,names,buildTypes,studies,rigs,trades,patchCost,pipeCost,claimCost,expeditionCost,frameCost} from './book.js'
@@ -197,6 +198,8 @@ function personSheet(app,p){
     actions(action('follow:'+p.id,'Follow',true,'focus'),action('tab:Post','Reassign'),action('star:'+p.id,p.star?'Unpin':'Pin'))+
     '<p class="quote">“'+story(c,p)+'”</p>'+
     (home?row('building:'+home.id,strong(nameOf(home))+sub('Home · Plot '+home.id),icon('home')):option('plan:frontier','Needs a roof','Sleeping outside harms health and trust.','home'))
+  const seat=offices.find(d=>S.hall.members[d.key]?.id===p.id)
+  if(seat)body+=row('council',strong(seat.title)+sub('Elected steward'),icon('book'))
   if(p.post!=null)body+=row('building:'+p.post,strong(nameOf(c.byId(p.post)))+sub('Workplace'),icon('wrench'))
   for(const [id,kind] of [[p.kin,'Sibling'],[p.friend,'Friend']]){
     const other=c.person(id)
@@ -256,13 +259,47 @@ function machine(app,f) {
     (f.cond<92?task('repair:'+f.id,'Overhaul',patchCost,S,'Send builders with the parts.'):'')+actions(action('jobs','Work queue'))
 }
 function council(app){
-  const {c}=app,S=c.S
-  if(S.won)return para('On day '+S.won+' the council took the keys. Your outpost became a free settlement.')+stats(['Residents',S.people.length],['Summers',S.summers],['Remembered',S.memorial.length])+actions(action('retire','Retire',true),action('close','Keep playing'))
-  return para('Live through two summers. Give the council a healthy town that can run without you for six straight days.')+
+  const {c,page}=app,S=c.S,hall=S.hall
+  const office=S.buildings.find(b=>b.type==='office')
+  const seat=c.online('office')?toggle('delegate','Delegate all three seats','Stewards run their departments and may spend stores on repairs.',S.council):
+    office?option('building:'+office.id,'Open the council hall','Finish construction and staff the hall.','people'):
+    option(S.tech.charter?'plan:office':'study:charter','Valley charter','Unlock an elected council.','book')
+  if(page.tab==='Council'){
+    if(!c.online('office'))return seat
+    return seat+offices.map(d=>{
+      const m=hall.members[d.key],p=m&&c.person(m.id)
+      return h(d.title)+toggle('delegate:'+d.key,m?'Delegated':'Direct control',d.note,!!m)+
+        (p?row('person:'+p.id,strong(p.name)+sub('Elected day '+m.day+' · '+m.votes+' of '+m.total+' votes'),portrait(p.modelIndex)):'')
+    }).join('')
+  }
+  if(page.tab==='Record'){
+    const record=hall.minutes.map(a=>row(c.person(a.id)?'person:'+a.id:'memorial',
+      kicker('Day '+a.day+' · '+a.name)+a.action,icon('book'))).join('')
+    const founding=S.legacy
+    const line=founding?.firstChoice?box(kicker('First petition · '+founding.first)+para(founding.firstChoice)):''
+    return line+(record||para('Decisions by elected stewards will appear here.'))+
+      actions(action('ledger','Journal'),action('memorial','Memorial'))
+  }
+  if(S.won)return para('On day '+S.won+' the council took the keys. Your outpost became a free settlement.')+
+    stats(['Residents',S.people.length],['Summers',S.summers],['Remembered',S.memorial.length])+
+    actions(action('retire','Retire',true),action('close','Keep playing'))
+  return para('Survive two Double Noons. Let the elected council hold every condition for six days. Giving a new order restarts the watch.')+
     meter(S.stable/144,'cool')+small('Independent for '+(S.stable/24).toFixed(1)+' of 6 days')+
-    (c.online('office')?toggle('delegate','Delegate to council','Automatically manages shifts, normal rations, gates and supply orders.',S.council):option(S.tech.charter?'plan:office':'study:charter','Valley charter','Unlock council stewardship.','book'))+
-    h('Conditions')+c.charter().map(([t,n,goal])=>'<div class="row '+(n>=goal?'good':'')+'">'+icon(n>=goal?'check':'flag')+'<span class="grow">'+t+'</span>'+(goal>1?fmt(n)+'/'+goal:'')+'</div>').join('')+
-    actions(action('ledger','Journal'),action('memorial','Memorial'))
+    seat+h('Conditions')+c.charter().map(([t,n,goal])=>'<div class="row '+(n>=goal?'good':'')+'">'+icon(n>=goal?'check':'flag')+'<span class="grow">'+t+'</span>'+(goal>1?fmt(n)+'/'+goal:'')+'</div>').join('')
+}
+
+function legacy(S){
+  const record=S.legacy,who=record?.members?.[0]||S.hall.members.water?.name
+  const lines=record?.sources?.slice(0,2).join(' and ')
+  const memory=S.retired?(record?.first?'You still remember the first time '+record.first+' came to you with a decision. ':'')+
+    'You leave the seal on the table. The next shift starts without you.':
+    (who?who+' takes the keys. ':'The council takes the keys. ')+(lines?'Water from '+lines+' fills the basin. ':'')+
+    'Six days have passed without a single order from you.'
+  return header('Year '+S.year+' · Day '+S.day,S.retired?'Your watch is over':'A free valley',icon('well'),false,false)+
+    '<div class="scroll">'+para(memory)+stats(['Residents',S.people.length],['Double Noons',S.summers],['Lost',S.memorial.length])+
+    (S.retired&&record?small(record.founders+' of the first 24 saw independence on day '+record.day+'. The town had grown to '+record.sites+' sites.'):
+      small('The lanterns rise for every family that made a home here.'))+
+    actions(S.retired?action('reset','New crossing'):action('retire','Retire'),action('continue',S.retired?'Return to town':'Keep playing',true))+'</div>'
 }
 function journal(app){
   const {c,page}=app,S=c.S
@@ -297,7 +334,7 @@ const pages={
   build:['Construction','build',['Shelter','Supply','Works']],people:['Our people','people',['Residents','Shifts','Orders']],
   well:['Heartwell','well',['Plant','Sources','Upgrades']],research:['Research','research',['Life','Industry','Water','Council']],
   fleet:['Clicker fleet','fleet'],frontier:['Beyond the rim','frontier'],region:['','frontier'],
-  council:['Independence','book'],menu:['Almond Valley','well'],forecast:['Seven-day forecast','sun'],
+  council:['Independence','book',['Charter','Council','Record']],menu:['Almond Valley','well'],forecast:['Seven-day forecast','sun'],
   jobs:['Work queue','build'],ledger:['Valley journal','book',['Journal','Decisions']],trade:['High Noon line','rail'],
   memorial:['In memory','heart'],resources:['Stock ledger','case'],person:['','people',['Life','Post']],
   building:['','home',['Site','Crew','Improve']],clicker:['','fleet',['Frame','Rigs']],
@@ -403,11 +440,7 @@ export function dialog(app) {
   const {c}=app,S=c.S
   if(app.confirm?.name==='reset')return use(app,'Start again?','Replace the local save with a new crossing?',actions(action('deny','Go back'),action('restart','New crossing',true)))
   if(S.lost)return use(app,'The crossing fell',S.lost+' You held on for '+S.day+' days.',actions(action('review','See the valley'),action('restart','Try again',true)))
-  if(S.ending||S.retired)return header('Year '+S.year+' · Day '+S.day,S.retired?'Your watch is over':'A free valley',icon('well'),false,false)+
-    '<div class="scroll">'+para('This morning the council opened the sluices without asking. The baker sent breakfast to the early shift. Nobody knocked on your door.')+
-    stats(['Residents',S.people.length],['Double Noons',S.summers],['Lost',S.memorial.length])+
-    para(S.retired?'You left the seal on the table. The valley kept turning.':'Six days in balance. The crossing belongs to the people who built it.')+
-    actions(S.retired?action('reset','New crossing'):action('retire','Retire'),action('continue',S.retired?'Return to town':'Keep playing',true))+'</div>'
+  if(S.ending||S.retired)return legacy(S)
   if(S.incident){
     const d=incident(c),p=d.witness
     return header('Day '+S.day+' · '+(p?p.name:'Field report'),d.title,p?portrait(p.modelIndex):icon('alert'),false,false)+'<div class="scroll">'+para(d.text)+

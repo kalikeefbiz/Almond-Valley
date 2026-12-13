@@ -344,3 +344,9 @@ h4:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,var(--lin
   #time button{width:clamp(24px,4.8vw,36px)}
   #controls{width:calc(100% - var(--left) - var(--right) - 252px)}
 }
+#hud.independent>:not(#veil){display:none}
+#hud.independent #veil{background:linear-gradient(transparent 48%,#160e17ae);align-items:end;padding-bottom:var(--bottom)}
+@media(orientation:landscape) and (max-height:610px){
+  #hud.independent #veil{justify-items:start;padding-left:var(--left);align-items:center;padding-bottom:0}
+  #hud.independent #dialog{width:min(46vw,405px)}
+}

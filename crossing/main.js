@@ -190,7 +190,7 @@ class Game {
         }
         break
       }
-      case 'retire':S.retired=true;S.ending=false;this.save();break
+      case 'retire':this.clear();this.layer=null;cam.home();S.retired=true;S.ending=false;this.save();break
       case 'continue':S.ending=false;S.retired=false;this.clear();this.speed=1;this.save();break
       case 'audio':this.sound.toggle();write(SAVE+'.audio',String(this.sound.enabled));break
       case 'lite':this.lite=!this.lite;scene.setQuality(this.lite);write(SAVE+'.lite',String(this.lite));break
@@ -244,7 +244,7 @@ class Game {
       case 'cancel':c.cancel(a);changed=true;break
       case 'fit':order(c.fit(a,b,d),'New rig fitted');break
       case 'frame':order(c.queueFrame(),'Assembly started');break
-      case 'delegate':order(c.delegate(),S.council?'Council in session':'Manual orders');break
+      case 'delegate':order(c.delegate(a),S.council?'All three stewards are in office':a?'Council seat updated':'Orders returned to you',false);break
       case 'follow':case 'watch':
         this.layer=null;this.clear();this.focus(k==='follow'?'person':'clicker',a)
         if(!this.speed)this.speed=1
@@ -261,6 +261,7 @@ class Game {
         break
       }
     }
+    if(changed&&k!=='star')c.intervene()
     if(changed){this.save();if(scene.revision!==this.S.revision)scene.sync(this.S)}
     if(notice||issue)hud.toast(issue||notice)
     this.sound.fx(issue?'tap':changed?'order':'tap')
@@ -292,7 +293,7 @@ class Game {
       }
       if(dirty){
         if(camLost(this.camera.follow,S))this.clear()
-        if(this.c.stopped()){this.acc=0;this.layer=null;this.clear();this.clean=false}
+        if(this.c.stopped()){this.acc=0;this.layer=null;this.clear();this.clean=false;if(S.ending)this.camera.home()}
         if(news!==S.news){
           const item=S.log[0]
           if(!this.modal())this.hud.toast(item.text)

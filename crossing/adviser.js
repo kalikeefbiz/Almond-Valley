@@ -15,6 +15,7 @@ export function outlook(c) {
   if(S.res.wood<12&&net(S,'wood')<0&&!S.policy.fuel)return tip('well','Last fuel for the pump','Reserve timber before the boiler stalls.','wood',true)
   if(S.res.water<n*.68)return tip('well','Low water','Use overdrive or cut the daily ration.','water',true,1)
   if(S.res.food<n*1.25)return tip('resources:food','Hunger at the gate','Less than two days of food in storage.','food',true,2)
+  if(S.stable>0&&!S.won)return tip('council','The council’s watch',(S.stable/24).toFixed(1)+' / 6 days · New orders restart the watch.','flag')
   const waiting=S.jobs.find(j=>j.type==='medical'&&S.sick||j.type==='frontier'&&S.unhoused||j.type==='farm'&&!c.online('farm'))
   if(waiting)return tip('jobs',waiting.label,pc(waiting.done/waiting.work)+' complete · '+waiting.crew+' builders'+(waiting.rig?' + Clicker':''),'build')
   if(S.sick&&c.count('medical')&&!c.online('medical'))return tip('people:Shifts','Infirmary unstaffed','Move a worker onto the clinic shift.','medical',true)
