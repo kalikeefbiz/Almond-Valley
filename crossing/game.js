@@ -1,6 +1,6 @@
 import {connectArbors,wet,cooling} from './siting.js'
 import {initFields,linkCamps,beginHarvest,assignFrame,stepMachines,automate} from './fields.js'
-import {indexStores,changeStock} from './stores.js'
+import {indexStores,changeStock,townCapacity} from './stores.js'
 import {charterState,mandate,intervene} from './charter.js'
 import {nextEvening,initiatives} from './life.js'
 import {YEAR} from '../src/data.js'
@@ -74,7 +74,7 @@ export class Crossing {
   onDuty(type){return this.S.buildings.reduce((a,b)=>b.type===type?a+b.labor/(types[type].crew||1):a,0)}
   get arbors(){return wet(this.S)?this.connected:[]}
   shaded(b){return this.arbors.some(a=>range(plots[a.id],plots[b.id])<=cooling)}
-  cap(k){return this.capacity[k]||0}
+  cap(k){return townCapacity(this,k)}
   automate(id){return automate(this,id)}
   postFrame(id,site){return assignFrame(this,id,site)}
   flow(k,v,destination){return changeStock(this,k,v,destination)}

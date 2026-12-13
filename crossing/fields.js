@@ -232,7 +232,7 @@ export function deliver(sim,a,target){
   const {key,n,site}=a.pack
   const f=sim.byId(site)
   const amount=sim.flow(key,n,target)
-  if(f)f.delivered=(f.delivered||0)+amount
+  if(f&&!a.pack.transfer)f.delivered=(f.delivered||0)+amount
   sim.inTransit[key]-=amount
   a.pack.n-=amount
   if(a.pack.n<1e-6)a.pack=null

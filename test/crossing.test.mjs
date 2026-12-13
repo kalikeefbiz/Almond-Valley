@@ -403,3 +403,21 @@ test('A pithead must equip one real seam in reach and keeps that seam through a 
   assert.match(c.canBuild('mine',21,53),/equipment/)
   assert.equal(new Crossing(JSON.parse(c.serialize())).byId(20).fieldId,53)
 })
+
+test('Porters physically relocate bins before a storehouse can be reclaimed',async()=>{
+  const {drain,loadSize}=await import('../crossing/stores.js')
+  const c=new Crossing(),s=c.S
+  const store=c.byId(7)
+  assert(c.remove(7))
+  assert.equal(drain(c,7),'')
+  c.advance(2)
+  assert(s.people.some(p=>p.pack?.transfer&&p.pack.site===7))
+  assert(loadSize(store)>0)
+  const loaded=new Crossing(JSON.parse(c.serialize()))
+  assert(loaded.byId(7).draining)
+  loaded.advance(38)
+  assert(loadSize(loaded.byId(7))<.001)
+  assert(loaded.byId(0).bins.wood>0)
+  assert.equal(loaded.remove(7),'')
+  for(const k of Object.keys(s.res))assert(Math.abs(loaded.S.res[k]-loaded.byId(0).bins[k])<.0001)
+})

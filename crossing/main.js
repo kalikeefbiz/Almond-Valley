@@ -1,6 +1,6 @@
 import {pairing} from './siting.js'
 import {adjustCrew,operations} from './fields.js'
-import {setDestination} from './stores.js'
+import {drain,setDestination} from './stores.js'
 import {types} from './book.js'
 import './style.css'
 import {View} from './view.js'
@@ -61,6 +61,7 @@ class Game {
   focus(name,id){
     const cam=this.camera,S=this.S
     let p
+    if(name==='bins')name=id===0?'well':'building'
     if(name==='well'){
       cam.focus({x:0,z:1.8},this.camera.portrait>.5?44:31,4.4,-.33,.39)
       return
@@ -236,6 +237,7 @@ class Game {
         f.paused=!f.paused;order('',f.paused?'Motor stopped':'Motor engaged',false);break
       }
       case 'postFrame':order(c.postFrame(a,b==='free'?null:b),b==='free'?'Returning to construction':'Master assigned to '+c.byId(b).name,false);break
+      case 'drain':order(drain(c,a),c.byId(a).draining?'Deliveries closed':'Deliveries open',false);break
       case 'destination':{
         const site=c.byId(a),key=operations[site.kind]?.key||types[site.type].resource
         order(setDestination(c,a,b==='auto'?null:b,key),'Delivery route set',false)

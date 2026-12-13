@@ -1,6 +1,6 @@
 import {goods,types,rigs,studies} from './book.js'
 import {plots,roadDistance,regions} from './land.js'
-import {capacity,available,storeName,storesNear} from './stores.js'
+import {capacity,available,loadSize,storeName,storesNear} from './stores.js'
 import {operations,machines,pipeFeeds,spent,machineRate,buffer,masterHands,remaining,fieldPosts,campAt,crewAt,framesAt,faceBonus,shiftOpen,haulTo,manifest,roomFor} from './fields.js'
 import {icon,portrait,fmt,pc,btn,tile,row,line,action,actions,option,meter,stats,h,small,cost,toggle} from './widgets.js'
 
@@ -30,6 +30,8 @@ export function storeBins(c,b){
   }
   const incoming=carriers(c).filter(a=>a.drop===b.id||a.task==='unload'+b.id)
   if(incoming.length)str+=h('Approaching')+incoming.map(passenger).join('')
+  if(b.id)str+=toggle('drain:'+b.id,b.draining?(loadSize(b)>.001?'Emptying this store':'Empty · deliveries closed'):'Empty this store',
+    b.draining?'Switch off to accept deliveries again.':'Stop deliveries. Up to three free builders will carry stock to other stores.',!!b.draining)
   return str
 }
 export function warehouses(app){
@@ -37,7 +39,7 @@ export function warehouses(app){
   return small('Goods enter stock on delivery. Each store reserves separate bins for each material.')+c.stores.map(b=>{
     const count=Object.values(b.bins).reduce((a,x)=>a+x,0)
     const total=Object.keys(b.bins).reduce((v,k)=>v+capacity(c.S,b,k),0)
-    return row('bins:'+b.id,'<b>'+storeName(b)+'</b>'+meter(count/total),icon(b.id===0?'well':b.type==='watertower'?'water':'case'),fmt(count)+' / '+total)
+    return row('bins:'+b.id,'<b>'+storeName(b)+(b.draining?' · Closed':'')+'</b>'+meter(count/total),icon(b.id===0?'well':b.type==='watertower'?'water':'case'),fmt(count)+' / '+total)
   }).join('')+actions(action('plan:warehouse','Storehouse'),action('plan:watertower','Water tower'))+
     h('Freight · '+loads.length+' loads')+(loads.map(passenger).join('')||small('No goods in transit.'))
 }

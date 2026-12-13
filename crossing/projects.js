@@ -229,7 +229,7 @@ export const campaigns={
     if(this.S.jobs.some(j=>j.id===id))return 'Cancel orders first'
     if(['workshop','lumber'].includes(b.type)&&this.S.buildings.filter(a=>a.type===b.type&&a.progress==null).length===1)return 'Keep one in service'
     if(b.type==='watertower'&&this.S.buildings.some(a=>a.tower===id&&!towerFor(this.S,a.id,id)))return 'An arbor depends on this tower'
-    for(const k in b.bins)if(this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
+    for(const k in b.bins)if(!b.draining&&this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
     if(b.bay>.001)return 'Empty the loading bay first'
     if(loadSize(b)>.001)return 'Empty this store before dismantling'
     this.S.buildings=this.S.buildings.filter(a=>a!==b)

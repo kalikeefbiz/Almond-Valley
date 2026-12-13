@@ -1,3 +1,4 @@
+import {collectBin,loadSize,storeName} from './stores.js'
 import {operations,fieldOf,workSpot,shiftOpen,haulDue,destination,harvest,deliver,hasRoom,pickUp} from './fields.js'
 import {households} from '../src/bhweCommunity.js'
 import {evening,companionship,carried,loss,tablePosition} from './life.js'
@@ -135,14 +136,15 @@ export function schedule(sim) {
   const plans=evening(sim,care)
   const crewNumber={}
   const work=S.jobs.slice(0,2)
-  let labor=0,campNumber=0
+  const closing=sim.stores.find(b=>b.draining&&loadSize(b)>.0001)
+  let porters=0,labor=0,campNumber=0
   for(const p of S.people){
     const bed=p.homeId==null?campNumber++:-1
     let target=p.targetId===origin?0:p.targetId,activity=p.activity,note=p.observedNote
     const field=fieldOf(sim,p.post)
     const drop=haulDue(sim,p,field)
     const plan=!drop&&plans.get(p.id)
-    p.dig=null;p.drop=null
+    p.dig=null;p.drop=null;p.restock=null
     if(plan&&!p.load){
       target=plan.id;activity=plan.activity;note=plan.note;p.social=plan.with||null;p.atSupper=!!plan.feast
     }else if(p.sick){
@@ -169,6 +171,10 @@ export function schedule(sim) {
       target=p.homeId;activity='resting';note='Off shift'
     }else if(shifts&&p.post!=null&&activity!=='sheltering'){
       activity='working';target=p.post;note='Extended shift at '+nameOf(sim.byId(target))
+    }else if(closing&&p.post==null&&porters<3&&shiftOpen(S)){
+      porters++
+      p.restock=target=closing.id
+      activity='hauling';note='Emptying '+storeName(closing)
     }else if(p.post==null&&work.length&&(shifts||(S.hour>=6&&S.hour<18))&&!w.curfewOn){
       const job=work[(labor++%3===2&&work[1])?1:0]
       target=job.id
@@ -216,7 +222,8 @@ export function walk(sim,dt){
     p.moving=meters>.02
     p.observedNote=p.path.length?'Walking · '+p.note:p.note
     if(p.path.length)continue
-    if(p.drop!=null&&p.pack){
+    if(p.restock!=null)collectBin(sim,p)
+    else if(p.drop!=null&&p.pack){
       deliver(sim,p,p.drop)
     }else if(p.dig!=null&&fieldOf(sim,p.post)?.id===p.dig){
       const f=sim.byId(p.dig),camp=sim.byId(p.post)

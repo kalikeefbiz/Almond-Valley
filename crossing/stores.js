@@ -45,7 +45,7 @@ function adjustBins(sim,k,delta,destination){
   const stores=destination!=null?[sim.byId(destination)]:sim.stores
   for(let i=0;i<stores.length;i++){
     const b=stores[delta>0&&k!=='water'?stores.length-1-i:i]
-    if(b?.bins?.[k]==null||!capacity(S,b,k))continue
+    if(b?.bins?.[k]==null||!capacity(S,b,k)||(delta>0&&b.draining))continue
     const amount=remaining>0?Math.min(remaining,available(S,b,k)):Math.max(remaining,-b.bins[k])
     b.bins[k]+=amount
     remaining-=amount
@@ -64,7 +64,7 @@ export function changeStock(sim,k,delta,destination,record=true){
 }
 export function storesNear(sim,post,k){
   const S=sim.S
-  return sim.stores.filter(b=>capacity(S,b,k)>0)
+  return sim.stores.filter(b=>!b.draining&&capacity(S,b,k)>0)
     .sort((a,b)=>roadDistance(post.id,a.id)-roadDistance(post.id,b.id))
 }
 export function chooseStore(sim,post,key){
@@ -79,4 +79,37 @@ export function setDestination(sim,site,id,key){
   post.store=id
   sim.dirty=true
   return ''
+}
+
+// Closing a bin takes its unused space off the network. Stock already in
+// that bin can still be spent until a porter collects it.
+export function townCapacity(sim,k){
+  let cap=sim.capacity[k]||0
+  for(const b of sim.stores)if(b.draining)cap-=available(sim.S,b,k)
+  return Math.max(0,cap)
+}
+export function drain(sim,id){
+  const b=sim.byId(id)
+  if(!id||!b||!isStore(b))return 'The main shed stays open'
+  if(!b.draining)for(const k in b.bins){
+    const cap=townCapacity(sim,k)-capacity(sim.S,b,k)
+    if(sim.S.res[k]+(sim.inTransit[k]||0)>cap+1e-6)return 'Need more room elsewhere for '+goods[k].toLowerCase()
+  }
+  b.draining=!b.draining
+  sim.dirty=true
+  return ''
+}
+export function collectBin(sim,p){
+  const b=sim.byId(p.restock)
+  if(!b?.draining||p.pack)return
+  for(const k in b.bins){
+    const space=sim.stores.reduce((v,a)=>v+(a.draining?0:available(sim.S,a,k)),0)-(sim.inTransit[k]||0)
+    const n=Math.min(b.bins[k],space,12*(sim.S.tech.winch?1.4:1))
+    if(n<.00001)continue
+    const moved=-sim.flow(k,-n,b.id)
+    p.pack={key:k,site:b.id,n:moved,ready:true,transfer:true}
+    sim.inTransit[k]=(sim.inTransit[k]||0)+moved
+    sim.dirty=true
+    return
+  }
 }
