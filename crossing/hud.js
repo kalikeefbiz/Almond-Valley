@@ -137,7 +137,7 @@ export class HUD{
     if(place){
       for(const p of plots){
         if(!openPlot(S,p)||c.byId(p.id)||(place.area!=null?(!p.far||p.zone!==place.area):p.far))continue
-        const issue=pairing(S,place.type,p.id,place.chosen).issue
+        const issue=pairing(S,place.type,p.id,place.chosen).issue||p.far&&place.type==='watertower'&&S.regions[p.zone].stage<3
         if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,issue?'close':'plus','',issue?'unsuited':'build')
       }
     }else if(!page&&this.app.layer){

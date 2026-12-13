@@ -37,6 +37,9 @@ export class Crossing {
       incident:null,heard:{},lost:null,won:0,retired:false,ending:false,lastShortage:-888,
       machine:{broken:{turA:true},cond:{turA:0,turB:69},turB:.87,ext:.16,reserve:.13}
     }
+    // Before the siting rules, arbors were supplied directly. Preserve
+    // that service on an existing save until a nearby tower takes over.
+    if(saved&&!saved.fields)for(const b of saved.buildings)if(b.type==='shade')b.legacyFeed=true
     initFields(this.S)
     this.index()
     const S=this.S

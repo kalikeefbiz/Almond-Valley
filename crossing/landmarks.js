@@ -12,7 +12,7 @@ export function mistLines(S){
   for(const b of S.buildings){
     if(b.type!=='shade'||b.progress!=null||b.tower==null)continue
     const src=plots[b.tower],end=plots[b.id],from=door(src.id),to=door(end.id)
-    const path=[src,from,...route(from,to,1.03),end]
+    const path=[src.id?src:from,from,...route(from,to,1.03),end]
     for(let j=1;j<path.length;j++){
       const a=path[j-1],p=path[j]
       if(range(a,p)<.04)continue

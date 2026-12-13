@@ -12,7 +12,11 @@ export function towerFor(S,id,ignore=null){
     .sort((a,b)=>gap(a.id,id)-gap(b.id,id))[0]
 }
 export function connectArbors(S){
-  for(const b of S.buildings)if(b.type==='shade')b.tower=towerFor(S,b.id)?.id??null
+  for(const b of S.buildings)if(b.type==='shade'){
+    const tower=towerFor(S,b.id)
+    if(tower)delete b.legacyFeed
+    b.tower=tower?.id??(b.legacyFeed?0:null)
+  }
 }
 export const wet=S=>S.res.water>S.people.length
 export function served(S,id){

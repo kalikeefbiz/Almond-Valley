@@ -11,8 +11,8 @@
 - **Siting** — Blue circles show the 26 m tower supply. Green circles mark 17 m of cooling. Red crosses explain unavailable plots without charging resources. Camps and pitheads target one real deposit within 34 m.
 - **Moving stock** — Choose Empty this store to redirect deliveries and have free builders move remaining goods. Loaded packs survive a save and the plot can be reclaimed after the final pickup.
 - **Expansion simulation** — Four physical passes extend to 40 outer plots and 12 new deposits. Cut a pass and lay trail or freight road. A satellite’s warehouse stages loads for a real wagon. Washouts interrupt travel until repair. Frontier → Trails and Map → Roads open the basin sheets. Build locally, move families under Residents, or follow a wagon from Stores.
-- **Checked** — phone-size touch pass, production build, 26 Crossing cases including a washout and two paid campaigns. The second founded Ironstep on day 39, recovered from an iron shortage, shipped 498 units and earned independence on day 75. The same first-day route delivered 22 coal with five workers, 29 with a Master, 44 with ten workers.
-- **Next** — release checks for existing saves and the public build. The live link still runs v2.
+- **Checked** — phone-size touch pass, production build, 27 Crossing tests passed, including a washout and an original arbor surviving migration. The final road campaign founded Ironstep on day 39, recovered from an iron shortage, shipped nearly 500 units and earned independence on day 77 with 46 people. The same first-day route delivered 22 coal with five workers, 29 with a Master, 44 with ten workers.
+- **Next** — publish the verified production build and check live touch controls. The live link still runs v2.
 
 ## Last public playable state
 
@@ -33,7 +33,7 @@ Start paused with 24 residents, 20 beds, 18 water, one Master Clicker and a stal
 
 ## Resume development
 
-Run `npm ci`, then `npm run crossing`. Build with `npm run build:crossing` and publish `crossing/dist` to the existing static Site. Run `npm run test:crossing`, `node test/crossing-run.mjs` and `npm test`.
+Run `npm ci`, then `npm run crossing`. Build with `npm run build:crossing` and publish `crossing/dist` to the existing static Site. Run `npm run test:crossing`, `node test/crossing-run.mjs`, `node test/crossing-ridge.mjs` and `npm test`.
 
 **Verified** — 16 Crossing tests and the original suite passed. The managed run reached independence on day 69 and retained all 42 residents through day 165 without intervention. A separate touch run revoked one seat and regained independence on day 72. Checked the public HTML, both JavaScript bundles and the Master Clicker model against the local build.
 

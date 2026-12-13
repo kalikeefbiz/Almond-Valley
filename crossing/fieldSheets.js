@@ -41,13 +41,14 @@ export function storeBins(c,b){
   return str
 }
 export function warehouses(app){
-  const {c}=app,loads=carriers(c)
+  const {c}=app,loads=carriers(c),wagons=c.relays.filter(b=>b.wagon.pack||b.wagon.returning)
   return small('Goods enter stock on delivery. Each store reserves separate bins for each material.')+[...c.stores,...c.relays].map(b=>{
     const count=Object.values(b.bins).reduce((a,x)=>a+x,0)
     const total=Object.keys(b.bins).reduce((v,k)=>v+capacity(c.S,b,k),0)
     return row('bins:'+b.id,'<b>'+storeName(b)+(b.draining?' · Closed':isRelay(b)?' · '+terrain[plots[b.id].zone].name:'')+'</b>'+meter(count/total),icon(b.id===0?'well':b.type==='watertower'?'water':'case'),fmt(count)+' / '+total)
   }).join('')+actions(action('plan:warehouse','Storehouse'),action('plan:watertower','Water tower'))+
-    h('Freight · '+loads.length+' loads')+(loads.map(passenger).join('')||small('No goods in transit.'))
+    (wagons.length?h('Wagons in service')+wagons.map(b=>row('wagon:'+b.id,'<b>'+storeName(b)+'</b><small>'+b.wagon.note+'</small>',icon('case'),'Follow')).join(''):'')+
+    h('Carriers · '+loads.length+' loads')+(loads.map(passenger).join('')||small('No goods in transit.'))
 }
 export function freightPicker(c,b,k){
   const dest=haulTo(c,b,k),stores=storesNear(c,b,k)

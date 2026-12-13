@@ -109,7 +109,7 @@ function deed(app) {
     if(b.type==='farm'&&S.res.water<S.people.length*(S.policy.ration?.82:.18))str+=need('Water held for households. Irrigation suspended.')
   }
   if(b.type==='shade'){
-    str+=b.tower!=null?option('building:'+b.tower,'Tower '+b.tower+' · '+(wet(S)?(S.heat>.12?'Misting':'Standby'):'Rationed'),(wet(S)?'Sites in reach · '+served(S,b.id).length:'Water reserved for drinking.'),'water'):
+    str+=b.tower!=null?option('building:'+b.tower,(b.legacyFeed?'Original Heartwell line':'Tower '+b.tower)+' · '+(wet(S)?(S.heat>.12?'Misting':'Standby'):'Rationed'),(wet(S)?'Sites in reach · '+served(S,b.id).length:'Water reserved for drinking.'),'water'):
       option('plan:watertower','Water supply missing','Build a tower within 26 m to start cooling.','water',true)
   }
   if(b.type==='watertower'){
@@ -127,7 +127,7 @@ function deed(app) {
   if(b.type==='market')str+=S.supper>S.time-3.5?need(S.supper>S.time?'Tables reserved for 18:00.':'Supper is being served.'):task('supper','Set a common table',{food:Math.ceil(S.people.length*.5),water:Math.ceil(S.people.length*.25)},S,'18:00 · Guests gain trust and recover from fatigue. Regular shifts only.',true)
   if(b.type==='office')str+=actions(action('council','Town charter',true,'book'))
   if(b.type==='fabrication'||b.type==='utility')str+=actions(action('fleet','Manage Clickers',true,'fleet'))
-  str+=para(b.type==='frontier'&&b.lv>1?'A cooled roof cuts heat exposure at home and protects the daily shift.':def.desc)
+  str+=para(b.legacyFeed?'This original arbor keeps its existing supply. New arbors need a water tower within 26 m.':b.wagon?'Goods stay here until the freight wagon reaches town. Upgrade for twice the staging space.':b.type==='frontier'&&b.lv>1?'A cooled roof cuts heat exposure at home and protects the daily shift.':def.desc)
   if(!['shade','watertower'].includes(b.type))str+=small(c.shaded(b)?'In reach of a supplied mist arbor.':'Outside active mist coverage.')
   return str
 }
@@ -164,6 +164,10 @@ function region(app){
   const order=S.jobs.find(j=>j.id===id),stage=r.stage
   const district=districts[i]
   let str=para(stage?district.catalogue:def.note)
+  const alert=!c.online('farm')?['plan:farm','A farm can replace the dwindling hunt.','food']:
+    S.unhoused?['plan:frontier',S.unhoused+' still need shelter.','home']:
+    S.hw.broken.turA||S.hw.broken.turB?['well','A turbine still needs repairs.','wrench']:null
+  if(stage<2&&alert)str+=option(alert[0],'Before you send a crew',alert[1],alert[2])
   if(stage){
     str+=h(def.source+(r.finder?' · '+r.finder:''))+line('Spring yield',def.water+' / day')
     if(stage>=2)str+=option('basin:'+i,terrain[i].name+' · '+routeName(r),r.pass===2?'Open basin, shifts and freight.':'Beyond '+terrain[i].pass+' · 10 new plots and three deposits.','frontier',r.pass===2)
@@ -233,7 +237,7 @@ function resources(app){
   let body=small('In store / capacity · net change '+(S.time<30.25?'since arrival':'over 24 hours')+', including orders.')
   for(const k of [page.id,...names.filter(k=>k!==page.id)].filter(Boolean)){
     const n=net(S,k)
-    body+=row('resources:'+k,strong(goods[k])+' '+fmt(S.res[k])+' / '+c.cap(k)+meter(S.res[k]/c.cap(k),k==='water'?'cool':''),icon(k),'<b class="'+(n<0?'bad':'good')+'">'+signed(n)+'</b>')
+    body+=row('resources:'+k,strong(goods[k])+' '+fmt(S.res[k])+' / '+fmt(c.cap(k))+meter(S.res[k]/c.cap(k),k==='water'?'cool':''),icon(k),'<b class="'+(n<0?'bad':'good')+'">'+signed(n)+'</b>')
     if(k===page.id){
       const text={
         water:'The drill draws from a finite aquifer. Keep the boiler fueled. Connect frontier intakes before year two.',
@@ -456,7 +460,7 @@ export function sheet(app) {
     }
     case 'council':text=council(app);break
     case 'menu':
-      strap='Ashes × Aether · Heartwell Crossing'
+      strap='Heartwell Crossing · Beyond the Ridge v3'
       text=option('council','The charter','Earn independence and retire.','book')+
         row('jobs','Work queue · '+S.jobs.length,icon('build'))+row('ledger','Journal',icon('book'))+
         row('forecast','Forecast',icon('sun'))+row('trade','Rail schedule',icon('rail'))+

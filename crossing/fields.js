@@ -128,6 +128,7 @@ export function haulDue(sim,a,f){
   return a.pack&&(a.pack.ready||f?.id!==a.pack.site||!shiftOpen(sim.S)||remaining(sim.S,f)<=0||hasRoom(sim,f)<.001)
 }
 export function spent(S,f){
+  if(f.kind==='wood'&&!plots[f.id].far&&S.tech.forestry&&S.res.water>S.people.length)return false
   return f.kind!=='spring'&&remaining(S,f)<1e-7&&!(f.bay>1e-7)
 }
 export function releaseSpent(sim,f){

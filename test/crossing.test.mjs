@@ -489,3 +489,25 @@ test('Local shifts feed a satellite. A loaded wagon waits through a washout and 
   const sum=load.stores.reduce((a,b)=>a+(b.bins.coal||0),0)
   assert(Math.abs(sum-load.S.res.coal)<1e-6)
 })
+
+test('An original arbor keeps its supply through migration until a new tower takes over',async()=>{
+  const {structure}=await import('../crossing/projects.js')
+  const before=new Crossing()
+  const s=JSON.parse(before.serialize())
+  delete s.fields;delete s.res.coal;delete s.stocks.coal
+  for(const b of s.buildings)delete b.bins
+  s.buildings.push(structure('shade',40))
+  const migrated=new Crossing(s)
+  migrated.grant('water',95)
+  assert.equal(migrated.byId(40).tower,0)
+  assert.equal(migrated.arbors.length,1)
+  assert.equal(migrated.byId(7).bins.coal,32)
+  assert.equal(migrated.byId(7).bins.wood,106)
+  assert(migrated.canBuild('shade',39))
+  const reload=new Crossing(JSON.parse(migrated.serialize()))
+  assert.equal(reload.byId(40).tower,0)
+  reload.build('watertower',16)
+  reload.advance(14)
+  assert.equal(reload.byId(40).tower,16)
+  assert(!reload.byId(40).legacyFeed)
+})
