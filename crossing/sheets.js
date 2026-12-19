@@ -502,7 +502,7 @@ export function placement(app) {
 export function dialog(app) {
   const {c}=app,S=c.S
   if(app.confirm?.name==='reset')return use(app,'Start again?','Replace the local save with a new crossing?',actions(action('deny','Go back'),action('restart','New crossing',true)))
-  if(S.lost)return use(app,'The crossing fell',S.lost+' You held on for '+S.day+' days.',actions(action('review','See the valley'),action('restart','Try again',true)))
+  if(S.lost)return use(app,S.removed?'A new keeper':'The crossing fell',S.lost+' You held on for '+S.day+' days.',actions(action('review','See the valley'),action('restart','Try again',true)))
   if(S.ending||S.retired)return legacy(S)
   if(S.incident){
     const d=incident(c),p=d.witness

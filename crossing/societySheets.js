@@ -41,9 +41,11 @@ export function communityLink(S){
 function gathering(sim,m){
   const lead=sim.person(m.lead)
   if(!lead)return ''
-  const people=m.seats.map(a=>sim.person(a.id)).filter(Boolean)
+  const people=m.seats.map(a=>sim.person(a.id)).filter(p=>p?.ceremony===m.kind)
   const here=people.filter(p=>p.ceremony===m.kind&&!p.path.length)
-  return '<section class="gathering">'+kicker(nameOf(sim.byId(m.place))+' · until '+time(m.end%24))+
+  const place=sim.byId(m.place)
+  if(!place)return ''
+  return '<section class="gathering">'+kicker(nameOf(place)+' · until '+time(m.end%24))+
     '<h3>'+m.name+'</h3><p>'+m.reason+'</p>'+
     actions(action('watchStreet','Watch in town',true,'focus'),m.kind==='assembly'?action('tab:Agreements','Negotiate'):'')+
     '</section>'+face(lead,'Organizer · '+lead.observedNote)+
@@ -108,7 +110,8 @@ function agreements(app){
       stats(['Members',t.members.length],['Set aside',t.food.toFixed(1)],['Served',t.served.toFixed(1)])+
       small(t.seized?'The jars are sealed until you make restitution.':t.recognized?'A standing voice. Its pantry can be shared on request.':
         'Members save meals above a two-day surplus. Five quiet mornings can end the Table.')+
-      small('They cover missed meals from their jars first. Stored meals do not appear on the public ledger.')
+      small('Only missed meals draw on sealed jars. These meals are separate from the public ledger.')+
+      (t.fed>0?small('Members have covered '+t.fed.toFixed(1)+' missed meals. A majority may turn to their speaker if trust collapses.'):'')
     if(!t.recognized)body+=option('community:recognize',t.seized?'Recognize and return 8 meals':'Recognize the Table','Give members a permanent voice and negotiate joint relief.','book')
     if(!t.seized&&t.food>0){
       if(t.recognized)body+=option('community:share','Share the reserve','Return as much as public stores can hold. Members restock after two days.','food',true)

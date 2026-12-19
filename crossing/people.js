@@ -139,6 +139,7 @@ export function schedule(sim) {
   let beds=clinics.flatMap(b=>Array(b.fit*(b.lv===1?2:4)).fill(b))
   const care=new Map()
   for(const p of S.people)if(p.sick)care.set(p.id,beds.shift())
+  sim.society.checkMeeting()
   const plans=evening(sim,care)
   const c=S.society,m=c.meeting
   const seats=new Map(m?.seats.map(a=>[a.id,a]))
@@ -187,7 +188,7 @@ export function schedule(sim) {
       const shade=sim.arbors.find(b=>range(plots[b.id],p)<=17)
       target=shade?.id??p.homeId;activity='sheltering'
       note=shade?'Noon Charter · at the mist arbor':'Noon Charter · off shift'
-    }else if(free&&p.belief&&p.rites&&!S.policy.long&&S.hour>=5&&S.hour<6&&
+    }else if(free&&p.belief&&(p.rites||c.quiet)&&!S.policy.long&&S.hour>=5&&S.hour<6&&
              (p.index+S.day)%3===0&&!plots[p.homeId]?.far&&S.dust<.2){
       target=c.quiet?p.homeId:0;activity='gathering';p.praying=true
       note=c.quiet?'Keeping the watch at home':'A quiet cup before the first whistle'
@@ -296,7 +297,8 @@ export function walk(sim,dt){
       p.face=plots[p.targetId].a
     }else if(p.ceremony&&S.society.meeting){
       const m=S.society.meeting
-      const anchor=p.id===m.lead||['supper','dance','relief','sewing'].includes(m.kind)?m:m.seats[0]
+      const table=['supper','relief','sewing'].includes(m.kind)&&m.seats.find(a=>a.id===p.id)?.facing
+      const anchor=table||(p.id===m.lead||m.kind==='dance'?m:m.seats[0])
       p.face=Math.atan2(anchor.x-p.x,anchor.z-p.z)
     }else if(p.activity==='gathering')p.face=Math.atan2(plots[p.targetId].x-p.x,plots[p.targetId].z-p.z)
   }

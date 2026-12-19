@@ -49,8 +49,8 @@ export class Compact {
     if(S.res.water<n*.6||c.dry&&S.res.water<n)return 'water'
     if(S.res.food<n*.8||c.hungry&&S.res.food<n*1.5)return 'food'
     if(S.policy.long&&!c.rest)return 'hours'
+    if(c.quiet&&S.people.filter(p=>p.belief).length>=4)return 'access'
     if(c.customs.vigil?.count>=2){
-      if(c.quiet&&S.people.some(p=>p.belief))return 'access'
       if(!met(sim,'pumps')&&S.people.some(p=>p.belief==='Keepers'))return 'pumps'
     }
     if(!c.rest&&!S.policy.rest&&S.people.filter(p=>p.scorched>=2&&shiftCrew(sim,p)&&!covered(sim,p)&&(p.health<72||p.fatigue>38)).length>=3)return 'heat'
@@ -186,9 +186,16 @@ export class Compact {
     if(!t||t.seized||!t.food||shortfall<1e-7)return 0
     const n=Math.min(shortfall,t.food)
     if(!t.served)this.life.record('The Common Table opened its jars. Hungry households ate.','good')
-    t.food-=n
+    t.food-=n;t.fed=(t.fed||0)+n
     this.served(n)
     return n
+  }
+
+  // Only a majority with a track record of feeding people can take
+  // responsibility for the crossing in an existing loss-of-trust ending.
+  alternative(){
+    const t=this.c.table,n=this.sim.S.people.length
+    return !!(t&&t.members.length>n/2&&t.fed>=n/4)
   }
 
   served(n){

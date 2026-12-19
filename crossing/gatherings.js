@@ -1,7 +1,9 @@
 // Pooled geometry for the market awning, double-sun standards and hand lamps.
 // Each shape costs one draw for the entire crowd. No point lights or shadow maps.
 import * as THREE from 'three';
-import {FRAMES} from "../src/settlerModels.js";
+import {FRAMES} from '../src/settlerModels.js';
+import {stage,tableOffset} from './society.js';
+import {plots} from './land.js';
 
 const brass = 0xe79b43,
   amber = 0xffcc69,
@@ -32,7 +34,7 @@ export class GatheringProps {
     this.pool = {
       box: make(new THREE.BoxGeometry(), 160),
       ring: make(new THREE.TorusGeometry(1, 0.11, 5, 24), 32),
-      jar: make(new THREE.CylinderGeometry(0.8, 1, 1, 10), 64),
+      jar: make(new THREE.CylinderGeometry(0.8, 1, 1, 10), 80),
       light: make(
         new THREE.PlaneGeometry(),
         32,
@@ -84,7 +86,19 @@ export class GatheringProps {
       this.frame(0,14,0)
       for(const side of [-1,1])this.standard(side*4.78,-.85,blue)
     }
-    if(!m||!cam.inView(m,6))return
+    if(!m)return
+    if(m.paid)for(let i=1;i*10<m.seats.length;i++){
+      const offset=tableOffset(i),table=stage(m.place,offset,0)
+      if(!cam.inView(table,4))continue
+      this.frame(table.x,table.z,m.angle+offset/plots[m.place].street)
+      this.prop('box',0,.76,0,6.16,.13,.98,0xac7649)
+      for(const x of [-2.36,2.36])this.prop('box',x,.35,0,.23,.71,.8,0x77472f)
+      for(let x=-2;x<=2;x++){
+        this.prop('box',x*1.18,.832,0,.69,.03,1,0x8d3622)
+        this.prop('jar',x*1.18,.91,0,.16,.18,.16,0xffcc8a)
+      }
+    }
+    if(!cam.inView(m,6))return
     this.frame(m.x,m.z,m.angle)
     if(k==='vigil'||k==='memorial'){
       const color=k==='vigil'?blue:amber

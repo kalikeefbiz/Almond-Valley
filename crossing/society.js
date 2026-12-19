@@ -24,14 +24,17 @@ const frontier=p=>plots[p.homeId]?.far||Math.max(Math.abs(p.x),Math.abs(p.z))>67
 export function stage(place,x,z){
   return door(place,x,place?-z:z+.88)
 }
+// Larger Commons meals spill into neighbouring stretches of the same ring.
+export const tableOffset=group=>Math.ceil(group/2)*(group%2?1:-1)*6.8
 function position(kind,place,i,n){
   if(kind==='dance'){
     const angle=i*Math.PI*2/n
     return stage(place,2.68*Math.sin(angle),1.38*Math.cos(angle))
   }
   if(kind==='supper'||kind==='relief'||kind==='sewing'){
-    const row=i%2
-    return stage(place,(Math.floor(i/2)-(Math.ceil(n/2)-1)/2)*1.18,row?.94:-.94)
+    const group=Math.floor(i/10),offset=tableOffset(group),count=Math.min(n-10*group,10)
+    const pos=stage(place,offset+(Math.floor(i%10/2)-(Math.ceil(count/2)-1)/2)*1.18,i%2?.94:-.94)
+    return {...pos,facing:stage(place,offset,0)}
   }
   if(!i)return stage(place,0,-1.26)
   const cols=Math.ceil((n-1)/2)
@@ -187,7 +190,13 @@ export class Society {
     list.sort((a,b)=>affinity(b)-affinity(a))
     list.unshift(lead)
     const max=march?c.table?8:5:kind==='sewing'?6:kind==='vigil'?Math.min(11,5+(c.customs.vigil?.count||0)):10
-    const n=Math.min(list.length,max)
+    // A booked meal is paid for the whole roster. Set places even for
+    // carriers, who can join only when their delivery is finished.
+    if(paid)for(const p of S.people){
+      if(list.includes(p)||p.sick||p.restUntil>S.time||ailingKin(sim,p)||frontier(p))continue
+      list.push(p)
+    }
+    const n=paid?list.length:Math.min(list.length,max)
     const seats=list.slice(0,n).map((p,i)=>({id:p.id,hours:0,...position(kind,place,i,n)}))
     const duration=march?c.table?.broad?5:4:paid?3.5:4
     c.meeting={kind,name:customs[kind],reason,place,seats,paid,lead:lead.id,start:S.time,end:S.time+duration,
@@ -199,7 +208,7 @@ export class Society {
   finish(m){
     const {sim,state:c}=this,S=sim.S
     c.meeting=null;sim.dirty=true
-    const people=m.seats.filter(a=>a.hours>=.5).map(a=>sim.person(a.id)).filter(p=>p&&!p.sick)
+    const people=m.seats.filter(a=>a.hours>=(m.paid?.25:.5)).map(a=>sim.person(a.id)).filter(p=>p&&!p.sick)
     const lead=sim.person(m.lead),n=people.length
     if(!people.includes(lead)||n<3)return this.record(m.name+' fell short of three witnesses.')
     let result=''
@@ -252,8 +261,11 @@ export class Society {
     lead.led++;lead.reputation+=2
     for(let i=0;i<n;i++){
       const p=people[i]
-      bond(lead,p)
-      bond(p,people[(i+1)%n])
+      // A host meets everyone at their own table. A queue of diners
+      // should not give the cook dozens of instant personal connections.
+      if(i>1&&i<n-1&&(!m.paid||i<10))bond(lead,p)
+      const next=people[(i+1)%n]
+      if(!m.paid||range(p,next)<4.8)bond(p,next)
       p.gatherings++
       const memory=(p===lead?'Led ':'Joined ')+m.name+(p===lead?'':' with '+lead.name)+'.'
       sim.memory(p,memory)

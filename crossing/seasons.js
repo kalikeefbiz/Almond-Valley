@@ -69,6 +69,14 @@ export function verdict(sim,dt){
   const S=sim.S
   S.despair=S.trust<18?S.despair+dt:0
   if(S.people.length<10||S.despair>=24){
+    if(S.people.length>=10&&sim.society.compact.alternative()){
+      const t=S.society.table
+      const speaker=sim.person(t.lead)
+      S.removed=true
+      S.lost='After a day without public confidence, the majority turned to '+speaker.name+'. The Common Table fed them when the public bins ran dry. You have been relieved of the keys.'
+      sim.society.record(S.lost,'bad',t.lead)
+      return
+    }
     S.lost=S.people.length<10?'Too few hands remain to run the Heartwell. The last families take the trail out.':'The people have lost faith in the crossing. They board the next train together.'
     return
   }

@@ -205,3 +205,100 @@ test('A pre-society Crossing save keeps every resident, freight assignment, reso
     assert(p.bonds&&p.post===original.post&&p.homeId===original.homeId&&p.kin===original.kin)
   }
 })
+
+test('Paid Commons guests use separate places and never pay for the same food twice',()=>{
+  const c=play(31),s=c.S
+  runTo(c,32,21.25)
+  const m=s.society.meeting
+  assert(m?.paid&&m.kind==='supper'&&m.seats.length>20)
+  assert.equal(new Set(m.seats.map(a=>a.id)).size,m.seats.length)
+  for(let i=0;i<m.seats.length;i++)for(const b of m.seats.slice(i+1))assert(range(m.seats[i],b)>.84)
+  const present=m.seats.filter(a=>a.hours>0)
+  assert(present.length>10&&present.every(a=>c.person(a.id).ate===s.supper))
+  const food=s.res.food
+  c.step()
+  assert.equal(s.society.customs.supper.guests,present.length)
+  near(food-s.res.food,s.people.length/96)
+})
+
+test('Keepers pay from parts above the repair reserve. The Open Cup has to reach a patient',()=>{
+  const c=play(5),s=c.S
+  runTo(c,6,22.25)
+  const m=s.society.meeting
+  const patient=s.people.find(p=>p.homeId!=null&&!m.seats.some(a=>a.id===p.id))
+  patient.health=42;patient.sick=true;c.dirty=true
+  c.grant('parts',12)
+  const stock=s.res.parts
+  const water=s.res.water
+  const people=m.seats.map(a=>c.person(a.id))
+  const keepers=people.filter(p=>p.belief==='Keepers')
+  assert(keepers.length&&people.length>keepers.length)
+  c.step()
+  near(stock-s.res.parts,keepers.length*1.5/18)
+  assert(s.res.parts>=7)
+  const courier=people.find(p=>p.cup)
+  assert(courier&&courier.cup.patient===patient.id&&courier.activity==='visiting')
+  assert(water>s.res.water&&patient.health<43)
+  const copy=resume(c)
+  for(const sim of [c,copy])runTo(sim,7,2.75)
+  assert(patient.health>43)
+  assert(!courier.cup&&courier.bonds[patient.id])
+  assert.deepEqual(copy.S.people,s.people)
+  assert.deepEqual(copy.S.res,s.res)
+})
+
+test('Closing the apron disperses public worship, moves the watch home and produces an access demand',()=>{
+  const c=play(5),s=c.S,q=s.society
+  runTo(c,6,20)
+  assert.equal(q.meeting.kind,'vigil')
+  c.community('rites')
+  assert(!q.meeting&&!s.people.some(p=>p.ceremony))
+  runTo(c,7,5.5)
+  assert(s.people.some(p=>p.praying&&p.targetId===p.homeId))
+  runTo(c,7,6)
+  assert.equal(q.issue,'access')
+  assert.equal(c.community('rites'),'')
+  assert(!q.quiet&&!q.issue)
+  runTo(c,7,19)
+  assert.equal(q.meeting?.kind,'vigil')
+})
+
+test('A controlled collapse of confidence can transfer power only after majority support and real relief',()=>{
+  const c=longShift(9,8),s=c.S,t=s.society.table
+  assert(t.members.length>s.people.length/2)
+  const control=resume(c)
+  c.flow('food',-s.res.food)
+  for(let i=0;i<25;i++)consume(c,.25)
+  assert(t.fed>s.people.length/4)
+  assert(c.society.compact.alternative()&&!s.lost)
+  for(const sim of [c,control]){
+    sim.trust(-100)
+    sim.advance(24)
+    if(!sim.S.lost)sim.advance(.5)
+    assert(sim.S.lost)
+  }
+  assert(s.removed&&s.lost.includes(c.person(t.lead).name))
+  assert(!control.S.removed)
+})
+
+test('A signed reserve target stays fixed. Returning sealed food never exceeds public bin capacity',()=>{
+  const c=longShift(6,9),s=c.S,t=s.society.table
+  c.grant('food',c.cap('food')-s.res.food-2)
+  const n=t.food,totalMeals=total(c)
+  c.community('recognize');c.community('share')
+  near(t.food,n-2);near(total(c),totalMeals)
+  near(s.res.food,c.cap('food'));near(bins(c),s.res.food)
+  c.flow('water',-s.res.water)
+  c.society.compact.dawn()
+  assert.equal(c.community('promise'),'')
+  const p=s.society.promise
+  assert.equal(p.issue,'water')
+  const goal=p.goal
+  c.grant('water',goal)
+  c.society.compact.check(.25)
+  near(p.held,.25)
+  c.flow('water',-.1)
+  c.society.compact.check(.25)
+  assert.equal(p.held,0)
+  assert.equal(resume(c).S.society.promise.goal,goal)
+})
