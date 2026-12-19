@@ -15,7 +15,7 @@ const LAST_NAMES = [
   'Sloan', 'Marsh', 'Hale', 'Dunn', 'Shaw', 'Vane', 'Cross', 'Warden', 'Rowe', 'flint',
 ].map(s => s[0].toUpperCase() + s.slice(1));
 
-export const ROLE_BY_TYPE = {
+const ROLE_BY_TYPE = {
   heartwell: 'Heartwell Crew',
   hunter: 'Hunter',
   farm: 'Grower',
@@ -57,11 +57,6 @@ function mulberry32(seed) {
   };
 }
 
-// One protected interval per actual shift. A night crew is already home at noon.
-export function protectedBreak(S, hour) {
-  return !!S.society?.rest && (S.policies.nightshift ? hour < 2 : hour >= 12 && hour < 14);
-}
-
 export class ValleyWorldEngine {
   constructor(maxAgents = 84, seed = 4207) {
     this.maxAgents = maxAgents;
@@ -73,39 +68,33 @@ export class ValleyWorldEngine {
   }
 
   _initResidents() {
+    const rng = mulberry32(this.seed);
     this.residents = [];
     for (let i = 0; i < this.maxAgents; i++) {
-      this.residents.push(this.makeResident(i));
+      const first = FIRST_NAMES[(i + Math.floor(rng() * 7)) % FIRST_NAMES.length];
+      const last = LAST_NAMES[(i * 3 + Math.floor(rng() * 5)) % LAST_NAMES.length];
+      this.residents.push({
+        id: `res-${String(i + 1).padStart(2, '0')}`,
+        index: i,
+        name: `${first} ${last}`,
+        modelIndex: i % 10,
+        role: 'Labourer',
+        homeId: null,
+        workId: null,
+        // Internal BHWE traits (never leaked directly to player surface per Player Information Contract)
+        traits: {
+          sociability: 0.25 + rng() * 0.70,
+          diligence: 0.30 + rng() * 0.65,
+          heatCaution: 0.20 + rng() * 0.75,
+        },
+        // Observable live state
+        active: false,
+        activity: 'resting',
+        targetId: null,
+        sessionId: null,
+        observedNote: 'Resting at home',
+      });
     }
-  }
-
-  makeResident(i) {
-    // Each identity consumes five draws. Jump directly to its part of the
-    // original BHWE sequence so existing valleys keep familiar faces.
-    const rng = mulberry32(this.seed + Math.imul(i * 5, 0x6D2B79F5));
-    const first = FIRST_NAMES[(i + Math.floor(rng() * 7)) % FIRST_NAMES.length];
-    const last = LAST_NAMES[(i * 3 + Math.floor(rng() * 5)) % LAST_NAMES.length];
-    return {
-      id: `res-${String(i + 1).padStart(2, '0')}`,
-      index: i,
-      name: `${first} ${last}`,
-      modelIndex: i % 10,
-      role: 'Labourer',
-      homeId: null,
-      workId: null,
-      // Internal BHWE traits (never leaked directly to player surface per Player Information Contract)
-      traits: {
-        sociability: 0.25 + rng() * 0.70,
-        diligence: 0.30 + rng() * 0.65,
-        heatCaution: 0.20 + rng() * 0.75,
-      },
-      // Observable live state
-      active: false,
-      activity: 'resting',
-      targetId: null,
-      sessionId: null,
-      observedNote: 'Resting at home',
-    };
   }
 
   /**
@@ -138,10 +127,10 @@ export class ValleyWorldEngine {
    */
   tick(sim) {
     const S = sim.S;
-    const hour = (sim.hour()+1e-8)%24;
+    const hour = sim.hour();
     const temp = sim.T ?? 24;
     const isHot = temp >= 36 || (sim.seasonName && sim.seasonName() === 'Double Noon');
-    const trainDocked = sim.tradeInfo().here;
+    const trainDocked = !!(sim.trainHere || (S.train && S.train.here));
     const hwBroken = Object.keys(S.hw.broken || {});
 
     // 1) World events (observable settlement-wide cues)
@@ -160,12 +149,10 @@ export class ValleyWorldEngine {
     // 2) Build available hangout anchors from completed buildings
     const anchors = [];
     for (const b of S.buildings) {
-      if (b.progress != null || !b.on || b.broken) continue;
+      if (b.progress != null) continue;
       const tune = ANCHOR_TUNING[b.type];
       if (!tune) continue;
       if (b.type === 'station' && !trainDocked) continue;
-      if (b.type === 'shade' && !sim.shadeOn) continue;
-      if (b.id === S.society?.meeting?.place) continue;
       if (b.type === 'shade' && !isHot && (hour < 11 || hour > 17)) continue;
       if (b.type !== 'station' && b.type !== 'shade' && (hour < tune.hours[0] || hour > tune.hours[1])) continue;
       anchors.push({
@@ -184,33 +171,16 @@ export class ValleyWorldEngine {
     const socialAnchors = anchors.filter(a => a.type === 'market' || a.type === 'betting' || a.type === 'heartwell');
     const stationAnchor = anchors.find(a => a.type === 'station');
 
-    const meeting = S.society?.meeting;
-    const gathering = meeting && { id: 'public', buildingId: meeting.place, kind: meeting.kind,
-      label: meeting.name, cap: meeting.seats.length, members: [] };
-    if (gathering) anchors.unshift(gathering);
-
     // 3) Resolve each active resident's BHWE schedule slot
     for (const r of this.residents) {
       if (!r.active) continue;
       r.sessionId = null;
 
-      const seat = meeting?.seats.find(s => s.id === r.id);
-      if (seat) {
-        gathering.members.push(r);
-        r.sessionId = gathering.id;
-        r.targetId = meeting.place;
-        r.activity = 'gathering';
-        r.observedNote = (seat.id === meeting.lead ? 'Leading ' : 'Joining ') + meeting.name;
-        continue;
-      }
       const jb = r.workId ? sim.byId(r.workId) : null;
       const wakeHour = 5.7 + (1 - r.traits.diligence) * 0.9; // staggered dawn commute
       const endWork = 17.6 + r.traits.diligence * 0.8;
       const outdoor = jb && B[jb.type].outdoor;
-      const night = S.policies.nightshift && outdoor;
-      const onShift = night ? hour >= 22 || hour < 11 : hour >= wakeHour && hour < endWork;
-      const breakTime = protectedBreak(S,hour) && outdoor;
-      const curfewRest = breakTime || (sim.curfewOn && hour > 11 && hour < 16 && outdoor);
+      const curfewRest = sim.curfewOn && hour > 11 && hour < 16 && outdoor;
       const heatSeek = isHot && hour > 11.5 && hour < 16.0 && (curfewRest || (!jb && r.traits.heatCaution > 0.45));
 
       let targetId = r.homeId;
@@ -239,35 +209,12 @@ export class ValleyWorldEngine {
       } else if (curfewRest) {
         targetId = r.homeId;
         activity = 'sheltering';
-        note = breakTime ? 'On the protected shift break' : 'Off shift for Noon Curfew';
-      } else if (night && onShift) {
-        targetId = jb.id;
-        activity = 'working';
-        note = 'Night shift at ' + sim.bname(jb);
-      } else if (night && hour >= 11 && hour < 20) {
-        note = 'Sleeping after night work';
-      } else if (hour >= 18.5 && hour < 21 && r.friend && sim.society?.byId.get(r.friend)?.status === 'sick') {
-        const friend = sim.society.byId.get(r.friend);
-        targetId = friend.homeId;
-        activity = 'gathering';
-        note = 'Bringing news to ' + friend.name + ' on sick leave';
-      } else if (r.belief && hour >= 18.5 && hour < 20 && S.society?.quiet) {
-        note = 'Keeping the Second Shadow at home';
-      } else if (onShift) {
+        note = 'Off shift for Noon Curfew';
+      } else if (hour >= wakeHour && hour < endWork) {
         if (jb) {
           targetId = jb.id;
           activity = 'working';
           note = `On shift at ${sim.bname(jb)}`;
-          // Deliveries are visual trips within a paid shift. Only the economy
-          // transfers inventory, so showing a crate cannot create supplies.
-          if (B[jb.type].out && sim.C.drops.length && (r.index + sim.day()) % 4 === 0 &&
-              hour >= 9 + r.index%4 && hour < 11 + r.index%4) {
-            const drop = sim.C.drops[(r.index + sim.day())%sim.C.drops.length];
-            if (drop.id !== jb.id) {
-              targetId = drop.id;
-              note = 'Hauling from ' + sim.bname(jb) + ' to ' + sim.bname(drop);
-            }
-          }
         } else if (sites.length) {
           const site = sites[r.index % sites.length];
           targetId = site.id;
@@ -285,9 +232,7 @@ export class ValleyWorldEngine {
         }
       } else if (hour >= endWork && hour < 21.8 && socialAnchors.length && r.traits.sociability > 0.35) {
         // Evening BHWE Group Sessions
-        const friend = sim.society?.byId.get(r.friend);
-        const pref = socialAnchors.find(a => a.id === friend?.sessionId && a.members.includes(friend)) ||
-          socialAnchors[(r.homeId + sim.day()) % socialAnchors.length];
+        const pref = socialAnchors[(r.index + Math.floor(hour)) % socialAnchors.length];
         const pick = pref.members.length < pref.cap ? pref : socialAnchors.find(a => a.members.length < a.cap);
         if (pick) {
           pick.members.push(r);
@@ -303,8 +248,6 @@ export class ValleyWorldEngine {
       r.observedNote = note;
     }
 
-    // Connect only people who actually finish a visit, not everyone invited.
-    this.anchors = anchors;
     // Keep only populated group sessions (>= 2 people)
     this.sessions = anchors
       .filter(a => a.members.length >= 2)
@@ -394,7 +337,6 @@ export class ValleyWorldEngine {
     return {
       total: here.length,
       people: here.slice(0, limit).map(r => ({
-        id: r.id,
         name: r.name,
         role: r.role,
         note: r.observedNote,

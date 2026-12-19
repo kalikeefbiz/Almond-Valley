@@ -461,7 +461,7 @@ export function treeGeometry() {
   return g.done();
 }
 export function rockGeometry() {
-  const geo = new THREE.IcosahedronGeometry(1, 1), P = geo.attributes.position;
+  const geo = new THREE.IcosahedronGeometry(1, 1).toNonIndexed(), P = geo.attributes.position;
   for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 0.78 + 0.44 * (Math.sin(x * 7.1 + y * 3.3) * Math.cos(z * 5.7 + x * 2.1) * 0.5 + 0.5); P.setXYZ(i, x * k, y * k * 0.8, z * k); }
   geo.computeVertexNormals();
   const n = P.count, c = new Float32Array(n * 3).fill(1), uv = new Float32Array(n * 2);

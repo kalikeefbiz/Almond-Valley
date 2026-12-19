@@ -29,6 +29,8 @@ jobs:
         run: npm ci
       - name: Simulation tests
         run: npm test
+      - name: Verify basin campaign
+        run: node test/crossing-ridge.mjs
       - name: Build
         run: npm run build
       - name: Configure Pages
@@ -36,7 +38,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: crossing/dist
 
   deploy:
     needs: build

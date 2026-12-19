@@ -1,29 +1,22 @@
-# Almond Valley
+# Almond Valley · Beyond the Ridge
 
-A mobile-first 3D survival settlement builder set in BlackHouse's Ashes × Aether universe.
+[Play Almond Valley](https://almond-valley-heartwell.ghostframestudio.chatgpt.site/) · [GitHub Pages](https://kalikeefbiz.github.io/Almond-Valley/) · [Development checkpoint](CROSSING.md)
 
-**Play:** https://kalikeefbiz.github.io/Almond-Valley/
+Heartwell Crossing is the playable game on `main`. The settlement starts with 24 people, a stalled turbine and four basins beyond the ridge. Build a workforce, send freight over the passes and keep the valley running through two Double Noons.
 
-Grow a frontier settlement in a dry canyon beneath two suns, keep the Heartwell pumping, and bring your people through Double Noon every summer.
+## Development
 
-[Valley life guide and controlled gameplay footage](docs/VALLEY_LIFE.md)
+Run the following commands from the repository root.
 
-## Develop
-
+```sh
+npm ci
+npm run dev
+npm test
+npm run balance
+npm run build
+npm run preview
 ```
-npm install
-npm run dev      # local dev server
-npm test         # headless simulation tests
-npm run build    # production build in dist/ (base path /Almond-Valley/)
-```
 
-Pushing to `main` builds and deploys through GitHub Actions (`.github/workflows/deploy.yml`).
+The game lives in `crossing/`. Start with `crossing/game.js` for the simulation and `crossing/main.js` for the interface. Shared World Engine code, models and surface shaders live under `src/`.
 
-## Layout
-
-- `src/data.js` — buildings, research, seasons, starting settlement
-- `src/sim.js` — the simulation (population, production, Heartwell, Double Noon, Clickers). No rendering; runs in node for tests
-- `src/bhwe.js`, `src/residents.js`, `src/society.js`, `src/compact.js` — adult identities, schedules, public gatherings and agreements
-- `src/societyUI.js`, `src/gatherings.js` — Valley Journal, residents and event props
-- `src/render.js`, `src/world.js`, `src/models.js` — three.js scene, canyon, procedural models
-- `src/ui.js`, `src/input.js`, `src/main.js` — interface, touch controls, game loop, save/load
+Deploy **only `crossing/dist`**. GitHub Actions tests and publishes that directory to Pages on pushes to `main`. The same distribution runs on the Heartwell Site. Browser saves belong to each origin and use the `almond-valley.crossing.1` key.
