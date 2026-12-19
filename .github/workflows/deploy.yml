@@ -16,6 +16,8 @@ concurrency:
 
 jobs:
   build:
+    outputs:
+      bundle: ${{ steps.bundle.outputs.path }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -33,6 +35,10 @@ jobs:
         run: node test/crossing-ridge.mjs
       - name: Build
         run: npm run build
+      - name: Identify game bundle
+        id: bundle
+        working-directory: crossing/dist
+        run: echo "path=$(ls assets/index-*.js)" >> "$GITHUB_OUTPUT"
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
@@ -50,3 +56,20 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify live game on GitHub Pages
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+          BUNDLE: ${{ needs.build.outputs.bundle }}
+        run: |
+          base="${SITE%/}"
+          for attempt in {1..12}; do
+            if curl -fsSL --max-time 15 "$base/?v=$GITHUB_SHA" -o index.html &&
+               grep -Fq "$BUNDLE" index.html &&
+               curl -fsSL --max-time 15 "$base/$BUNDLE" -o game.js &&
+               test -s game.js; then
+              echo "Verified $base/$BUNDLE"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

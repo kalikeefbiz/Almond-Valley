@@ -1,6 +1,6 @@
 # Almond Valley · Beyond the Ridge
 
-**[Play Heartwell Crossing v4](https://almond-valley-heartwell.ghostframestudio.chatgpt.site/)** · [GitHub Pages](https://kalikeefbiz.github.io/Almond-Valley/) · [Game source](https://github.com/kalikeefbiz/Almond-Valley/commit/e19b6a5c2642b964241f7138c411234435831e39)
+**[Play Heartwell Crossing v4](https://kalikeefbiz.github.io/Almond-Valley/)** · [Game source](https://github.com/kalikeefbiz/Almond-Valley/commit/e19b6a5c2642b964241f7138c411234435831e39)
 
 `main` contains a single playable game. [Beyond the Ridge v3](https://github.com/kalikeefbiz/Almond-Valley/commit/de67afb0d9fc7be275f9ae8aa797b6c28ac4261e) is the base for this release.
 
@@ -33,7 +33,7 @@ Open **Menu → Valley life** for the current gathering, **Agreements** for laws
 
 ## Development checkpoint
 
-Run `npm ci`, `npm test`, `npm run balance` and `npm run build` from the repository root. Use `npm run dev` to play locally. Both hosts serve `crossing/dist`.
+Run `npm ci`, `npm test`, `npm run balance` and `npm run build` from the repository root. Use `npm run dev` to play locally. GitHub Pages serves `crossing/dist`.
 
 - **Simulation** lives in `crossing/game.js`. See `fields.js`, `stores.js` and `transport.js` for extraction and freight. The road graph is in `land.js`. `people.js` applies BHWE schedules, `society.js` manages physical attendance and `compact.js` manages the Table, pantry and promises. Social decisions run on the quarter-hour clock independently of rendering.
 - **Saves** use the same origin and key as Crossing v3. Existing residents gain new fields in place. Earlier inventories migrate to bins and older arbors keep their original feed until served by a tower. Saves stay on the device and origin where they were made.

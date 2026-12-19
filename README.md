@@ -1,6 +1,6 @@
 # Almond Valley · Beyond the Ridge
 
-[Play Almond Valley](https://almond-valley-heartwell.ghostframestudio.chatgpt.site/) · [GitHub Pages](https://kalikeefbiz.github.io/Almond-Valley/) · [Development checkpoint](CROSSING.md) · [Watch the gatherings](docs/heartwell-crossing/valley-life.mp4)
+[Play Almond Valley](https://kalikeefbiz.github.io/Almond-Valley/) · [Development checkpoint](CROSSING.md) · [Watch the gatherings](docs/heartwell-crossing/valley-life.mp4)
 
 The Heartwell starts with one stalled wheel, 18 water and 24 people depending on it. Keep the pumps working, move resources over four mountain passes, build satellite settlements and guide the valley through two Double Noons.
 
@@ -27,4 +27,4 @@ npm run preview
 
 Heartwell Crossing is the sole game on `main`. Start at `crossing/game.js` for simulation, `crossing/main.js` for the game loop and `crossing/view.js` for rendering. Shared World Engine code, models and surface shaders live under `src/`.
 
-GitHub Actions tests and publishes **`crossing/dist`** on pushes to `main`. The public Heartwell Site uses the same distribution. Browser saves belong to each origin and use the `almond-valley.crossing.1` key.
+GitHub Actions tests and publishes **`crossing/dist`** on pushes to `main`. Use the GitHub Pages link above for every release. Browser saves belong to each origin and use the `almond-valley.crossing.1` key.
