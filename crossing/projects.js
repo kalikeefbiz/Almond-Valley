@@ -234,6 +234,7 @@ export const campaigns={
     if(b.type==='watertower'&&this.S.buildings.some(a=>a.tower===id&&!towerFor(this.S,a.id,id)))return 'An arbor depends on this tower'
     for(const k in b.bins)if(!b.draining&&!isRelay(b)&&this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
     if(b.wagon?.pack||b.wagon?.returning)return 'Wait for the freight wagon to return'
+    if(b.type==='hunter'&&this.S.people.some(p=>p.pack?.game&&p.pack.site===b.fieldId))return 'Finish the game at the lodge first'
     if(b.bay>.001)return 'Empty the loading bay first'
     if(loadSize(b)>.001)return 'Empty this store before dismantling'
     this.S.buildings=this.S.buildings.filter(a=>a!==b)

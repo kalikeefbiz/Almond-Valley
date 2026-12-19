@@ -12,7 +12,7 @@ export const types={
   shade:{name:'Mist arbor',group:'Shelter',cost:{wood:18,metal:8},work:18,desc:'Needs a water tower within 26 m. Cools a 17 m radius for 3 water per hot day. Drinking water comes first.'},
   market:{name:'Commons',group:'Shelter',tech:'commons',cost:{wood:54,metal:12,parts:3},work:52,crew:2,desc:'Evening meals, company and a voice in town. Lifts trust and attracts more settlers.'},
   office:{name:'Council hall',group:'Shelter',tech:'charter',cost:{wood:86,metal:38,parts:14},work:95,crew:2,desc:'Elected stewards can manage shifts, settle new families and keep the valley running.'},
-  hunter:{name:'Hunting lodge',group:'Supply',crew:4,rate:27,resource:'food',work:29,cost:{wood:35,metal:4},desc:'Equip a herd within 34 m for +25% yield. Game recovers slowly.'},
+  hunter:{name:'Hunting lodge',group:'Supply',crew:4,rate:27,resource:'food',work:29,cost:{wood:35,metal:4},desc:'Hunters bring game back here, cook it and deliver meals to storage. Equip a herd within 34 m.'},
   farm:{name:'Terrace farm',group:'Supply',crew:4,rate:34,resource:'food',work:37,cost:{wood:38,metal:9,parts:2},desc:'Grows 34 meals per full shift. Draws 16 water, more in the heat. Irrigation cuts the bill.'},
   lumber:{name:'Timber camp',group:'Supply',crew:4,rate:31,resource:'wood',work:33,cost:{wood:32,metal:5},desc:'Equip a grove within 34 m for +25% yield. Coppicing can restore the local stand.'},
   mine:{name:'Pithead',group:'Supply',crew:3,rate:16,resource:'metal',work:38,cost:{wood:34,parts:2},desc:'Equip iron or coal within 34 m for +25% yield. Any seam can also be worked by hand.'},

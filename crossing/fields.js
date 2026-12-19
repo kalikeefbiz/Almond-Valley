@@ -101,6 +101,10 @@ export function haulTo(sim,post,key=operations[post.kind]?.key){
 }
 export function destination(sim,actor){
   const pack=actor.pack
+  if(pack.game){
+    const lodge=campAt(sim,sim.byId(pack.site))
+    return {target:lodge?.id??pack.site,note:!lodge?'Waiting for a hunting lodge':pack.cooking?'Cooking game at the lodge':'Returning game to the lodge'}
+  }
   const target=haulTo(sim,sim.byId(pack.site)||sim.byId(0),pack.key)
   return {target,note:'Taking '+manifest(actor)+' to '+storeName(sim.byId(target))}
 }
@@ -219,7 +223,9 @@ export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   const rate=op.rate*hands*faceBonus(sim,f)*(1-.36*S.dust)*efficiency
   const amount=Math.min(remaining(S,f),rate*dt,hasRoom(sim,f))
   if(amount<1e-7)return 0
+  if(f.kind==='herd'&&!campAt(sim,f))return 0
   const pack=a.pack??={site:f.id,key:op.key,n:0}
+  if(f.kind==='herd')pack.game=true
   deduct(S,f,amount)
   pack.n+=amount
   sim.inTransit[op.key]=(sim.inTransit[op.key]||0)+amount
@@ -254,6 +260,20 @@ export function pickUp(sim,p,b){
 export function deliver(sim,a,target){
   const {key,n,site}=a.pack
   const f=sim.byId(site),drop=sim.byId(target)
+  // The hunter takes the cook's shift on return. Keep the batch with
+  // its cook until it is ready, then walk the meals to a real bin.
+  if(a.pack.game){
+    if(drop?.type!=='hunter'||drop.fieldId!==site)return
+    a.pack.cooking=(a.pack.cooking||0)+.25
+    a.role='Lodge cook'
+    a.note=a.observedNote='Cooking game at the lodge'
+    if(a.pack.cooking*6>=n){
+      delete a.pack.game
+      drop.cooked=(drop.cooked||0)+n
+      sim.dirty=true
+    }
+    return
+  }
   const staged=isRelay(drop)
   const amount=staged?Math.min(n,available(sim.S,drop,key)):sim.flow(key,n,target)
   if(staged)drop.bins[key]+=amount
@@ -265,7 +285,7 @@ export function deliver(sim,a,target){
   sim.dirty=true
 }
 export function manifest(a){
-  return Number(a.pack.n.toFixed(1))+' '+goods[a.pack.key].toLowerCase()
+  return Number(a.pack.n.toFixed(1))+' '+(a.pack.game?'raw game':goods[a.pack.key].toLowerCase())
 }
 export function assignFrame(sim,id,site){
   const r=sim.S.clickers[id],f=sim.byId(site)

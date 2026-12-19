@@ -100,6 +100,7 @@ export function deposit(app,f){
   const carried=carriers(c).reduce((n,a)=>a.pack.site===f.id?n+a.pack.n:n,0)
   const vacant=slots-crew.length,fit=crew.filter(p=>!p.sick).length
   let text=stats([f.kind==='spring'?'Spring':'Remaining',fmt(left)],['In transit',badge(carried)],['Delivered',fmt(f.delivered)])
+  if(f.kind==='herd')text+=camp?option('building:'+camp.id,'Hunting lodge '+camp.id+' · '+badge(camp.cooked||0)+' cooked','Hunters return as cooks. Meals count only after delivery to storage.','food'):option('plan:hunter:'+f.id,'Build a hunting lodge','No game can be dressed here yet.','build')
   if(f.automated)text+=row('tab:Improve','<b>'+machines[f.kind].name+' · '+f.motor+'</b>'+meter(f.bay/buffer(f)),icon('parts'),badge(f.bay)+' / '+buffer(f))
   if(spent(S,f))text+=small('Exhausted. The shift is released.'+(copies.length?' Recall the Clicker below.':''))
   else{
