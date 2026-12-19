@@ -22,6 +22,14 @@ function pose(mat, uni, key) {
     if (base) base(sh, r);
     Object.assign(sh.uniforms, uni);
     sh.vertexShader = V_DECL + sh.vertexShader.replace('#include <begin_vertex>', V_POSE);
+    // A small, per-instance contribution from street lanterns. No extra
+    // scene lights or material variants for the rest of the settlement.
+    if (mat.isMeshLambertMaterial) {
+      sh.vertexShader = 'attribute float aLamp; varying float vLamp;\n' +
+        sh.vertexShader.replace('#include <project_vertex>', 'vLamp = aLamp;\n#include <project_vertex>');
+      sh.fragmentShader = 'varying float vLamp;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vLamp * diffuseColor.rgb * vec3(1.0, 0.75, 0.53);');
+    }
   };
   mat.customProgramCacheKey = () => key;
   return mat;
@@ -94,13 +102,16 @@ function bake(gltf, max, poses) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); geo.setAttribute('aVid', new THREE.BufferAttribute(vid, 1));
   const frame = new THREE.InstancedBufferAttribute(new Float32Array(max), 1); frame.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('aFrame', frame);
+  const lamp = new THREE.InstancedBufferAttribute(new Float32Array(max), 1);
+  lamp.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('aLamp',lamp);
   const uni = { uVat: { value: tex }, uVatF: { value: FRAMES }, uVatRows: { value: rows } };
   const map = sk.material.map; if (map) map.anisotropy = 2;
   const material = pose(joinAtmosphere(new THREE.MeshLambertMaterial({ map, emissive: 0x2a2a2a, emissiveMap: map }), { windows: false }), uni, 'av-settler');
   const depth = pose(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), uni, 'av-settler-depth');
   const mesh = new THREE.InstancedMesh(geo, material, max); mesh.customDepthMaterial = depth; mesh.count = 0; mesh.frustumCulled = false; mesh.castShadow = true;
   mixer.stopAllAction();
-  return { mesh, frame, grips, tris: src.index.count / 3 };
+  return { mesh, frame, lamp, grips, tris: src.index.count / 3 };
 }
 
 export function loadSettlers(max, poses) {

@@ -80,7 +80,10 @@ function workRig(sim,c,dt) {
     }
   }else {
     c.note='Standing by at the Heartwell'
-    if(drive(sim,c,'rest',radial(.22+c.id*.19,15.49),dt)){
+    // Leave room on the south apron. A posted or loaded Master never
+    // abandons its assignment to make way for a gathering.
+    const plaza=S.society.meeting?.place===0
+    if(drive(sim,c,plaza?'yield':'rest',radial((plaza?.63:.22)+c.id*.26,15.49),dt)){
       c.face=-.92;c.acting=false
       return
     }

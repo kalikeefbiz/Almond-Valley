@@ -21,7 +21,7 @@ const resume=()=>{
   return found()
 }
 const inspect=['basin','field','bins','building','person','well','region','clicker']
-const pages=['basin','field','bins','freight','build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
+const pages=['society','basin','field','bins','freight','build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
 const tabbed=['build','people','well','research','frontier']
 const camLost=(p,S)=>p&&!S.people.includes(p)&&!S.clickers.includes(p)&&!S.buildings.some(b=>b.wagon===p)
 const parse=x=>/^-?\d+$/.test(x)?Number(x):x
@@ -129,7 +129,7 @@ class Game {
     else if(tabbed.includes(name))this.stack=[]
     this.place=null
     const p={name,inspect:inspect.includes(name)}
-    if(tabbed.includes(name))p.tab=id
+    if(tabbed.includes(name)||name==='society')p.tab=id
     else p.id=id
     const area=outside(this.camera.to)?.zone
     if(name==='build'||name==='plan')p.area=this.page?.area??(this.S.regions[area]?.pass>=2?area:null)
@@ -265,6 +265,23 @@ class Game {
       case 'transfer':order(c.transfer(a,b==='free'?null:b),'Assignment changed');break
       case 'flush':order(c.flush(),'Filter screens flushed');break
       case 'scrub':order(c.clean(),'Screen cleaning ordered');break
+      case 'watchStreet':{
+        const m=S.society.meeting
+        if(!m){notice='The gathering has ended';break}
+        this.layer=null;this.clear()
+        const radius=Math.max(9.8,8.35/(2*cam.cam.aspect*Math.tan(cam.cam.fov*Math.PI/360)))
+        cam.focus(m,radius,1.22,m.angle+(m.place?.14:0),m.place?.49:.43)
+        if(m.place)cam.chooseBearing(m)
+        cam.watching=m
+        this.first=false;this.speed=1
+        break
+      }
+      case 'community':
+        order(c.community(a),S.society.history[0]?.text,false)
+        if(this.page)this.page.seizing=false
+        break
+      case 'askSeizure':this.page.seizing=true;break
+      case 'cancelSeizure':this.page.seizing=false;break
       case 'supper':order(c.supper(),'Supper arranged for 18:00');break
       case 'star':{
         const citizen=c.person(a)

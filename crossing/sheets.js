@@ -1,3 +1,4 @@
+import {communityLink,communitySheet,residentLife} from './societySheets.js'
 import {basinSheet,allTrails,routeName} from './basinSheets.js'
 import {advice,pairing,towers,served,wet} from './siting.js'
 import {tree,unlocks} from './research.js'
@@ -137,6 +138,7 @@ function roster(app) {
   const tag=page.tab
   let body=stats(['People',S.people.length+' / '+S.beds],['Sick',S.sick,S.sick?'bad':''],['Trust',fmt(S.trust)+'%'])
   if(tag==='Residents'){
+    body+=communityLink(S)
     if(S.unhoused)body+=option('plan:frontier',S.unhoused+' sleeping rough','Put a roof over them before Double Noon.','home')
     body+=actions(action('council','Town charter'),action('memorial','Memorial · '+S.memorial.length))
     const active=[...S.people].sort((a,b)=>Number(!!b.star)-Number(!!a.star)||Number(b.sick)-Number(a.sick)||Number(!b.homeId)-Number(!a.homeId))
@@ -150,6 +152,7 @@ function roster(app) {
     }
   }else{
     const p=S.policy
+    body+=option('society:Agreements','Laws and promises','Noon Charter, public rites and negotiations.','book')
     body+=toggle('policy:rest','Noon curfew','Outdoor crews take shelter in peak heat. Shorter shifts.',p.rest)
     body+=toggle('policy:long','Double shifts','Work from 05:00 to 21:00. More hunger, illness and discontent.',p.long)
     body+=toggle('policy:ration','Ration water','Draw 32% less. Reduces trust and cuts irrigation first.',p.ration)
@@ -228,6 +231,7 @@ function personSheet(app,p){
     if(other)body+=row('person:'+id,strong(other.name)+sub(kind+' · '+other.observedNote),portrait(other.modelIndex))
   }
   if((p.health<86||p.fatigue>=35)&&!p.sick&&!(p.restUntil>S.time))body+=option('rest:'+p.id,'Grant a day off','Rest at home to recover.','heart')
+  body+=residentLife(c,p)
   if(p.history.length)body+=h('Notebook · arrived day '+p.joined)+p.history.map(a=>small('Day '+a.day+' · '+a.text)).join('')
   if(home)body+=h('At home with')+S.people.filter(a=>a.homeId===p.homeId&&a!==p).map(a=>face(a,false)).join('')
   return body
@@ -339,7 +343,7 @@ function journal(app){
     return (S.decisions||[]).slice().reverse().map(d=>box(kicker('Day '+d.day+' · '+d.title)+
       '<h3>'+d.choice+'</h3>'+para(d.outcome)+(d.name?row(c.person(d.witness)?'person:'+d.witness:'memorial',d.name,icon('people')):''))).join('')||para('No petitions have reached you yet.')
   }
-  if(page.name==='ledger')return S.log.map(a=>'<div class="row"><span class="grow">'+kicker('Day '+a.day+' · '+time(a.hour))+'<span class="'+a.tone+'">'+a.text+'</span></span></div>').join('')
+  if(page.name==='ledger')return option('society:History','Valley life','Traditions, agreements and gatherings','bell')+S.log.map(a=>'<div class="row"><span class="grow">'+kicker('Day '+a.day+' · '+time(a.hour))+'<span class="'+a.tone+'">'+a.text+'</span></span></div>').join('')
   if(page.name==='forecast')return outlookSheet(app)
   if(page.name==='jobs'){
     const builders=S.clickers.filter(f=>f.rig==='master'&&!f.broken&&f.fieldId==null)
@@ -362,6 +366,7 @@ function journal(app){
   }
 }
 const pages={
+  society:['Valley life','bell',['Gatherings','Agreements','History']],
   build:['Construction','build',['Shelter','Supply','Works']],people:['Our people','people',['Residents','Shifts','Orders']],
   well:['Heartwell','well',['Plant','Sources','Upgrades']],research:['Research','research',['Life','Industry','Water','Council']],
   field:['','metal',['Shift','Freight','Improve']],bins:['','case'],freight:['Delivery route','case'],
@@ -378,13 +383,16 @@ export function sheet(app) {
   if(p.name==='basin'&&S.regions[p.id].pass!==2)options=null
   if(options&&!p.tab)p.tab=options[0]
   switch(p.name) {
-    case 'well':text=waterworks(app);strap='Groundwater · '+pc(S.hw.aq/S.hw.size);break
+    case 'society':text=communitySheet(app);break
+    case 'well':text=waterworks(app)+(S.society.meeting?.place===0||S.society.customs.vigil?communityLink(S):'');strap='Groundwater · '+pc(S.hw.aq/S.hw.size);break
     case 'people':text=roster(app);strap='Outpost · '+S.people.length+' residents';break
     case 'building':{
       const b=c.byId(p.id)
       if(!b)return header('Reclaimed','Empty site',icon('build'))
       title=nameOf(b);strap='Plot '+b.id+' · Level '+b.lv;pic=icon(operations[b.kind]?.key||symbol[b.type])
-      text=deed(app);break
+      text=(S.society.meeting?.place===b.id?communityLink(S):'')+deed(app)
+      if(b.suncloth)text+=h('Raising the Suncloth')+small(b.suncloth.by+' and neighbours raised the canopy on day '+b.suncloth.day+'. This household takes 20% less heat stress.')
+      break
     }
     case 'person':{
       const person=c.person(p.id)
@@ -460,9 +468,9 @@ export function sheet(app) {
     }
     case 'council':text=council(app);break
     case 'menu':
-      strap='Heartwell Crossing · Beyond the Ridge v3'
+      strap='Heartwell Crossing · Beyond the Ridge v4'
       text=option('council','The charter','Earn independence and retire.','book')+
-        row('jobs','Work queue · '+S.jobs.length,icon('build'))+row('ledger','Journal',icon('book'))+
+        row('society','Valley life',icon('bell'))+row('jobs','Work queue · '+S.jobs.length,icon('build'))+row('ledger','Journal',icon('book'))+
         row('forecast','Forecast',icon('sun'))+row('trade','Rail schedule',icon('rail'))+
         toggle('audio','Sound','Wind, steel and strings',app.sound.enabled)+toggle('lite','Battery saver','Lower resolution and fewer shadows.',app.lite)+
         actions(action('save','Save now'),action('clean','Hide controls'))+

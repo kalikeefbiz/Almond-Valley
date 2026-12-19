@@ -24,11 +24,24 @@ export const gestures=[
   stance(.04,[-.24,-.83,.34],[.47,-.28,.84],.23),
   stance(.13,[-.43,-.61,.45],[.24,.91,.63],-.24),
   stance(.61,[-.2,-.9,.34],[.5,-.68,.59],-.1,.28),
-  stance(.78,[-.26,-1,.41],[.64,-.83,.47],0,.33)
+  stance(.78,[-.26,-1,.41],[.64,-.83,.47],0,.33),
+  // Offering and bow, alternating dance steps, placards and low mourning lamps.
+  stance(.08,[-.2,-.84,.34],[.26,.34,.98],.08,.26),
+  stance(.68,[-.17,-.7,.58],[.44,-.31,1],-.06,.63),
+  stance(.12,[-.61,-.22,.54],[-.2,.78,.74],-.38,.34),
+  stance(-.12,[-.97,.55,.39],[.18,1,.38],.41,1.1),
+  stance(.13,[-.51,-.76,.18],[.08,.28,.84],.28,.16),
+  stance(.02,[-.66,.11,.64],[.17,.88,.44],-.26,.51),
+  stance(.13,[-.63,-.95,.1],[.1,-1,.3],0,.1),
+  stance(.42,[-.53,-.92,.18],[.18,-.93,.34],-.08,.14)
 ]
 export function laborPose(p,pose,t) {
   if(pose.moving)return pose.stride%FRAMES
   const seed=p.index*1.807
+  if(p.ceremony==='vigil'||p.praying)return FRAMES+8.5+.5*Math.sin(t*1.63+p.index*.074)
+  if(p.ceremony==='memorial')return FRAMES+14.5+.5*Math.sin(t*1.3+seed)
+  if(p.ceremony==='dance'||p.ceremony==='welcome')return FRAMES+10.5+.5*Math.sin(5*t+seed*.27)
+  if(p.ceremony==='assembly')return FRAMES+12.5+.5*Math.sin(3.2*t+seed*.09)
   if(p.sick||p.fatigue>68||p.mourning)return FRAMES+6.5+.48*Math.sin(3.2*t+seed)
   if(p.activity==='building'||p.activity==='working')
     return FRAMES+2+(.5+.5*Math.sin(t*(4.17+p.index%3*.51)+seed))**1.61

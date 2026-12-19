@@ -21,6 +21,12 @@ export function story(sim,p){
   const s=sim.S
   const friend=sim.person(p.friend),relative=sim.person(p.kin)
   if(p.mourning?.until>s.time)return 'I keep looking for '+p.mourning.name+' in the supper line.'
+  if(p.ceremony==='vigil')return p.belief==='Keepers'?'A clean bearing is a kind of prayer.':'We always carry the first cup to someone too ill to walk.'
+  if(p.ceremony==='assembly')return p.broken?'We gave them time before. They let it run out.':'If we all put our tools down, they’ll have to listen.'
+  if(p.ceremony==='dance')return 'Heel, toe, turn when the second whistle blows.'
+  if(p.ceremony==='sewing')return 'Hold that corner. By tomorrow they’ll have shade at noon.'
+  if(p.ceremony==='welcome')return 'I could hear those wheels all the way up the cut.'
+  if(p.id===s.society.table?.lead)return s.society.table.seized?'They took the jars we put away for the hungry.':'Everyone knows whose door to knock on when the stores are empty.'
   if(p.sick)return p.treatment?'The infirmary saved a bed for me.':'I can’t get through another shift like this.'
   if(p.homeId==null)return 'Another night sleeping in the dust.'
   if(p.fatigue>62)return 'I’m falling asleep on my feet.'

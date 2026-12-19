@@ -1,3 +1,4 @@
+import {streetReport} from './societySheets.js'
 import {pairing} from './siting.js'
 import {operations,remaining,lineStaffed} from './fields.js'
 import {Atlas,legend} from './atlas.js'
@@ -92,9 +93,16 @@ export class HUD{
       {act:'person:'+tracked.id,face:tracked.modelIndex,title:tracked.name,note:tracked.observedNote,
        label:fmt(tracked.health)+'% health · '+fmt(tracked.fatigue||0)+'% fatigue'}:
       {act:'clicker:'+tracked.id,key:'fleet',title:'Clicker '+(tracked.id+1),note:tracked.note,label:fmt(tracked.cond)+'% condition'}):outlook(c)
+    const report=!tracked&&!o.danger&&streetReport(c)
+    this.dispatch(report||o,S)
+    this.panels(p,app,modal)
+  }
+  dispatch(o,S){
     put('dispatch',btn(o.act,(o.face!=null&&S.people.some(p=>p.modelIndex===o.face)?portrait(o.face):icon(o.key))+
       '<span>'+kicker(o.label||(o.danger?'Urgent · '+(o.act==='well'?'Heartwell':'Outpost'):S.jobs.length?'Work orders':'Valley journal'))+
       '<b>'+o.title+'</b><span class="note">'+o.note+'</span></span>'+icon('next'),'plate '+(o.danger?'urgent':'')))
+  }
+  panels(p,app,modal){
     el('controls').querySelectorAll('button').forEach(b=>b.classList.toggle('current',p?.name===b.dataset.act))
     el('panel').hidden=!p||modal
     this.root.classList.toggle('reading',!!p)
@@ -162,7 +170,7 @@ export class HUD{
         if(water)add('plant',plots[0],2,'well','water',fmt(S.res.water)+' / '+c.cap('water'),'source')
         else for(const j of S.jobs)if(j.zone==null)add('site'+j.uid,plots[j.id],2,'jobs','build',fmt(j.done/j.work*100)+'%','work')
       }
-    }else if(!page){
+    }else if(!page&&!(this.app.camera.watching&&this.app.camera.watching===S.society.meeting)){
       const camera=this.app.camera
       if(!camera.preset&&!camera.follow&&camera.now.r>23){
         sites(false)
@@ -172,6 +180,9 @@ export class HUD{
           else if(r.stage>=2&&!S.jobs.some(j=>j.zone===d.zone&&j.kind==='road'))add('pass'+d.zone,d.spine[r.pass?8:4],5.3,'basin:'+d.zone,'frontier',terrain[d.zone].pass,'source')
         }
       }
+      const meeting=S.society.meeting
+      if(meeting&&!camera.follow&&camera.now.r>21)
+        add('meeting'+meeting.start,meeting,3.8,'society','bell',meeting.name,'community')
       const repair=S.jobs.find(j=>j.kind==='repair'&&j.id===0)
       if(S.hw.broken.turA&&!repair)add('west',{x:-5.5,z:2.5},7.6,'well','wrench','','danger')
       if(S.hw.broken.turB&&!repair)add('east',{x:5.5,z:2.5},7.6,'well','wrench','','danger')

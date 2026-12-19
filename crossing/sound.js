@@ -65,7 +65,20 @@ export class Score {
       this.note(root,8,.194,'sine',1.66)
       this.note(root*1.499,9,.085,'triangle',2.4)
     }
-    if(this.beat%32<14)this.note(scale[seq[this.beat%16]],3.4,.083,'sine',.22)
+    const gathering=S.society.meeting
+    if(gathering&&gathering.seats.some(a=>a.hours>=.25)){
+      const k=gathering.kind,i=this.beat%8
+      if(k==='dance'||k==='welcome'){
+        const tune=[293.66,440,493.88,587.33,440,369.99,329.63,440]
+        for(let j=0;j<3;j++)this.note(tune[(i*3+j)%8],.7,.106,'triangle',.025,j*.42)
+      }else if(k==='assembly'){
+        for(let j=0;j<3;j++)this.note(128,.21,.2,'triangle',.01,j*.31,.42)
+      }else if(!(i%2)){
+        const root=k==='vigil'?440:k==='memorial'?196:329.63
+        this.note(root,3.9,.14,'sine',.037)
+        this.note(root*1.501,3.42,.087,'sine',.068,.32)
+      }
+    }else if(this.beat%32<14)this.note(scale[seq[this.beat%16]],3.4,.083,'sine',.22)
     if(S.hw.steam>.16){
       this.note(71,.43,.16,'sine',.015,0,.56)
       this.note(92,.26,.073,'triangle',.009,.46,.52)

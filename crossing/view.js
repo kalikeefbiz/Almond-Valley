@@ -1,3 +1,4 @@
+import {GatheringProps} from './gatherings.js'
 import {wagonFleet} from './wagons.js'
 import {outerWorld} from './outlands.js'
 import {fieldModels} from './fieldModels.js'
@@ -53,6 +54,7 @@ export class View {
     this.mat=makeMaterial()
     this.dressing=scenery(scene,this.mat,this.sky)
     this.wagons=wagonFleet(scene,this.mat)
+    this.gatherings=new GatheringProps(scene)
     this.outer=outerWorld(scene,this.mat)
     this.sources=fieldModels(scene,this.mat)
     this.well=createHeartwell({quality:0})
@@ -123,12 +125,12 @@ export class View {
     this.plans={construction:[0,1,2].map(worksites),fence:[gameFence(false),gameFence(true)],shore:scaffold(),extra:extras(),sources:[0,1,2,3].map(headworks)}
     this.sync(S)
   }
-  asset(type,lv=1,id=1) {
-    const slug=type==='frontier'?type+lv+'-'+id%3:type
+  asset(type,lv=1,id=1,cloth=null) {
+    const slug=type==='frontier'?type+lv+'-'+id%3+'-'+(cloth?.color??'plain'):type
     if(!this.models.has(slug)){
       let result
       if(type==='intake')result={geo:this.plans?.sources[3]||headworks(3),material:this.mat,scale:1}
-      else if(type==='frontier')result={geo:lodge(lv,id%3),material:this.mat,scale:1}
+      else if(type==='frontier')result={geo:lodge(lv,id%3,cloth),material:this.mat,scale:1}
       else result=loadBuildingModel(type).then(m=>{
         const bb=m.geo.boundingBox.getSize(new T.Vector3())
         m.scale=7.44/Math.max(bb.x,bb.z)
@@ -167,7 +169,7 @@ export class View {
       if(b.progress!=null||S.jobs.some(j=>j.id===b.id&&j.kind==='upgrade')){
         const shore=body.userData.shore=new T.Mesh(this.plans.shore,this.mat);body.add(shore)
       }
-      this.asset(b.type,b.lv,b.id).then(({geo,material,scale})=>{
+      this.asset(b.type,b.lv,b.id,b.suncloth).then(({geo,material,scale})=>{
         if(!body.parent)return
         const m=new T.Mesh(geo,material)
         m.scale.setScalar(scale)
@@ -219,7 +221,7 @@ export class View {
     this.lastShadow=-1
   }
   signature(b,S){
-    return b.type+b.lv+!!b.breach+':'+(b.progress==null)+':'+S.jobs.some(j=>j.id===b.id&&j.kind==='upgrade')
+    return b.type+b.lv+(b.suncloth?.color??'plain')+!!b.breach+':'+(b.progress==null)+':'+S.jobs.some(j=>j.id===b.id&&j.kind==='upgrade')
   }
   select(p,kind,valid=true,type=null){
     if(this.halo)this.halo.removeFromParent()
@@ -265,6 +267,7 @@ export class View {
   actors(S,dt,alpha){
     if(!this.humans)return
     this.kit.start()
+    this.gatherings.start(S,this.camera,this.t)
     this.farPeople.count=0
     const cam=this.camera
     const far=cam.h/(2*Math.tan(cam.cam.fov*Math.PI/360))*(this.lite?.073:.095)
@@ -281,22 +284,29 @@ export class View {
       }
       const h=this.humans[p.modelIndex]
       const index=h.mesh.count++
-      obj.position.set(pose.x,0,pose.z)
-      obj.rotation.set(0,pose.face,0)
+      const dancing=p.ceremony==='dance'&&!p.path.length&&!pose.moving
+      const beat=dancing?Math.sin(5*this.t+p.index*.49):0
+      obj.position.set(pose.x,Math.abs(beat)*.075,pose.z)
+      obj.rotation.set(0,pose.face+.54*beat,.101*beat,'YXZ')
       obj.scale.setScalar((1.65+p.modelIndex%3*.047)/HEIGHT)
       obj.updateMatrix()
       h.mesh.setMatrixAt(index,obj.matrix)
       const frame=laborPose(p,pose,this.t)
       h.frame.setX(index,frame)
+      h.lamp.setX(index,p.ceremony&&!pose.moving?(p.ceremony==='vigil'?.64:.45)*(1-this.sky.day.value):0)
+      const gathering=S.society.meeting
+      if(gathering&&p.ceremony===gathering.kind&&!p.path.length&&!pose.moving)
+        this.gatherings.person(gathering,p,pose,h,frame,obj.scale.y,this.t)
       this.kit.actor(p,pose,h,frame,obj.scale.y,p.post==null?'builder':this.buildings.get(p.post)?.userData.type||'heartwell',this.t)
     }
+    this.gatherings.end()
     this.farPeople.visible=this.farPeople.count>0
     if(this.farPeople.visible)this.farPeople.instanceMatrix.needsUpdate=true
     for(const h of this.humans){
       h.mesh.visible=h.mesh.count>0
       if(!h.mesh.visible)continue
       h.mesh.instanceMatrix.needsUpdate=true
-      h.frame.needsUpdate=true
+      h.frame.needsUpdate=true;h.lamp.needsUpdate=true
     }
     for (const [i,c] of S.clickers.entries()){
       if(!this.fleet[i]){
@@ -376,6 +386,14 @@ export class View {
     this.t+=dt
     if(this.camera.follow)this.camera.tracking=this.motion.get(this.camera.follow)
     this.camera.update(dt)
+    // A front-row roof can obscure most of the south apron. Only the
+    // watch camera cuts away these two lots. A pan or orbit restores them.
+    if(this.camera.watching!==S.society.meeting)this.camera.watching=null
+    const cutaway=this.camera.watching?.place===0
+    for(const id of [1,16]){
+      const body=this.buildings.get(id)
+      if(body)body.visible=!cutaway
+    }
     this.dressing.detail(this.camera,this.lite)
     this.illuminate(S.hour,S.heat,S.dust)
     this.outer.update(S,this.camera)

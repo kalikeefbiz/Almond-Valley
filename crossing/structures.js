@@ -25,7 +25,7 @@ function roof(g,y,z,w,d,rise,c) {
   g.cyl(0,y+rise+.15,z,.147,w+.59,P.alloy,{rz:Math.PI/2,seg:8})
 }
 
-export function lodge(lv,variant) {
+export function lodge(lv,variant,cloth) {
   setSeed(lv*230+variant)
   const g=new G(),h=lv===1?3.03:lv===2?3.64:5.46
   const planks=[wood,0x85553c,0x74503a][variant]
@@ -54,8 +54,18 @@ export function lodge(lv,variant) {
       g.box(x,.49,z+s*1.06,.16,.13,.16,P.yellow)
       g.box(x,1.04,z+s*1.06,.83,.094,.08,umber)
     }
-    g.box(0,2.41,z+s*.71,5.93,.092,1.6,variant===1?0xa4402c:0xc68a61,{rx:.28*s,layer:7})
-    g.box(0,2.16,z+s*1.45,5.93,.26,.052,variant===1?0x9f3024:P.tan,{layer:7})
+    if(cloth){
+      const dye=[0x2798a2,0xb44436,0xc78025][cloth.color]
+      for(let i=-4;i<=4;i++){
+        const c=i%2?0xfac782:dye
+        g.box(i*.7,2.47,z+s*1.05,.7,.092,2.35,c,{rx:.24*s,layer:7})
+        g.box(i*.7,2.04,z+s*2.17,.7,.22,.068,c,{layer:7})
+      }
+      for(const x of [-3,3])g.box(x,0,z+s*2.1,.092,2.18,.092,P.brass)
+    }else{
+      g.box(0,2.41,z+s*.71,5.93,.092,1.6,variant===1?0xa4402c:0xc68a61,{rx:.28*s,layer:7})
+      g.box(0,2.16,z+s*1.45,5.93,.26,.052,variant===1?0x9f3024:P.tan,{layer:7})
+    }
     g.barrel(-1.99,.43,z+s*.64,.29,.77)
     g.barrel(-1.32,.43,z+s*.66)
     g.lamp(.82,.38,z+s*1.09,1.52)

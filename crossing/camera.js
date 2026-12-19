@@ -74,6 +74,7 @@ export class SurveyCamera {
     if(this.preset==='map')this.map(this.layer)
   }
   home() {
+    this.watching=null
     const m=this.portrait
     this.preset='home'
     this.follow=null
@@ -86,6 +87,7 @@ export class SurveyCamera {
       {x:0,z:0,y:4.15+m*1.85,r:46+m*15,yaw:-.145,pitch:.216+m*.11}
   }
   map(layer='land') {
+    this.watching=null
     this.preset='map';this.follow=null;this.layer=layer
     const wide=this.w>this.h&&this.h<=610
     if(layer==='trails'){
@@ -100,6 +102,7 @@ export class SurveyCamera {
     this.to={x:0,z:0,y:0,r:Math.min(349,r),yaw:0,pitch:1.493}
   }
   focus(p,range=21,y=1,yaw=null,pitch=.72){
+    this.watching=null
     this.preset=null;this.follow=null;this.sight=null
     this.to={x:p.x,z:p.z,y,r:range,yaw:yaw??this.to.yaw,pitch}
   }
@@ -111,6 +114,7 @@ export class SurveyCamera {
     this.focus(d.center,Math.min(255,size*this.h/(2*half*Math.tan(this.cam.fov*Math.PI/360))),0,d.a+Math.PI,overhead?1.49:.83)
   }
   control(){
+    this.watching=null
     this.preset=null;this.follow=null
     this.manual?.()
   }

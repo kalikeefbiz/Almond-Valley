@@ -22,7 +22,7 @@ const frontier=p=>plots[p.homeId]?.far||Math.max(Math.abs(p.x),Math.abs(p.z))>67
 // Lay out a small gathering in walking space on a ring street. Positive
 // depth faces the audience, away from the stage, even at an outside lot.
 export function stage(place,x,z){
-  return door(place,x,place?-z:z)
+  return door(place,x,place?-z:z+.88)
 }
 function position(kind,place,i,n){
   if(kind==='dance'){
