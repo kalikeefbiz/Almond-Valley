@@ -107,14 +107,8 @@ export class Society extends Residents {
       this.away !== S.away ||
       this.staffingChanged();
     if (changed || this.slot !== slot) {
-      this.force = false;
       this.slot = slot;
-      this.able = S.able;
-      this.away = S.away;
-      if (changed) {
-        this.assign();
-        this.compact.succession();
-      }
+      if (changed) this.syncRoster();
       const day = s.day(),
         h = (slot % 96) / 4;
       if (h >= 6 && c.dawn !== day) {
@@ -122,29 +116,8 @@ export class Society extends Residents {
         this.compact.dawn();
         c.calm = !c.issue && S.morale >= 53 && S.res.food > S.pop * POP.food * 2 && !S.homeless ? c.calm + 1 : 0;
       }
-      if (c.meeting) {
-        const m = c.meeting,
-          place = s.byId(m.place);
-        m.seats = m.seats.filter((a) => {
-          const r = this.byId.get(a.id);
-          return (
-            r?.active &&
-            !s.C.blocked[a.z * N + a.x] &&
-            (m.kind === 'assembly' ? outdoor(s, r) : !S.policies.nightshift || !outdoor(s, r))
-          );
-        });
-        if (
-          !place ||
-          !soundBuilding(place) ||
-          m.seats.length < 3 ||
-          !m.seats.some((a) => a.id === m.lead) ||
-          (m.kind === 'vigil' && c.quiet) ||
-          (m.kind === 'assembly' && (this.compact.trouble() !== m.issue || s.curfewOn || c.promise?.issue === m.issue))
-        ) {
-          c.meeting = null;
-          this.record(m.name + ' dispersed early.');
-        } else if (S.time >= m.end - 1e-7) this.finish(m);
-      }
+      this.checkMeeting();
+      if (c.meeting && S.time >= c.meeting.end - 1e-7) this.finish(c.meeting);
       if (!c.meeting && h >= 7 && h < 8 && c.morning !== day) {
         c.morning = day;
         if (
@@ -167,6 +140,59 @@ export class Society extends Residents {
     this.walk(dt);
     this.compact.check(dt);
     c.spirit *= Math.exp(-dt / 36);
+    this.attendance();
+  }
+
+  syncRoster() {
+    this.assign();
+    this.force = false;
+    this.able = this.sim.S.able;
+    this.away = this.sim.S.away;
+    this.compact.succession();
+  }
+
+  // Refresh a change made between clock ticks without a second walk, dawn,
+  // promise check or meal. This also keeps mid-event saves consistent.
+  refreshRoster() {
+    this.syncRoster();
+    this.checkMeeting();
+    this.schedule();
+    this.attendance();
+  }
+
+  checkMeeting() {
+    const s = this.sim,
+      S = s.S,
+      c = this.state;
+    if (c.meeting) {
+      const m = c.meeting,
+        place = s.byId(m.place);
+      m.seats = m.seats.filter((a) => {
+        const r = this.byId.get(a.id);
+        return (
+          r?.active &&
+          !s.C.blocked[a.z * N + a.x] &&
+          (m.kind === 'assembly' ? outdoor(s, r) : !S.policies.nightshift || !outdoor(s, r))
+        );
+      });
+      if (
+        !place ||
+        !soundBuilding(place) ||
+        m.seats.length < 3 ||
+        !m.seats.some((a) => a.id === m.lead) ||
+        (m.kind === 'vigil' && c.quiet) ||
+        (m.kind === 'assembly' && (this.compact.trouble() !== m.issue || s.curfewOn || c.promise?.issue === m.issue))
+      ) {
+        c.meeting = null;
+        this.record(m.name + ' dispersed early.');
+      }
+    }
+  }
+
+  attendance() {
+    const s = this.sim,
+      S = s.S,
+      c = this.state;
     // Keep assigned jobs occupied. The production pass sees only the hands
     // actually present, and Clicker equivalents remain independent.
     const m = c.meeting;

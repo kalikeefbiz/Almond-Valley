@@ -468,8 +468,7 @@ export class Sim {
     const q = ZONES[zone];
     this.pay(q.cost);
     this.S.expeditions.push({ kind: 'claim', zone, crew: q.crew, left: q.days * 24, total: q.days * 24 });
-    this._assign();
-    this.society.assign();
+    this._refreshWorkforce();
     return true;
   }
   canExpedition(kind) {
@@ -483,8 +482,7 @@ export class Sim {
     if (!this.canExpedition(kind).ok) return false;
     const e = EXPEDITIONS[kind]; this.pay(e.cost);
     this.S.expeditions.push({ kind, crew: e.crew, left: e.days * 24, total: e.days * 24 });
-    this._assign();
-    this.society.assign();
+    this._refreshWorkforce();
     return true;
   }
   tradeInfo() {
@@ -536,7 +534,11 @@ export class Sim {
   craftRig() { if (!this.canCraftRig().ok) return false; this.pay(RIG_COST); this.S.rigs++; return true; }
   setOverdrive(on) { this.S.hw.overdrive = !!on; this.log(on ? 'Heartwell Overdrive engaged: +35% output, heavy machinery wear.' : 'Heartwell returned to standard RPM.', on ? 'warn' : 'info'); }
   activeDilemma() { return getDilemmaView(this); }
-  resolveDilemma(choiceId) { return resolveDilemma(this, choiceId); }
+  resolveDilemma(choiceId) {
+    const result = resolveDilemma(this, choiceId);
+    if (result.ok) this._refreshWorkforce();
+    return result;
+  }
   _newClicker(role, x, z) { return { id: this.S.nextCid++, role, x, z, cond: 90, broken: false, task: null, path: [], pin: null, carry: null, state: 'idle', think: 0, dormant: false }; }
 
   // ------------------------------------------------------------------ main loop
@@ -562,6 +564,7 @@ export class Sim {
     this.society.update(dt);
     this._power();
     this._heartwell(dt);
+    const pop = S.pop, sick = S.sick, recov = S.recov, trips = S.expeditions.length;
     this._people(dt);
     this._production(dt);
     this._wear(dt);
@@ -569,12 +572,11 @@ export class Sim {
     this._clickers(dt);
     this._research(dt);
     this._world(dt);
-    if (S.pop - S.kids !== this.society.residents.length) {
-      while (this.society.residents.length < S.pop - S.kids) this.society.addAdult();
-      while (this.society.residents.length > S.pop - S.kids) this.society.loseAdult(false);
-      this.society.force = true;
-    }
-    if (this.society.force || S.society.table && !this.society.byId.has(S.society.table.lead)) this.society.compact.succession();
+    // This interval has already paid out. Publish its final workforce now
+    // so a train, illness, birthday or returning crew is visible immediately.
+    if (S.pop !== pop) this._housing();
+    if (S.pop !== pop || S.pop - S.kids !== S.adults || S.sick !== sick || S.recov !== recov ||
+        S.expeditions.length !== trips || this.society.force) this._refreshWorkforce();
     checkDilemmas(this, dt);
     // reserve warning (with hysteresis so it fires once per shortage)
     const wf = S.res.water / Math.max(1, this.C.waterCap);
@@ -583,6 +585,11 @@ export class Sim {
     // flows (per day, smoothed over ~6 game hours)
     const k = 1 - Math.exp(-dt / 6);
     for (const r of RES) { S.flow[r] += ((this.fd[r] / dt * 24) - S.flow[r]) * k; this.fd[r] = 0; }
+  }
+
+  _refreshWorkforce() {
+    this._assign();
+    this.society.refreshRoster();
   }
 
   _assign() {
@@ -1271,6 +1278,7 @@ export class Sim {
         if (n > 0) {
           let k = 0, sk = 0; for (let i = 0; i < n; i++) { if (this.rand() < 0.25) k++; else if (this.rand() < 0.2) sk++; }
           S.pop += n; S.kids += k; S.skilled += sk; S.yr.arrived += n; S.last.arrived = (S.last.arrived || 0) + n;
+          this.society.arrive(n - k);
           this.log(`The High Noon train brought ${n} new settler${n > 1 ? 's' : ''}${k ? ` (${k} ${k > 1 ? 'children' : 'child'})` : ''}.`, 'good');
         }
       }

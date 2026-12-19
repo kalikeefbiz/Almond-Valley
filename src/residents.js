@@ -185,18 +185,28 @@ export class Residents extends ValleyWorldEngine {
     this.hwHands = Object.values(S.hw.staff).reduce((a, b) => a + b, 0);
   }
 
+  atStation(crew) {
+    const station = this.sim.S.buildings.find((b) => b.type === 'station');
+    for (const [i, r] of crew.entries()) {
+      const [x, z] = this.sim.nearestOpen(station.x + (i % B.station.w), station.z + B.station.d);
+      r.x = x + 0.5;
+      r.z = z + 0.5;
+      r.dest = null;
+    }
+  }
+
+  arrive(count) {
+    const newcomers = Array.from({ length: count }, () => this.addAdult());
+    this.atStation(newcomers);
+    for (const r of newcomers) remember(r, this.sim.day(), 'Arrived on the High Noon train');
+  }
+
   homecoming(e, name) {
     const crew = (e.people || []).map((id) => this.byId.get(id)).filter(Boolean);
-    if (crew.length) {
-      const station = this.sim.S.buildings.find((b) => b.type === 'station');
-      const [x, z] = this.sim.nearestOpen(station.x + 1, station.z + B.station.d);
-      for (const r of crew) {
-        r.x = x + 0.5;
-        r.z = z + 0.5;
-        r.dest = null;
-        r.trips = (r.trips || 0) + 1;
-        remember(r, this.sim.day(), 'Returned from ' + name);
-      }
+    this.atStation(crew);
+    for (const r of crew) {
+      r.trips = (r.trips || 0) + 1;
+      remember(r, this.sim.day(), 'Returned from ' + name);
     }
     this.state.returned = name;
     this.state.travelers = crew.map((r) => r.id);

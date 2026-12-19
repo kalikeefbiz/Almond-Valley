@@ -13,15 +13,21 @@ function run(s, hours, before = () => {}) {
     before(s);
     s.advance(1);
     const c = s.S.society;
-    assert.equal(c.people.length, s.S.pop - s.S.kids);
+    assert.equal(s.S.adults, s.S.pop - s.S.kids);
+    assert.equal(c.people.length, s.S.adults);
+    assert.equal(c.people.filter((r) => r.active).length, s.S.able);
+    assert.equal(c.people.filter((r) => r.status === 'away').length, s.S.away);
     assert.equal(new Set(c.people.map((r) => r.id)).size, c.people.length);
     assert.ok(!c.table || (c.table.food >= 0 && s.society.byId.has(c.table.lead)));
-    for (const b of s.C.staffList) assert.ok(b.offDuty >= 0 && b.offDuty <= b.staff);
+    for (const b of s.C.staffList) {
+      assert.ok(b.offDuty >= 0 && b.offDuty <= b.staff);
+      assert.equal(c.people.filter((r) => r.workId === b.id).length, b.staff);
+    }
     if (c.meeting) {
       const positions = new Set();
       for (const a of c.meeting.seats) {
         const r = s.society.byId.get(a.id);
-        if (!r) continue;
+        assert.ok(r?.active);
         assert.equal(r.sessionId, 'public');
         if (a.hours > 0) {
           assert.ok(!s.C.blocked[a.z * N + a.x]);
@@ -333,4 +339,23 @@ const night = () => {
   assert.ok(t.served > 0);
   close(t.food + t.served, before);
   console.log('Cup Line · only actual members carry sealed provisions back to the market');
+}
+
+{
+  const s = run(new Sim(), 27);
+  const next = s.S.society.next;
+  run(s, 1);
+  const newcomer = s.S.society.people.find((r) => r.index === next);
+  assert.ok(newcomer?.active && newcomer.homeId && newcomer.targetId);
+  assert.match(newcomer.memories[0].text, /High Noon train/);
+  assert.ok(!s.C.blocked[Math.floor(newcomer.z) * N + Math.floor(newcomer.x)]);
+  const station = s.S.buildings.find((b) => b.type === 'station');
+  assert.equal(Math.floor(newcomer.z), station.z + B.station.d);
+  assert.ok(s.society.activeEvents.some((e) => e.id === 'train-in'));
+  const saved = clone(s);
+  assert.deepEqual(saved.S.society, JSON.parse(JSON.stringify(s.S.society)));
+  run(s, 1);
+  run(saved, 1);
+  assert.deepEqual(saved.S.society, s.S.society);
+  console.log('Census · named train arrivals have a home, route and job status on the arrival tick');
 }
