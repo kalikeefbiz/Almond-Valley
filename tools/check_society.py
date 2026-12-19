@@ -41,8 +41,28 @@ CHECK = """() => {
     const r=s.society.byId.get(a.id);
     if (!v.visiblePeople.includes(r)) throw Error('Absent from render list');
   }
+  // Project the rendered bodies, including the moving pairs in the Reel.
+  // A tap must select the person standing there, even after partners swap sides.
+  const matrix = v.camera.matrixWorld.clone(), pos = v.camera.position.clone();
+  const instances = new Map();
+  let target;
+  for (const r of v.visiblePeople) {
+    const mesh = v.buildingModels === 'new' ? v.settlers[r.modelIndex % v.settlers.length].mesh : v.pBody;
+    const n = instances.get(mesh) || 0;
+    instances.set(mesh, n + 1);
+    if (r.sessionId !== 'public' || r.route.length) continue;
+    mesh.getMatrixAt(n,matrix);
+    pos.setFromMatrixPosition(matrix);
+    const turn = Math.abs(pos.x - (r.x-32)*2);
+    pos.y += 0.75;
+    pos.project(v.camera);
+    const x = (1 + pos.x) * innerWidth / 2, y = (1 - pos.y) * innerHeight / 2;
+    if (v.personAt(x,y) !== r) throw Error('Wrong resident selected at ' + r.name);
+    if (x < 8 || x >= innerWidth-52) throw Error('Participant behind controls at ' + x);
+    if (!target || turn > target.turn) target = {x,y,turn,index:r.index};
+  }
   return [m.name, m.seats.length, v.props.meshes.filter(o=>o.visible).length,
-          v.renderer.info.render.calls, v.renderer.info.render.triangles];
+          v.renderer.info.render.calls, v.renderer.info.render.triangles, target];
 }"""
 
 
@@ -80,8 +100,14 @@ def main():
                 tap('watch')
             else:
                 ev('()=>__game.view.watchMeeting()')
-            print(ev(CHECK), flush=True)
+            *stats, target = ev(CHECK)
+            print(stats, flush=True)
             shot(kind)
+            if kind == 'dance':
+                assert target['turn'] > .5
+                page.touchscreen.tap(target['x'], target['y'])
+                assert ev('__game.ui.panel') == {'id': 'resident', 'arg': target['index']}
+                tap('close')
             assert not errors, errors
 
         assert ev(SETUP, 'agreements')

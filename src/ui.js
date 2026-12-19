@@ -46,8 +46,18 @@ export class UI {
       <div id="modal"></div>`;
     this.el = {}; for (const id of ['life', 'lv', 'lvb', 'speed', 'res', 'clim', 'popc', 'objc', 'alc', 'ovpop', 'banner', 'toasts', 'place', 'sheet', 'shti', 'shtabs', 'shbody', 'modal', 'heatfx', 'left', 'b-ov']) this.el[id] = document.getElementById(id);
     { const r = this.el.res; const upd = () => r.classList.toggle('end', r.scrollLeft + r.clientWidth >= r.scrollWidth - 4); r.addEventListener('scroll', upd, { passive: true }); }
-    root.addEventListener('click', (e) => { const t = e.target.closest('[data-a]'); if (t && !t.disabled) { e.preventDefault(); this.act(t.dataset.a.split(':'), t); } });
-    root.addEventListener('pointerdown', () => { this.pressing = true; }, true);
+    // The sheet opens on map pointerup. A touch browser can then send its
+    // compatibility click to a button that just appeared under the finger.
+    let mapPress = false;
+    window.addEventListener('pointerdown', (e) => {
+      mapPress = e.target === game.view.canvas;
+      this.pressing = root.contains(e.target);
+    }, true);
+    root.addEventListener('click', (e) => {
+      if (mapPress && e.detail) { e.preventDefault(); return; }
+      const t = e.target.closest('[data-a]');
+      if (t && !t.disabled) { e.preventDefault(); this.act(t.dataset.a.split(':'), t); }
+    });
     window.addEventListener('pointerup', () => { this.pressing = false; }, true);
     window.addEventListener('pointercancel', () => { this.pressing = false; }, true);
     this.objShut = innerWidth < 760; this.buildTab = 'housing';

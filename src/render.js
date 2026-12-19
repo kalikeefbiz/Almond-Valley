@@ -184,6 +184,7 @@ export class View {
     this.pBody.frustumCulled = false; this.pHead.frustumCulled = false; this.pBody.castShadow = true;
     this.scene.add(this.pBody, this.pHead);
     this.visiblePeople = [];
+    this.personPositions = new Float32Array(MAX_AGENTS * 3);
     // Meshy settlers replace the block figures once loaded; the block figures stay as the fallback
     this.settlers = null;
     loadSettlers(MAX_AGENTS).then(list => { for (const c of list) this.scene.add(c.mesh); this.settlers = list; })
@@ -646,20 +647,32 @@ export class View {
     this.followId = null;
     const m = this.sim.S.society.meeting;
     if (!m) return;
-    this.cam.target.set((m.x-N/2)*CELL,0,(m.z-N/2)*CELL);
     const rim = m.place === this.sim.C.hw.id;
     const street = this.sim.byId(m.place)?.type === 'market';
     this.cam.yaw = street ? -2.98 : -.25;
     this.statusTimer = 0;
     this.cam.pitch = m.kind === 'sewing' ? 1.23 : rim ? .7 : .96;
-    const width = Math.max(...m.seats.map(a=>Math.abs(m.x-a.x-.5-a.offset)))*CELL*2;
-    this.cam.dist = Math.max(16, Math.max(7.8,width*1.62) * Math.max(1, innerHeight / innerWidth));
+    // Fit the occupied frontage, including a dancer's entire turn. Reserve
+    // room for the right-hand toolbar on portrait screens.
+    const turn = m.kind === 'dance';
+    const left = Math.min(...m.seats.map(a => a.x + .5 + (turn ? -.235 : a.offset)));
+    const right = Math.max(...m.seats.map(a => a.x + .5 + (turn ? .235 : a.offset)));
+    const near = Math.min(...m.seats.map(a => a.z + .5));
+    const far = Math.max(...m.seats.map(a => a.z + .5));
+    const cam = this.cam, cos = Math.cos(cam.yaw), sin = Math.sin(cam.yaw);
+    const rail = innerWidth < innerHeight ? 52 : 0;
+    const focal = innerHeight / (2 * Math.tan(this.camera.fov * Math.PI / 360));
+    const width = CELL * (Math.abs(cos)*(right-left) + Math.abs(sin)*(far-near));
+    cam.dist = Math.max(16, 2 + Math.max(width, 4.5) * focal / Math.max(160, innerWidth-rail-44));
+    const shift = rail * .5 * cam.dist / focal;
+    cam.target.set((left+right-N)*CELL/2 + cos*shift, 0, (near+far-N)*CELL/2 - sin*shift);
   }
 
   personAt(x,y) {
     let best = null, distance = 18;
-    for (const r of this.visiblePeople) {
-      _v.set((r.x-N/2)*CELL,.82,(r.z-N/2)*CELL).project(this.camera);
+    for (let i=0; i<this.visiblePeople.length; i++) {
+      const r = this.visiblePeople[i];
+      _v.fromArray(this.personPositions, i*3).project(this.camera);
       if (_v.z > 1 || _v.z < -1) continue;
       const d = Math.hypot((_v.x+1)*innerWidth/2-x,(1-_v.y)*innerHeight/2-y);
       if (d < distance) { distance = d; best = r; }
@@ -704,6 +717,9 @@ export class View {
       }
       const lift = dance ? .07*Math.abs(Math.sin(beat*3)) : moving && !ST ? .07*Math.abs(Math.sin(t*5)) : 0;
       const tilt = bow ? .32+.3*Math.sin(t*1.5) : 0;
+      // Pick the drawn torso when partners have swapped sides, while
+      // keeping the authoritative navigation coordinates unchanged.
+      _v.set(x,.815+lift,z).toArray(this.personPositions,i*3);
       _d.position.set(x,.065+lift,z);
       _d.rotation.set(ST ? 0 : tilt*.22,dir,dance ? .1*Math.cos(beat) : 0,'YXZ');
       _d.scale.setScalar(ST ? .94+(r.index%7)*.02 : 1.15);
@@ -725,7 +741,8 @@ export class View {
     if (ST) for (const c of ST) { c.mesh.count = c.n; c.mesh.instanceMatrix.needsUpdate = true; c.frame.needsUpdate = true; }
     else for (const mesh of [this.pBody,this.pHead]) {
       mesh.count = people.length;
-      mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
   }
   inView(x, z) { return Math.hypot(x - this.cam.target.x, z - this.cam.target.z) < this.cam.dist * 1.3 + 20; }

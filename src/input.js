@@ -10,7 +10,7 @@ export function bindInput(canvas, view, h) {
     canvas.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
     if (pts.size === 1) {
-      mode = 'pending'; downAt = performance.now(); moved = 0; last = { x: e.clientX, y: e.clientY };
+      mode = 'pending'; downAt = e.timeStamp; moved = 0; last = { x: e.clientX, y: e.clientY };
       rotating = e.button === 2 || e.button === 1 || e.ctrlKey || e.shiftKey;
       if (rotating) mode = 'rotate';
     } else if (pts.size === 2) {
@@ -47,7 +47,7 @@ export function bindInput(canvas, view, h) {
   const up = (e) => {
     const p = pts.get(e.pointerId); if (!p) return;
     pts.delete(e.pointerId);
-    if (mode === 'pending' && performance.now() - downAt < 650 && e.type === 'pointerup') h.tap && h.tap(e.clientX, e.clientY);
+    if (mode === 'pending' && e.timeStamp - downAt < 650 && e.type === 'pointerup') h.tap && h.tap(e.clientX, e.clientY);
     if (mode === 'custom') h.dragEnd && h.dragEnd();
     mode = pts.size === 0 ? 'none' : 'wait';
   };
