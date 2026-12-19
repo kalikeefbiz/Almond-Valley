@@ -266,8 +266,10 @@ export function consume(sim,dt){
   const heat=S.heat
   const wet=n*(1.08+heat*1.03)*(S.policy.ration?.68:1)*(1-reclamation)*(S.policy.long?1.08:1)*step
   const eat=n*(S.policy.long?1.12:1)*step
-  const drink=Math.min(1,S.res.water/wet),meal=Math.min(1,S.res.food/eat)
-  sim.flow('food',-eat*meal);sim.flow('water',-wet*drink)
+  const drink=Math.min(1,S.res.water/wet)
+  const publicFood=-sim.flow('food',-eat)
+  const meal=Math.min(1,(publicFood+sim.society.compact.feed(eat-publicFood))/eat)
+  sim.flow('water',-wet*drink)
   if(heat>.12&&S.res.water>n)sim.flow('water',-sim.arbors.length*3*step)
   if(drink<.99||meal<.99)S.lastShortage=S.time
   return {drink,meal}

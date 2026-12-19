@@ -12,12 +12,13 @@ import {plots,openPlot,sourceId,radial,basins,outside} from './land.js'
 
 const get=key=>{try{return localStorage.getItem(key)}catch{return null}}
 const write=(key,text)=>{try{localStorage.setItem(key,text);return true}catch{return false}}
+const found=()=>new Crossing(null,Math.floor(Math.random()*1e6))
 const resume=()=>{
   try{
     const save=JSON.parse(get(SAVE))
     if(save?.schema===1&&Number.isFinite(save.time)&&save.people.length)return new Crossing(save)
   }catch(e){console.warn('Invalid local crossing',e)}
-  return new Crossing()
+  return found()
 }
 const inspect=['basin','field','bins','building','person','well','region','clicker']
 const pages=['basin','field','bins','freight','build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
@@ -197,7 +198,7 @@ class Game {
       case 'deny':this.confirm=null;break
       case 'review':this.review=true;this.layer='land';this.clear();break
       case 'restart':{
-        this.layer=null;this.c=new Crossing()
+        this.layer=null;this.c=found()
         this.save()
         this.confirm=null;this.review=false;this.clear();this.first=true;this.speed=0;this.acc=0
         cam.town=this.S;scene.reset(this.S);cam.home();break

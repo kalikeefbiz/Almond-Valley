@@ -1,3 +1,4 @@
+import {Society} from './society.js'
 import {transport,settle} from './transport.js'
 import {connectArbors,wet,cooling} from './siting.js'
 import {initFields,linkCamps,beginHarvest,assignFrame,stepMachines,automate} from './fields.js'
@@ -21,7 +22,7 @@ export const STEP=.25
 export const SAVE='almond-valley.crossing.1'
 export const DAY_SECONDS=90
 export class Crossing {
-  constructor(saved=null) {
+  constructor(saved=null,seed=4207) {
     initPeople(this)
     this.S=saved||{
       schema:1,time:6.25,...weather(6.25/24),serial:0,order:0,revision:0,
@@ -53,6 +54,7 @@ export class Crossing {
       S.stockReadings=[{...S.res}]
       this.log('A burst bearing stopped the west wheel at dawn.','bad',0)
     }
+    this.society=new Society(this,seed)
     // Keep ongoing routes on reload. The BHWE roster shares the save's residents.
     beginHarvest(this)
     schedule(this)
@@ -124,6 +126,14 @@ export class Crossing {
     if(this.S.jobs.some(j=>j.kind==='clean'))return 'Cleaning crew assigned'
     return this.createJob('clean',0,'Clean the screens',{},27)
   }
+  community(action){
+    const result=this.society.compact.act(action)
+    if(!result){
+      this.society.checkMeeting()
+      schedule(this)
+    }
+    return result
+  }
   supper(){return nextEvening(this)}
   delegate(key){return mandate(this,key)}
   intervene(){intervene(this)}
@@ -162,6 +172,7 @@ export class Crossing {
     const hour=S.hour
     if(!hour)daybreak(this)
     if(hour===8&&S.day%6===4)train(this)
+    this.society.before()
     if(this.dirty||hour%.5===0){schedule(this);this.dirty=false}
     beginHarvest(this)
     stepMachines(this,STEP)
@@ -173,6 +184,7 @@ export class Crossing {
     industry(this,STEP)
     if(hour===7||hour===16)initiatives(this)
     needs(this,STEP,drink,meal)
+    this.society.after(STEP,drink,meal)
     if(this.dirty)staff(this)
     verdict(this,STEP)
     if(!this.predicting)seasonalEvents(this)

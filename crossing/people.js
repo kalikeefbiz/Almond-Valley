@@ -1,3 +1,5 @@
+import {citizen,customs} from './society.js'
+import {outdoors,shiftCrew,restHour} from './compact.js'
 import {collectBin,loadSize,storeName} from './stores.js'
 import {operations,fieldOf,workSpot,shiftOpen,haulDue,destination,harvest,deliver,hasRoom,pickUp} from './fields.js'
 import {households} from '../src/bhweCommunity.js'
@@ -13,7 +15,7 @@ const occupations={heartwell:'Well keeper',farm:'Grower',medical:'Medic',hunter:
   workshop:'Engineer',fabrication:'Machinist',reclaim:'Filter worker'}
 export const role=p=>p.post==null?'Builder':p.role
 export const skills=p=>p.practice>110?'Veteran':p.practice>36?'Skilled':'Apprentice'
-export const outdoor=['field','farm','hunter','mine','lumber','intake']
+export const outdoor=outdoors
 export const shelterBeds=b=>b.progress==null&&b.type==='frontier'?[4,7,9][b.lv-1]:0
 export const nameOf=b=>b.type==='field'?b.name:b.type==='frontier'?['Bunkhouse','Cooled home','Valley house'][b.lv-1]:types[b.type].name
 
@@ -32,6 +34,7 @@ export function arrive(sim,count,founders=false){
       if(index===1)partner.name='Tomas Shen'
       else p.name=p.name.split(' ')[0]+' '+partner.name.split(' ')[1]
     }
+    citizen(p)
     S.people.push(p)
   }
 }
@@ -137,6 +140,10 @@ export function schedule(sim) {
   const care=new Map()
   for(const p of S.people)if(p.sick)care.set(p.id,beds.shift())
   const plans=evening(sim,care)
+  const c=S.society,m=c.meeting
+  const seats=new Map(m?.seats.map(a=>[a.id,a]))
+  const guests=[]
+  const charter=restHour(S)
   const crewNumber={}
   const work=S.jobs.slice(0,2)
   const closing=sim.stores.find(b=>b.draining&&loadSize(b)>.0001)
@@ -147,8 +154,19 @@ export function schedule(sim) {
     const field=fieldOf(sim,p.post)
     const drop=haulDue(sim,p,field)
     const plan=!drop&&plans.get(p.id)
-    p.dig=null;p.drop=null;p.restock=null
-    if(plan&&!p.load){
+    const free=!p.sick&&!p.load&&!p.pack&&!p.stranded&&!(p.fenceUntil>S.time)&&!(p.restUntil>S.time)
+    const seat=free&&seats.get(p.id)
+    const patient=free&&p.cup&&sim.person(p.cup.patient)
+    p.dig=null;p.drop=null;p.restock=null;p.ceremony=null;p.praying=false
+    if(seat){
+      p.ceremony=m.kind;p.sessionId='street-'+m.start
+      p.atSupper=m.paid
+      target=m.place;activity='gathering';note=(p.id===m.lead?'Leading ':'Joining ')+m.name
+      guests.push(p)
+    }else if(patient?.sick){
+      target=care.get(patient.id)?.id??patient.homeId
+      activity='visiting';note='Carrying the Open Cup to '+patient.name;p.social=patient.id
+    }else if(plan&&!p.load){
       target=plan.id;activity=plan.activity;note=plan.note;p.social=plan.with||null;p.atSupper=!!plan.feast
     }else if(p.sick){
       let clinic=care.get(p.id)
@@ -165,6 +183,14 @@ export function schedule(sim) {
     }else if(drop){
       const trip=destination(sim,p)
       activity='hauling';target=trip.target;note=trip.note;p.drop=target
+    }else if(charter&&shiftCrew(sim,p)){
+      const shade=sim.arbors.find(b=>range(plots[b.id],p)<=17)
+      target=shade?.id??p.homeId;activity='sheltering'
+      note=shade?'Noon Charter · at the mist arbor':'Noon Charter · off shift'
+    }else if(free&&p.belief&&p.rites&&!S.policy.long&&S.hour>=5&&S.hour<6&&
+             (p.index+S.day)%3===0&&!plots[p.homeId]?.far&&S.dust<.2){
+      target=c.quiet?p.homeId:0;activity='gathering';p.praying=true
+      note=c.quiet?'Keeping the watch at home':'A quiet cup before the first whistle'
     }else if(field&&shiftOpen(S)){
       p.dig=field.id
       target=field.id
@@ -190,7 +216,8 @@ export function schedule(sim) {
       target=p.index%2?16:1
       note=p.sick?'Feverish in the open':'Sleeping rough by the south road'
     }
-    let end=plan?.seat!=null?tablePosition(target,plan.seat):siteEnd(target,p.index)
+    let end=seat?{x:seat.x,z:seat.z}:plan?.seat!=null&&p.atSupper?tablePosition(target,plan.seat):siteEnd(target,p.index)
+    if(m&&!seat&&target===0&&m.place===0&&activity==='gathering')end=radial(.56+(p.index%19)*.23,15.35+(p.index%3-1)*.74)
     if(p.dig!=null){
       crewNumber[target]??=0
       end=workSpot(field,crewNumber[target]++)
@@ -209,13 +236,23 @@ export function schedule(sim) {
       const spot=campSpot(Math.floor(Math.max(0,bed)/2))
       end={x:spot.x+Math.sin(spot.a)*1.22+(bed%2?.33:-.33),z:spot.z+Math.cos(spot.a)*1.22}
     }
-    changeTarget(p,(camp?'camp'+bed:target)+':'+(p.task?p.task+section:(p.drop!=null?'drop':p.dig!=null?'face':p.fenceUntil>S.time?'fence':'')),end)
+    const session=seat?'street'+m.start:m&&target===0&&activity==='gathering'?'edge':''
+    changeTarget(p,(camp?'camp'+bed:target)+':'+session+(p.task?p.task+section:(p.drop!=null?'drop':p.dig!=null?'face':p.fenceUntil>S.time?'fence':'')),end)
     p.activity=activity;p.targetId=target
     p.observedNote=p.path.length?'Walking · '+note:note
     p.note=note
     const cargo=p.pack||p.load
     p.carry=cargo?(['food','water','wood'].includes(cargo.key)?cargo.key:'parts'):p.dig!=null?null:carried(sim,p)
   }
+  // Replace provisional BHWE memberships with the sessions residents actually
+  // joined after clinical, freight and public obligations took precedence.
+  for(const session of sim.engine.sessions){
+    const members=S.people.filter(p=>p.sessionId===session.id&&['gathering','sheltering','welcoming_train'].includes(p.activity))
+    session.count=members.length;session.names=members.slice(0,4).map(p=>p.name)
+  }
+  sim.engine.sessions=sim.engine.sessions.filter(g=>g.count>=2)
+  if(guests.length>=2)sim.engine.sessions.push({id:'street-'+m.start,buildingId:m.place||origin,kind:m.kind,
+    label:customs[m.kind],count:guests.length,cap:m.seats.length,names:guests.slice(0,4).map(p=>p.name)})
 }
 
 export function walk(sim,dt){
@@ -257,6 +294,10 @@ export function walk(sim,dt){
       const job=S.jobs.find(j=>j.uid===p.task)
       if(job){job.crew++;job.rate+=1-S.dust*.63}
       p.face=plots[p.targetId].a
+    }else if(p.ceremony&&S.society.meeting){
+      const m=S.society.meeting
+      const anchor=p.id===m.lead||['supper','dance','relief','sewing'].includes(m.kind)?m:m.seats[0]
+      p.face=Math.atan2(anchor.x-p.x,anchor.z-p.z)
     }else if(p.activity==='gathering')p.face=Math.atan2(plots[p.targetId].x-p.x,plots[p.targetId].z-p.z)
   }
 }
@@ -274,6 +315,8 @@ export function needs(sim,dt,drink,meal){
     const risk=(1.23-.45*p.traits.heatCaution)*(p.index%7===0?1.25:1)
     let heat=h*(outside?20:10)*(shaded?.28:1)*(p.activity==='sheltering'?.22:1)
     heat*=(home?.lv===3?.28:home?.lv===2?.51:home?1:1.55)
+    if(home?.suncloth)heat*=.8
+    if(outside&&S.temp>=40&&!shaded)p.scorched+=dt
     const sleeping=p.activity==='resting'&&!p.path.length
     const hunger=(1-meal),thirst=(1-drink)
     const overtime=S.policy.long&&p.activity==='working'
@@ -291,7 +334,7 @@ export function needs(sim,dt,drink,meal){
       p.sick=false;sim.memory(p,'Back on my feet.');sim.dirty=true
     }
     const wants=clamp(71-(p.mourning?8:0)-Math.max(0,p.fatigue-55)*.31+(home?2*home.lv:-22)+(community?8:0)+(p.activity==='gathering'?11:0)
-        + (relief?4:0) - (S.policy.ration?18:0)-(S.policy.long?14:0)-(p.sick?23:0)
+        + Math.max(-8,Math.min(4,p.kept*2-p.broken*4)) + (relief?4:0) - (S.policy.ration?18:0)-(S.policy.long?14:0)-(p.sick?23:0)
         -thirst*139-hunger*95-(S.hw.broken.turA?7:0)-Math.max(0,80-p.health)*.27,0,100)
     p.trust=clamp(p.trust+(wants-p.trust)*(dt/24)*(thirst||hunger?.59:.21),0,100)
   }

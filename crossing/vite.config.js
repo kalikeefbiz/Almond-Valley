@@ -3,7 +3,7 @@ import {resolve} from 'node:path'
 import {cpSync} from 'node:fs'
 import {types} from './book.js'
 
-// Keep Pages and its save untouched. Ship just the mobile models Crossing uses.
+// Ship just the mobile models Crossing uses.
 export default defineConfig({
   root: 'crossing',
   base: './',

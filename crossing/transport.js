@@ -107,6 +107,7 @@ export function transport(sim,dt){
     if(w.pack.n<.00001){
       if(!r.firstWagon){
         r.firstWagon=true
+        S.society.arrivals.push(terrain[i].name)
         sim.log('First wagon in from '+terrain[i].name+'.','good',dest)
       }
       w.pack=null;w.returning=true

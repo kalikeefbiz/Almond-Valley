@@ -12,6 +12,7 @@ export function remember(sim,p,event,text) {
 export function loss(sim,p) {
   const S=sim.S
   const mourners=parting(S.people,p,S.time,sim.memory.bind(sim))
+  sim.society.loss(p)
   S.memorial.push({id:p.id,name:p.name,day:S.day,modelIndex:p.modelIndex,role:p.role,
     mourners,legacy:Object.values(p.milestones||{}).pop()?.text})
 }
@@ -43,6 +44,7 @@ export function nextEvening(sim){
   const issue=sim.shortage(cost)
   if(issue)return issue
   sim.pay(cost)
+  S.chef=null
   S.supper=(S.day-1)*24+18+(S.hour>=18?24:0)
   S.supperAt=S.buildings.find(b=>b.type==='market'&&b.fit).id
   sim.log('Tables set at the Commons for '+(S.hour>=18?'tomorrow':'tonight')+' at 18:00.','good',S.supperAt)
@@ -149,6 +151,7 @@ export function initiatives(sim){
   const chef=S.people.find(p=>p.post===kitchen.id&&!p.path.length&&p.activity==='working')
   if(!chef)return
   S.gleanings-=need
+  S.chef=chef.id
   S.supper=S.time+2;S.supperAt=kitchen.id
   sim.memory(chef,'Made the valley a meal from the harvest trimmings.')
   sim.log(chef.name+' saved enough trimmings for a free supper at 18:00.','good',kitchen.id)
