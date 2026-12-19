@@ -598,7 +598,10 @@ export class Sim {
     S.kids = clamp(S.kids, 0, S.pop);
     const adults = S.pop - S.kids, share = S.pop > 0 ? adults / S.pop : 0;
     // the sick and the convalescent cannot work; children do not work
-    const sickA = Math.min(adults, Math.round(S.sick * share)), recovA = Math.min(adults - sickA, Math.round(S.recov * share));
+    // Expedition casualties are known adults, even in valleys with many children.
+    const known = Math.min(S.sick + S.recov, S.society?.illCrew?.length || 0);
+    const sickA = Math.min(adults, S.sick, Math.max(known, Math.round(S.sick * share)));
+    const recovA = Math.min(adults - sickA, Math.max(known - sickA, Math.round(S.recov * share)));
     const able = Math.max(0, adults - sickA - recovA - away);
     let left = able, skLeft = Math.min(S.skilled, able), jobs = 0, filled = 0;
     for (const r of ['ext', 'pur', 'tur']) {
@@ -1299,8 +1302,15 @@ export class Sim {
         const bonus = (1 + 0.3 * Math.min(1, S.rigs / def.crew)) * (this.hasTech('caravans') ? 1.25 : 1);
         for (const r in def.gain) { const [a, b] = def.gain[r]; const n = Math.round((a + this.rand() * (b - a)) * bonus); this.S.res[r] = Math.min(this.cap(r), this.S.res[r] + n); got.push(`${n} ${r}`); }
         let msg = `${def.name} returned with ${got.join(', ')}.`;
-        if (this.h > 0.5 && this.rand() < 0.35 * (1 - 0.6 * Math.min(1, S.rigs / def.crew))) { S.sick = Math.min(S.pop, S.sick + 2); msg += ' Two came back heat-sick.'; }
-        this.society.homecoming(e,def.name);
+        const overheated = this.h > 0.5 && this.rand() < 0.35 * (1 - 0.6 * Math.min(1, S.rigs / def.crew));
+        const cases = overheated ? clamp(S.pop - S.sick - S.recov, 0, 2) : 0;
+        const patients = this.society.homecoming(e, def.name, cases);
+        if (patients.length) {
+          S.sick += patients.length;
+          if (S.dn) S.dn.cases += patients.length;
+          S.last.fell = (S.last.fell || 0) + patients.length;
+          msg += ' ' + patients.join(' and ') + ' came back heat-sick.';
+        }
         this.log(msg, 'good');
       }
     }

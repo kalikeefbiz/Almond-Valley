@@ -11,9 +11,9 @@ Open **People → Valley life**. Tap a gathering above the bottom toolbar, then 
 
 - **A full pantry.** Start with homes for everyone, keep morale at 53 or better and hold over two days of standard rations. Check the market after 18:30. The Long Supper costs one ration per pair of guests, rounded up. Two settled mornings can bring the Copper Reel. Frequent guests with friends can later raise a striped suncloth over a home for four timber. It blocks a fifth of the heat that would otherwise reach that household.
 - **A dry spell.** Residents remember waits for water, working in the heat, bereavement and surviving Double Noon. Watch the Heartwell at dusk once enough neighbours take water vows. The Keepers repair a worn component using parts. The Open Cup eases grief and brings spare clean water to the sick. Once a tradition takes hold, running worn machinery in Overdrive can cost the engineers their volunteer crew. The first watch has an anniversary.
-- **A walkout.** Leave Night Shift on without protected rest for several mornings. Check the Heartwell at 07:00. Tools Down takes actual outdoor workers out of production. A well-connected organizer needs repeat attendance and widespread discontent to found the Common Table. Addressing the concern early can prevent it. Look under **Agreements** for a two-day pledge or pass the Noon Charter. A pledge requires six consecutive hours of compliance. After a breach the same promise is unavailable for three days.
+- **A walkout.** Leave Night Shift on without protected rest for several mornings. Check the Heartwell at 07:00. Tools Down takes actual outdoor workers out of production. A well-connected organizer needs repeat attendance and widespread discontent to found the Common Table. Addressing the concern early can prevent it. Look under **Agreements** for a two-day pledge or pass the Noon Charter. A pledge requires at least six consecutive hours of compliance. That stretch must include the full 00:00–02:00 period for night work or 12:00–14:00 for unsafe heat. After a breach the same promise is unavailable for three days.
 - **An independent pantry.** The Common Table seals food from surplus above two standard days. It covers meal shortfalls and can organize a public Cup Line. Recognition opens joint distribution and makes the institution permanent while it has enough members. Confiscation creates a claim for recognition and restitution. Five quiet mornings without a pending pledge let an unrecognized Table return its stores and disband.
-- **A return or a loss.** Follow an expedition crew into the Residents list and check the station after their return. The Returning Bell and Names in the Mist take precedence over normal evening festivities.
+- **A return or a loss.** Follow an expedition crew into the Residents list and check the station after their return. An expedition heat incident identifies the returning patients. They carry the memory through sick leave and recovery. The Returning Bell and Names in the Mist take precedence over normal evening festivities.
 
 ## Implementation and limits
 
@@ -28,6 +28,7 @@ The renderer prioritizes public participants within the existing 84-person budge
 ```sh
 npm ci
 npm test
+node test/histories.mjs
 npm run balance
 npm run build
 npm run preview
@@ -39,4 +40,4 @@ In another terminal, with Python Playwright and Chromium available, run the opti
 python tools/check_society.py --executable /usr/bin/chromium --out /path/to/captures
 ```
 
-The Node scenarios and browser captures use seed 4207 for reproducibility. Normal new games vary the seed. The reel uses accelerated arrivals followed by normal-speed movement. The scenes use an unmodified starting economy, Night Shift, and a water reserve repeatedly set to 50 respectively. These are separate controlled simulations. The browser test also checks a forced death, a food shortage and an expedition. No meeting, route or attendance is injected. Portrait Chromium emulation and software WebGL do not establish device frame rates or Safari compatibility.
+The individual scenario tests and browser captures use seed 4207 for reproducibility. The history comparison reuses the same 12 seeds across four different starts. Normal new games vary the seed. The reel uses accelerated arrivals followed by normal-speed movement. The scenes use an unmodified starting economy, Night Shift, and a water reserve repeatedly set to 50 respectively. These are separate controlled simulations. The browser test also checks a forced death, a food shortage and an expedition. No meeting, route or attendance is injected. Portrait checks used Chromium touch emulation and a separate WebKitGTK 2.52.6 run at 390 × 844. Software WebGL does not establish device frame rates or iOS Safari compatibility.

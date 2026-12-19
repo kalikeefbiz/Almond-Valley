@@ -6,6 +6,7 @@ import { remember } from './residents.js';
 export const demands = {
   heat: {
     title: 'Unsafe shifts',
+    shift: 12,
     request: 'Protect the noon break, equip every outdoor hand or run a noon curfew.',
     met: (s, c) => c.rest || s.S.rigs >= s.S.outdoor || s.S.policies.curfew,
   },
@@ -21,6 +22,7 @@ export const demands = {
   },
   hours: {
     title: 'Night work',
+    shift: 0,
     request: 'End night shifts or guarantee a two-hour break.',
     met: (s, c) => !s.S.policies.nightshift || c.rest,
   },
@@ -238,13 +240,23 @@ export class Compact {
     return n;
   }
 
+  // Work pledges must cover an entire vulnerable period. Use absolute
+  // hours so crossing midnight or loading mid-shift cannot reset the test.
+  coveredShift() {
+    const p = this.c.promise;
+    if (p?.shift == null) return true;
+    const now = this.sim.S.time;
+    const start = p.shift + Math.floor((now + 1e-7 - p.shift - 2) / 24) * 24;
+    return now - p.held <= start + 1e-7;
+  }
+
   check(dt) {
     const { c, sim: s, life } = this,
       p = c.promise;
     if (c.unclaimed > 0 && s.S.res.food < s.cap('food')) c.unclaimed -= s.add('food', c.unclaimed);
     if (!p) return;
     p.held = demands[p.issue].met(s, c) ? p.held + dt : 0;
-    const kept = p.held >= 6 - 1e-7;
+    const kept = p.held >= 6 - 1e-7 && this.coveredShift();
     if (!kept && s.S.time < p.due - 1e-7) return;
     const msg = (kept ? 'Word kept' : 'Broken pledge') + ' · ' + demands[p.issue].title;
     for (const r of life.residents)
@@ -292,6 +304,8 @@ export class Compact {
       c.promise = {
         issue: c.issue,
         due: S.time + 48,
+        // Save the agreed terms. Existing six-hour pledges keep theirs.
+        shift: demands[c.issue].shift ?? null,
         held: 0,
         witnesses: life.residents.filter((r) => r.concern === c.issue).map((r) => r.id),
       };

@@ -109,6 +109,7 @@ export class Residents extends ValleyWorldEngine {
     this.force = true;
     list.splice(list.indexOf(r), 1);
     this.byId.delete(r.id);
+    if (this.state.illCrew) this.state.illCrew = this.state.illCrew.filter((id) => id !== r.id);
     for (const p of list)
       if (p.bonds[r.id] || p.homeId === r.homeId) {
         remember(p, this.sim.day(), (died ? 'Lost ' : 'Said goodbye to ') + r.name);
@@ -150,11 +151,17 @@ export class Residents extends ValleyWorldEngine {
           away.add(r.id);
         }
       }
+    // Leave seats for the explorers who actually came back ill. The
+    // population model still decides when a sick-leave seat opens up.
+    const illCrew = this.state.illCrew || [];
     const roster = people
       .slice()
       .sort(
         (a, b) =>
-          away.has(a.id) - away.has(b.id) || (a.status === 'sick') - (b.status === 'sick') || !a.workId - !b.workId,
+          away.has(a.id) - away.has(b.id) ||
+          illCrew.indexOf(a.id) - illCrew.indexOf(b.id) ||
+          (a.status === 'sick') - (b.status === 'sick') ||
+          !a.workId - !b.workId,
       );
     retain(roster.slice(0, S.able), jobs, 'workId');
     for (let i = 0; i < roster.length; i++) {
@@ -164,7 +171,8 @@ export class Residents extends ValleyWorldEngine {
       if (!r.active) {
         r.workId = null;
         r.status = away.has(r.id) ? 'away' : 'sick';
-        r.observedNote = r.status === 'away' ? 'On expedition' : 'On sick leave';
+        r.observedNote = r.status === 'away' ? 'On expedition' :
+          illCrew.includes(r.id) ? 'Recovering from expedition heat sickness' : 'On sick leave';
         r.sessionId = r.targetId = r.dest = null;
         r.route = [];
         continue;
@@ -179,6 +187,12 @@ export class Residents extends ValleyWorldEngine {
         r.dest = null;
       }
     }
+    if (illCrew.length)
+      this.state.illCrew = illCrew.filter((id) => {
+        const r = this.byId.get(id);
+        if (r?.active) remember(r, sim.day(), 'Recovered from expedition heat sickness');
+        return r?.status === 'sick';
+      });
     this.maxAgents = people.length;
     this.mapVersion = sim.version;
     this.staff = sim.C.staffList.map((b) => ({ id: b.id, count: b.staff }));
@@ -201,16 +215,22 @@ export class Residents extends ValleyWorldEngine {
     for (const r of newcomers) remember(r, this.sim.day(), 'Arrived on the High Noon train');
   }
 
-  homecoming(e, name) {
+  homecoming(e, name, cases = 0) {
     const crew = (e.people || []).map((id) => this.byId.get(id)).filter(Boolean);
+    const ill = cases ? crew.slice().sort((a, b) => a.traits.heatCaution - b.traits.heatCaution).slice(0, cases) : [];
     this.atStation(crew);
     for (const r of crew) {
       r.trips = (r.trips || 0) + 1;
-      remember(r, this.sim.day(), 'Returned from ' + name);
+      if (ill.includes(r)) {
+        (this.state.illCrew ||= []).push(r.id);
+        r.hardship++;
+        remember(r, this.sim.day(), 'Came home heat-sick from ' + name);
+      } else remember(r, this.sim.day(), 'Returned from ' + name);
     }
     this.state.returned = name;
     this.state.travelers = crew.map((r) => r.id);
     this.force = true;
+    return ill.map((r) => r.name);
   }
 
   staffingChanged() {

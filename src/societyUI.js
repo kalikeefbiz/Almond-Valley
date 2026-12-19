@@ -39,6 +39,8 @@ export function entry(sim) {
   return `<button class="rowl citizen life-link" data-a="open:society"><span class="nm"><b>Valley life</b><small>${headline(sim) || 'Residents, traditions and agreements'}</small></span>›</button>`;
 }
 
+const shiftHours = (start) => (start === 0 ? '00:00–02:00' : '12:00–14:00');
+
 function agreements(sim, confirm) {
   const c = sim.S.society,
     p = c.promise,
@@ -48,7 +50,8 @@ function agreements(sim, confirm) {
   if (p) {
     h +=
       desc(demands[p.issue].request) +
-      `<b>${p.held.toFixed(1)} / 6 consecutive hours</b>` +
+      `<b>${Math.min(6, p.held).toFixed(1)} / 6 consecutive hours</b>` +
+      (p.shift == null ? '' : desc((life.compact.coveredShift() ? 'Covered ' : 'Must cover ') + shiftHours(p.shift))) +
       desc('Due ' + due(p.due) + ' · ' + p.witnesses.length + ' witnesses');
   } else if (c.issue && life.compact.trouble() === c.issue) {
     h +=
@@ -57,7 +60,9 @@ function agreements(sim, confirm) {
       '</b>' +
       desc(demands[c.issue].request) +
       desc(
-        'Hold for six consecutive hours within two days. Crews will suspend walkouts over this issue while they wait.',
+        'Hold for at least six consecutive hours within two days. ' +
+          (demands[c.issue].shift == null ? '' : 'Include the full ' + shiftHours(demands[c.issue].shift) + ' period. ') +
+          'Crews will suspend walkouts over this issue while they wait.',
       ) +
       (life.compact.canPromise()
         ? button('Give your word', 'soc:promise', 'pri')

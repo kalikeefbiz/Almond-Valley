@@ -153,11 +153,19 @@ const night = () => {
   assert.ok(s.society.compact.act('rest'));
   run(s, 6);
   run(broken, 6);
-  assert.equal(s.S.society.kept, 1);
+  assert.equal(s.S.society.kept, 0);
+  assert.match(societyPanel(s, 1).body, /Must cover 00:00–02:00/);
   assert.ok(outdoor(s).every((b) => b.offDuty === 0));
+  const repealed = clone(s);
+  repealed.society.compact.act('rest');
+  run(repealed, 42);
+  assert.equal(repealed.S.society.broken, 1);
   const midnight = clone(s);
   run(midnight, 12);
   assert.ok(outdoor(midnight).every((b) => b.offDuty === b.staff));
+  assert.equal(midnight.S.society.kept, 0);
+  const secondHour = run(clone(midnight), 1);
+  assert.equal(secondHour.S.society.kept, 1);
   s.setPolicy('nightshift', false);
   s.advance(0.1);
   assert.equal(
@@ -171,6 +179,7 @@ const night = () => {
   assert.ok(broken.society.residents.some((r) => r.trust < 0 && r.broken));
   run(s, 72);
   assert.ok(!s.S.society.table && !s.S.society.promise);
+  assert.equal(s.S.society.kept, 1);
   console.log('D · noon rest and a kept promise versus a breach after 48 hours');
 }
 {
@@ -358,4 +367,58 @@ const night = () => {
   run(saved, 1);
   assert.deepEqual(saved.S.society, s.S.society);
   console.log('Census · named train arrivals have a home, route and job status on the arrival tick');
+}
+
+{
+  const s = new Sim();
+  s.S.time = 24 * 22 + 6; // Double Noon
+  run(s, 1);
+  assert.equal(s.S.society.issue, 'heat');
+  assert.match(societyPanel(s, 1).body, /full 12:00–14:00/);
+  s.society.compact.act('promise');
+  s.society.compact.act('rest');
+  const old = clone(s);
+  delete old.S.society.promise.shift;
+  assert.equal(run(clone(old), 6).S.society.kept, 1);
+  run(s, 6);
+  assert.equal(s.S.society.kept, 0);
+  assert.equal(s.society.absent, s.S.outdoor);
+  run(s, 1);
+  assert.equal(s.S.society.kept, 1);
+  console.log('Shift pledges · six hours include the full danger period, earlier saves keep their terms');
+}
+
+{
+  const s = new Sim();
+  for (const type of ['quarry', 'lumber']) s.setSlots(s.S.buildings.find((b) => b.type === type).id, 0);
+  s.S.time = 22 * 24 + 14;
+  s.S.train.next = s.S.time + 12;
+  s.advance(0.1);
+  assert.ok(s.expedition('hunt'));
+  const trip = s.S.expeditions[0];
+  trip.left = 0.01;
+  s.rand = () => 0.03; // Trigger the existing heat incident on this return.
+  s.advance(0.1);
+  const patients = s.S.society.people.filter((r) => r.status === 'sick');
+  assert.equal(s.S.sick, 2);
+  assert.equal(patients.length, 2);
+  for (const r of patients) {
+    assert.ok(trip.people.includes(r.id));
+    assert.ok(s.S.log.some((entry) => entry.msg.includes(r.name + ' ') && entry.msg.includes('heat-sick')));
+    assert.match(r.memories[0].text, /heat-sick from Long Hunt/);
+  }
+  const restored = clone(s);
+  restored.S.acc.heal = 2;
+  restored.advance(0.1);
+  assert.equal(restored.S.recov, 2);
+  assert.ok(patients.every((r) => !restored.society.byId.get(r.id).active));
+  restored.S.acc.recov = 2;
+  restored.advance(0.1);
+  for (const { id } of patients) {
+    const r = restored.society.byId.get(id);
+    assert.ok(r.active && r.trips === 1);
+    assert.match(r.memories[0].text, /Recovered/);
+  }
+  assert.equal(restored.S.society.illCrew.length, 0);
+  console.log('Heat sickness · the two named hunters stay on leave through convalescence and return to work');
 }
