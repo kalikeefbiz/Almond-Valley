@@ -70,6 +70,7 @@ export function bindInput(canvas, view, h) {
       if (keys.has('s') || keys.has('arrowdown')) fz += 1;
       if (keys.has('a') || keys.has('arrowleft')) fx -= 1;
       if (keys.has('d') || keys.has('arrowright')) fx += 1;
+      if (fx || fz) view.followId = null;
       cam.target.x += (fx * c + fz * s) * sp; cam.target.z += (fz * c - fx * s) * sp;
       if (keys.has('q')) cam.yaw += dt * 1.4; if (keys.has('e')) cam.yaw -= dt * 1.4;
     },

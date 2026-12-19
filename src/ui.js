@@ -1,6 +1,7 @@
 // HUD and panels. Plain DOM, event delegation through data-a="action:arg:arg".
 import { B, CATS, BUILD_ORDER, RES_INFO, TECH, TECH_ORDER, BRANCHES, LEVELS, NODE_NAMES as NNAMES, GAME, HW, CLICKERS, POLICIES, ZONES, EXPEDITIONS, PRICES, RIG_COST, YEAR, NODE_NAMES, NODE_RANGE } from './data.js';
 import { footprint, costText } from './sim.js';
+import { entry, headline, portrait, societyPanel } from './societyUI.js';
 import { sound } from './audio.js';
 
 const ic = (n, cls = '') => `<svg class="ic ${cls}"><use href="#i-${n}"/></svg>`;
@@ -36,13 +37,14 @@ export class UI {
         <button class="bar rb" data-a="open:menu">${ic('menu')}</button>
         <div class="bar pop" id="ovpop" hidden></div>
       </div>
+      <button class="bar" id="life" data-a="open:society" hidden></button>
       <div id="banner"></div>
       <div id="toasts"></div>
       <div class="bar" id="place"></div>
       <div id="sheet"><div class="sh-head"><div class="ti" id="shti"></div><button class="x" data-a="close">${ic('x')}</button></div><div class="tabs" id="shtabs"></div><div class="sh-body" id="shbody"></div></div>
       <div id="nav">${NAV.map(([id, name, icon]) => `<button data-a="nav:${id}" id="nav-${id}">${ic(icon)}<span>${name}</span></button>`).join('')}</div>
       <div id="modal"></div>`;
-    this.el = {}; for (const id of ['lv', 'lvb', 'speed', 'res', 'clim', 'popc', 'objc', 'alc', 'ovpop', 'banner', 'toasts', 'place', 'sheet', 'shti', 'shtabs', 'shbody', 'modal', 'heatfx', 'left', 'b-ov']) this.el[id] = document.getElementById(id);
+    this.el = {}; for (const id of ['life', 'lv', 'lvb', 'speed', 'res', 'clim', 'popc', 'objc', 'alc', 'ovpop', 'banner', 'toasts', 'place', 'sheet', 'shti', 'shtabs', 'shbody', 'modal', 'heatfx', 'left', 'b-ov']) this.el[id] = document.getElementById(id);
     { const r = this.el.res; const upd = () => r.classList.toggle('end', r.scrollLeft + r.clientWidth >= r.scrollWidth - 4); r.addEventListener('scroll', upd, { passive: true }); }
     root.addEventListener('click', (e) => { const t = e.target.closest('[data-a]'); if (t && !t.disabled) { e.preventDefault(); this.act(t.dataset.a.split(':'), t); } });
     root.addEventListener('pointerdown', () => { this.pressing = true; }, true);
@@ -58,8 +60,16 @@ export class UI {
   act(a, el) {
     const g = this.g, sim = this.sim, [cmd, x, y] = a;
     const num = (v) => parseInt(v, 10);
-    if (cmd !== 'demolish' && cmd !== 'newgame') this.confirm = null;
+    if (cmd !== 'soc' && cmd !== 'demolish' && cmd !== 'newgame') this.confirm = null;
     switch (cmd) {
+      case 'follow': this.close(); g.view.follow(num(x)); break;
+      case 'unfollow': g.view.followId = null; break;
+      case 'watch': this.close(); g.view.watchMeeting(); break;
+      case 'soc':
+        if (x === 'seize' && this.confirm !== 'seize') { this.confirm = 'seize'; break; }
+        this.confirm = null;
+        if (!sim.society.compact.act(x)) this.toast('Conditions changed. Check reserves and available storage.', 'warn');
+        break;
       case 'nav': if (this.panel && this.panel.id === x) this.close(); else this.open(x); break;
       case 'open': this.open(x, y != null ? num(y) : undefined); break;
       case 'close': this.close(); break;
@@ -119,7 +129,7 @@ export class UI {
     else if (where[0] === 'b') { const id = parseInt(where.slice(1), 10); this.g.view.focusBuilding(id); this.g.select({ building: id }); }
     else this.open(where);
   }
-  open(id, arg) { sound.playClick(); this.panel = { id, arg }; this.confirm = null; this.el.ovpop.hidden = true; this.cache.delete(this.el.shbody); this.refresh(true); this.el.shbody.scrollTop = 0; }
+  open(id, arg) { this.g.view.followId = null; sound.playClick(); this.panel = { id, arg }; this.confirm = null; this.el.ovpop.hidden = true; this.cache.delete(this.el.shbody); this.refresh(true); this.el.shbody.scrollTop = 0; }
   close(keepSel) { if (!this.panel) return; this.panel = null; if (!keepSel) this.g.deselect(); this.refresh(true); }
   toast(msg, kind = 'info') {
     const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = msg;
@@ -153,7 +163,7 @@ export class UI {
         <li>The sick cannot work. A staffed <b>Medical Post</b> gets them back in days; homes and a <b>Noon Curfew</b> keep them from falling sick.</li>
         <li>Before each summer, open the <b>Double Noon forecast</b>: it projects water, housing, beds and food from your valley as it stands.</li>
         <li>Timber stands, herds and the <b>aquifer</b> can be over-used. Survey new districts before they run down.</li>
-        <li>The bar under the temperature shows the year. Red is Double Noon.</li>
+        <li>Visit <b>People → Valley life</b> for gatherings and promises. Zoom in and tap a neighbour to hear their story.</li>
       </ul>
       <div class="btns"><button class="btn pri" data-a="modal-x:resume">${first ? 'Begin' : 'Close'}</button></div>`);
   }
@@ -191,6 +201,10 @@ export class UI {
     this.set(el.clim, `<span style="color:${hot ? '#ff8a5a' : '#ffd24a'}">${ic('temp')}</span><span class="tval">${Math.round(T)}°C</span><span style="color:#ffd24a">${ic('sun')}</span><span class="sea">${sim.seasonName()}</span><span class="day">D<span class="dw">ay </span>${sim.day() + 1} · ${String(Math.floor(hr)).padStart(2, '0')}:${String(Math.floor((hr % 1) * 6) * 10).padStart(2, '0')}</span><i class="yr"></i><i class="yrm" style="left:${(doy / YEAR * 100).toFixed(1)}%"></i>`);
     this.set(el.popc, `<span style="color:var(--gold)">${ic('people')}</span>${S.pop}<small>/ ${S.housingCap}</small>${S.sick ? `<small class="bad" style="margin-left:5px">${S.sick} sick</small>` : ''}`);
     el.heatfx.style.opacity = Math.max(0, Math.min(0.55, (sim.h - 0.35) * 0.6 * (g.view.env.day || 0)));
+    const tracked = g.view.following, living = tracked || headline(sim);
+    el.life.hidden = !living || !!this.panel || !!g.placing;
+    el.life.dataset.a = tracked ? 'unfollow' : S.society.meeting ? 'open:society' : 'open:society:1';
+    this.set(el.life, tracked ? `<span>${tracked.name}<small>${tracked.observedNote}</small></span>${ic('x')}` : ic('people') + living + ' ›');
     // adviser: what needs attention now (live from the simulation), then the charter
     const pri = sim.priorities(), top = pri.slice(0, 3);
     el.objc.classList.toggle('shut', this.objShut);
@@ -267,6 +281,7 @@ export class UI {
     if (d.workers && !building) h += `<span class="stat">${ic('people')}${b.staff} / ${sim.workersOf(b)} workers</span>`;
     if (d.skilled && !building) h += `<span class="stat ${b.sk < d.skilled ? 'warn' : ''}">Skilled ${b.sk} / ${d.skilled}</span>`;
     h += '</div>';
+    if (b.suncloth) h += `<p class="desc good">Suncloth raised by ${b.suncloth.by} on day ${b.suncloth.day}. Blocks a fifth of the remaining heat.</p>`;
     if (building) h += meter('Construction', b.progress / d.work, pct(b.progress / d.work)) + `<p class="desc">${b.crew ? b.crew + ' labourers on site.' : 'Waiting for free labourers or a Clicker.'} Unassigned workers build; Clickers build much faster.</p>`;
     else {
       if (d.wear) h += meter('Condition', b.cond / 100, pct(b.cond / 100), b.cond < 35 ? 'r' : '');
@@ -301,10 +316,12 @@ export class UI {
       if (b.type === 'reclaim') h += `<p class="desc">Returning ${pct(sim.reclaimShare || 0)} of household water to the Heartwell basins.</p>`;
       const bhwe = this.g.view && this.g.view.bhwe;
       if (bhwe) {
+        if (S.society.meeting?.place === b.id) h += entry(sim);
+        if (b.offDuty) h += '<p class="desc bad">'+b.offDuty+' off shift · '+(S.society.meeting?.kind === 'assembly' ? 'Tools Down' : 'Noon Charter')+'</p>';
         const at = bhwe.queryAtBuilding(b.id, 4);
         if (at.people.length) {
           h += `<div class="sec">People here (${at.total})</div>`;
-          for (const p of at.people) h += `<div class="rowl"><div class="nm"><b>${p.name} <small style="font-weight:400;color:var(--mute)">· ${p.role}</small></b><small>${p.note}</small></div></div>`;
+          for (const p of at.people) h += `<div class="rowl" data-a="open:resident:${bhwe.byId.get(p.id).index}"><div class="nm"><b>${p.name} <small style="font-weight:400;color:var(--mute)">· ${p.role}</small></b><small>${p.note}</small></div></div>`;
         }
       }
       if (b.type === 'school') h += `<p class="desc">${S.kids} children, ${sim.seats || 0} school places: schooled children come of age as skilled workers. ${S.skilled} skilled adults of ${S.pop - S.kids}. Research ${sim.researchRate().toFixed(1)} pts/day.</p>`;
@@ -363,6 +380,7 @@ export class UI {
     const wp = S.res.water / cap;
     let h = `<div class="stats"><span class="stat ${Object.keys(hw.broken).length ? 'bad' : 'good'}">● ${Object.keys(hw.broken).length ? 'Component failure' : hw.overdrive ? 'OVERDRIVE (+35%)' : 'Operational'}</span><span class="stat c-water">${ic('water')}${sign(S.flow.water)}/day</span><span class="stat">${ic('people')}Demand ${fmt(R.demand || 0)}/day</span><span class="stat c-power">${ic('power')}${fmt(sim.powerGen)} made · ${fmt(sim.powerUse)} used</span></div>`;
     h += `<div class="rowl"><div class="nm"><b>Turbine Overdrive</b><small class="${hw.overdrive ? 'bad' : ''}">+35% water & power output · 2.4× wear, +40% timber & filter burn</small></div><button class="tog ${hw.overdrive ? 'on' : ''}" data-a="hwoverdrive" aria-label="Overdrive"></button></div>`;
+    if (S.society.meeting?.place === sim.C.hw.id || S.society.customs.vigil) h += entry(sim);
     h += meter('Reserve pools', wp, `${fmt(S.res.water)} / ${fmt(cap)}`, wp < 0.25 ? 'r' : 'w');
     { const lv = sim.aqLevel(), net = (sim.recharge || 0) - (sim.drawn || 0);
       h += `<div class="sec">Aquifer</div>` + meter('Water table', lv, pct(lv), lv < 0.4 ? 'r' : 'w') + `<div class="stats"><span class="stat">Recharge ${fmt(sim.recharge || 0)}/d</span><span class="stat">Drawn ${fmt(sim.drawn || 0)}/d</span><span class="stat ${net < -10 ? 'bad' : 'good'}">${net >= 0 ? 'Rising' : 'Falling'} ${fmt(Math.abs(net))}/d</span><span class="stat ${sim.pf < 0.95 ? 'bad' : ''}">Drill lift ${pct(sim.pf)}</span></div><p class="desc">The valley's only water. It refills in the cool months and barely at all in Double Noon. Draw more than seeps back and the table falls; under half, the drill lifts less. Deeper extraction levels reach more of it.${sim.noFilters ? ' <span class="bad">Purification is out of filter media (parts).</span>' : ''}</p>`; }
@@ -382,14 +400,17 @@ export class UI {
     return { title: 'Heartwell <small>Water extraction complex</small>', body: h };
   }
 
+  p_society(index) { return societyPanel(this.sim,index,this.confirm); }
+  p_resident(index) { return portrait(this.sim,index); }
   p_people() {
     const sim = this.sim, S = sim.S, P = S.policies, pr = sim.prosperity();
     const working = S.able - S.idle, adults = S.adults ?? (S.pop - S.kids);
     let h = `<div class="stats"><span class="stat">${ic('people')}${S.pop} residents</span><span class="stat">${ic('home')}Housing ${S.housingCap}</span>${S.homeless ? `<span class="stat bad">Homeless ${S.homeless}</span>` : ''}<span class="stat ${S.deaths ? 'bad' : ''}">Lost ${S.deaths}</span><span class="stat">Prosperity ${Math.round(pr.score)}</span></div>`;
+    h += entry(sim);
     // who can work, and who cannot
     const seg = (n, c, t) => n > 0 ? `<i style="flex:${n};background:${c}" title="${t}"></i>` : '';
     h += `<div class="sec">Who is in the valley</div><div class="popbar">${seg(working, '#e2a522', 'working')}${seg(S.idle, '#8d7f66', 'unassigned')}${seg(S.away, '#6fb7d8', 'away')}${seg(S.recovA, '#d98a4a', 'recovering')}${seg(S.sickA, '#e2553f', 'sick')}${seg(S.kids, '#5d6b4a', 'children')}</div>
-      <div class="io leg"><span><i style="background:#e2a522"></i>At work ${working}</span><span><i style="background:#8d7f66"></i>Unassigned ${S.idle}</span>${S.away ? `<span><i style="background:#6fb7d8"></i>Expedition ${S.away}</span>` : ''}<span><i style="background:#d98a4a"></i>Recovering ${S.recov}</span><span><i style="background:#e2553f"></i>Sick ${S.sick}</span><span><i style="background:#5d6b4a"></i>Children ${S.kids}</span></div>
+      <div class="io leg"><span><i style="background:#e2a522"></i>Assigned ${working}</span><span><i style="background:#8d7f66"></i>Unassigned ${S.idle}</span>${S.away ? `<span><i style="background:#6fb7d8"></i>Expedition ${S.away}</span>` : ''}<span><i style="background:#d98a4a"></i>Recovering ${S.recov}</span><span><i style="background:#e2553f"></i>Sick ${S.sick}</span><span><i style="background:#5d6b4a"></i>Children ${S.kids}</span></div>
       <div class="stats"><span class="stat">Adults ${adults}</span><span class="stat">Skilled ${S.skilled}</span><span class="stat ${S.unfilled >= 4 ? 'bad' : ''}">Jobs ${S.jobs - S.unfilled} / ${S.jobs}</span><span class="stat">Outdoor ${S.outdoor}</span><span class="stat">Work efficiency ${pct(sim.workMult)}</span></div>`;
     const wf = sim.priorities().find(p => /jobs unfilled|without work/.test(p.title));
     if (wf) h += `<p class="desc"><b class="${wf.sev === 'info' ? '' : 'bad'}">${wf.title}.</b> ${wf.why} ${wf.do}</p>`;
@@ -430,7 +451,7 @@ export class UI {
         h += `<p class="desc">Residents are on shift or resting. Gatherings form at the Market, Betting Hall, Heartwell Plaza, and Cooling Pavilions.</p>`;
       }
       for (const r of life.sample) {
-        h += `<div class="rowl" ${r.focusBuildingId ? `data-a="focusb:${r.focusBuildingId}"` : ''}><div class="nm"><b>${r.name} <small style="font-weight:400;color:var(--mute)">· ${r.role}</small></b><small>${r.note}</small></div></div>`;
+        h += `<div class="rowl" data-a="open:resident:${bhwe.byId.get(r.id).index}"><div class="nm"><b>${r.name} <small style="font-weight:400;color:var(--mute)">· ${r.role}</small></b><small>${r.note}</small></div></div>`;
       }
     }
     h += '<div class="sec">Record</div>' + spark(S.hist, 'p', '#f3e7d0', 'Population') + spark(S.hist, 's', '#e2553f', 'Sick and recovering') + spark(S.hist, 'm', '#84dd6c', 'Morale') + spark(S.hist, 'a', '#5ee6ff', 'Aquifer %');
@@ -587,6 +608,7 @@ export class UI {
     const sim = this.sim, S = sim.S;
     const dn = sim.daysToDoubleNoon();
     let h = `<div class="stats"><span class="stat">${ic('sun')}${dn > 0 ? `Double Noon in ${Math.ceil(dn)} days` : 'Double Noon is here'}</span><span class="stat">Year ${sim.year() + 1}</span><span class="stat">Summers survived ${S.summers}</span></div>`;
+    h += entry(sim);
     h += spark(S.hist, 't', '#ff8a5a', 'Temperature °C') + spark(S.hist, 'w', '#55c8f5', 'Water reserve') + spark(S.hist, 'f', '#f2c14e', 'Rations') + spark(S.hist, 'p', '#f3e7d0', 'Population');
     h += '<div class="sec">Valley log</div>' + (S.log.map(l => `<div class="lg ${l.kind}"><i>Day ${l.d}</i><span>${l.msg}</span></div>`).join('') || '<p class="desc">Nothing yet.</p>');
     return { title: 'Valley record', body: h };

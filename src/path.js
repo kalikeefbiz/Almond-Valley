@@ -7,7 +7,9 @@ let dist = null, prev = null, heap = null;
 export function findPath(n, blocked, road, sx, sz, goal, maxNodes = 5000) {
   const size = n * n;
   if (!dist || dist.length !== size) {
-    dist = new Float32Array(size); prev = new Int32Array(size); heap = [];
+    // Keep the same precision as heap entries. Rounding a 1.6-cost step
+    // down in a Float32 array made the stale-entry check skip valid routes.
+    dist = new Float64Array(size); prev = new Int32Array(size); heap = [];
   }
   dist.fill(Infinity); heap.length = 0;
   const start = sz * n + sx;

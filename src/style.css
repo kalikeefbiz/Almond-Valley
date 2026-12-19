@@ -231,3 +231,17 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 #objc .obj.more span { color: var(--mute); font-size: 11.5px; }
 #objc .obj[data-a] { cursor: pointer; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 2px; } .dot.crit { background: var(--crit); } .dot.warn { background: var(--gold); }
+
+/* Public gatherings and the Valley Journal */
+#life { position:absolute; left:50%; transform:translateX(-50%); bottom:calc(var(--sab) + 77px); display:flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:9px 15px; color:var(--gold); border:1px solid #ba8641; white-space:nowrap; font-weight:700; background:#21180ef5; }
+#life[hidden] { display:none; }
+.citizen { width:100%; text-align:left; color:var(--gold); }
+.citizen .nm b { color:var(--text); }
+.citizen .nm small { font-size:12.5px; }
+.life-link, .gather { background:linear-gradient(110deg,#49341799,#271e1666); border:1px solid #705127; padding:10px 12px; border-radius:9px; margin:8px 0; }
+.life-link .nm b,.gather > b { color:var(--gold); font: bold 16px Georgia,serif; }
+.gather .desc { margin:5px 0 9px; }
+.gather small { padding-left:10px; color:var(--mute); }
+#shtabs:has([data-a^="open:society"]) button { min-height:44px; }
+#life[data-a="unfollow"] { width:min(92vw,360px); text-align:left; justify-content:space-between; white-space:normal; }
+#life small { display:block; font-weight:400; color:var(--text); }

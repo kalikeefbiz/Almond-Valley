@@ -81,6 +81,12 @@ class SoundEngine {
     this._tone(262, 0.45, 'sine', 0.07, 258, 0.22);
   }
 
+  playGathering(kind) {
+    const notes = kind === 'assembly' ? [148,148,110] : kind === 'vigil' || kind === 'memorial'
+      ? [293,440,392,220] : [392,494,587,494,659];
+    notes.forEach((n,i) => this._tone(n,.58,'sine',.045,n*.995,.24*i));
+  }
+
   playRankUp() {
     // Warm rising major triad
     this._tone(294, 0.22, 'triangle', 0.08, null, 0.00);

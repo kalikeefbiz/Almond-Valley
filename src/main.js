@@ -16,8 +16,11 @@ function setPref(k, v) { try { const p = prefs(); p[k] = v; localStorage.setItem
 const canvas = document.getElementById('c');
 let saved = readSave();
 if (saved && saved.over) saved = null;
+// New settlements vary independently of the economic RNG. Existing saves
+// without a roster retain the original BHWE names.
+const startValley = () => new Sim(null, Math.floor(Math.random()*0x100000000));
 let sim;
-try { sim = new Sim(saved); } catch (e) { console.warn('Save could not be loaded, starting fresh', e); sim = new Sim(); }
+try { sim = saved ? new Sim(saved) : startValley(); } catch (e) { console.warn('Save could not be loaded, starting fresh', e); sim = startValley(); }
 
 const game = {
   sim, view: null, ui: null, speed: 1, lastSpeed: 1, placing: null, quality: 'med', fps: 0, lastSaved: '',
@@ -101,10 +104,10 @@ const game = {
     const s = readSave(); if (!s) { this.ui.toast('No save found', 'warn'); return; }
     this.swap(new Sim(s)); this.ui.toast('Valley loaded', 'good');
   },
-  reset() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } this.swap(new Sim()); this.ui.el.modal.classList.remove('open'); this.ui.help(true); this.setSpeed(0); },
+  reset() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ } this.swap(startValley()); this.ui.el.modal.classList.remove('open'); this.ui.help(true); this.setSpeed(0); },
   swap(s) {
     this.cancelPlacing(); this.sim = s; this.view.sim = s; this.view.seenVersion = -1; this.view.setSelected(null);
-    for (const a of this.view.agents) a.state = 'none';
+    this.view.visiblePeople.length = 0; this.view.followId = null;
     this.ui.panel = null; this.setSpeed(1); this.ui.refresh(true);
   },
 };
@@ -123,9 +126,12 @@ const input = bindInput(canvas, view, {
     const p = game.placing;
     if (p) { if (B[p.type].line) { p.lx = p.lz = null; game.paint(x, y); } else game.moveGhost(x, y); ui.refresh(true); return; }
     ui.el.ovpop.hidden = true;
-    game.select(view.pick(x, y));
+    const person = view.cam.dist < 46 && view.personAt(x,y);
+    if (person) ui.open('resident',person.index);
+    else game.select(view.pick(x, y));
   },
   dragStart(x, y) {
+    view.followId = null;
     const p = game.placing; if (!p) return false;
     if (B[p.type].line) { p.lx = p.lz = null; game.paint(x, y); return true; }
     const c = view.cellAt(x, y); if (!c) return false;
@@ -137,7 +143,7 @@ const input = bindInput(canvas, view, {
   key(k, e) {
     if (k === ' ') { e.preventDefault(); game.setSpeed(game.speed ? 0 : game.lastSpeed); }
     else if (k === 'r') game.rotatePlace();
-    else if (k === 'escape') { if (game.placing) game.cancelPlacing(); else ui.close(); }
+    else if (k === 'escape') { view.followId = null; if (game.placing) game.cancelPlacing(); else ui.close(); }
     else if (k === 'enter' && game.placing) game.confirmPlace();
     else if (k === '1' || k === '2' || k === '3') game.setSpeed(k === '3' ? 4 : +k);
     ui.refresh(true);
@@ -154,6 +160,7 @@ function handleEvents() {
   for (const e of ev) {
     if (e.type === 'dilemma') { game.setSpeed(0); sound.playDilemma(); ui.showDilemma(); }
     if (e.type === 'report') { game.setSpeed(0); sound.playAlert(); ui.open('report'); }
+    if (e.type === 'gathering') sound.playGathering(e.kind);
     if (e.type === 'rank') { sound.playRankUp(); ui.banner(e.name, 'Almond Valley has grown'); }
     if (e.type === 'log') {
       ui.toast(e.msg, e.kind);

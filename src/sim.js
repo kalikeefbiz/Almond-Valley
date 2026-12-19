@@ -4,6 +4,7 @@ import {
   RIG_COST, TECH, LEVELS, PRICES, EXPEDITIONS, seasonTemp, seasonName, START_BUILDINGS, START_ROADS, START_PIPES,
   NODE_STOCK, GAME, AQ, POP,
 } from './data.js';
+import { Society } from './society.js';
 import { civ } from './civ.js';
 import { findPath } from './path.js';
 import { CANYON, PIER_CELLS } from './terrain.js';
@@ -64,7 +65,7 @@ function newState() {
 }
 
 export class Sim {
-  constructor(saved) {
+  constructor(saved, societySeed = 4207) {
     this.events = [];   // transient events for the UI/renderer
     this.version = 0;   // bumps whenever the map changes
     this.C = {};
@@ -79,11 +80,12 @@ export class Sim {
     }
     this.fd = {}; for (const r of RES) this.fd[r] = 0;
     this.powerGen = 0; this.powerUse = 0; this.powerRatio = 1; this.hwPower = 1; this.workMult = 1;
-    this.h = 0; this.T = 22; this.pumpBudget = 0; this.hwRates = { ext: 0, pur: 0, demand: 0 };
+    this.T = this.temp(); this.h = this.heatOf(this.T); this.curfewOn = this.S.policies.curfew && this.h > .2; this.pumpBudget = 0; this.hwRates = { ext: 0, pur: 0, demand: 0 };
     this.inCare = 0; this.beds = 0; this.medCover = 0; this.expo = 0; this.reclaimShare = 0; this.pf = 1; this.recharge = 0;
     this.rebuild();
     this._assign();
     this._housing();
+    this.society = new Society(this, societySeed);
   }
 
   // ------------------------------------------------------------------ helpers
@@ -262,6 +264,7 @@ export class Sim {
     C.staffList = S.buildings.filter(b => B[b.type].workers).sort((a, b) => (b.prio - a.prio) || ((PRIO_ORDER[a.type] || 9) - (PRIO_ORDER[b.type] || 9)) || (a.id - b.id));
     C.equiv = C.equiv || {};
     this.version++;
+    if (this.society) this.society.force = true;
     this.dirty = false;
   }
   // the deposit a worksite draws on: the best one in range by richness x what is left of it
@@ -450,7 +453,7 @@ export class Sim {
   researchRate() { let r = 0; for (const s of this.researchSources()) r += s.v; return r; }
   setPolicy(k, v) {
     if (k === 'curfew' && !this.hasTech('heatshift')) return false;
-    this.S.policies[k] = v; return true;
+    this.S.policies[k] = v; this.society.force = true; return true;
   }
   canClaim(zone) {
     const q = ZONES[zone], S = this.S;
@@ -466,6 +469,7 @@ export class Sim {
     this.pay(q.cost);
     this.S.expeditions.push({ kind: 'claim', zone, crew: q.crew, left: q.days * 24, total: q.days * 24 });
     this._assign();
+    this.society.assign();
     return true;
   }
   canExpedition(kind) {
@@ -480,6 +484,7 @@ export class Sim {
     const e = EXPEDITIONS[kind]; this.pay(e.cost);
     this.S.expeditions.push({ kind, crew: e.crew, left: e.days * 24, total: e.days * 24 });
     this._assign();
+    this.society.assign();
     return true;
   }
   tradeInfo() {
@@ -553,6 +558,8 @@ export class Sim {
     if (d !== S.lastDay) { S.lastDay = d; this._daily(); }
     this._assign();
     this._housing();
+    this.curfewOn = S.policies.curfew && this.h > .2;
+    this.society.update(dt);
     this._power();
     this._heartwell(dt);
     this._people(dt);
@@ -562,6 +569,12 @@ export class Sim {
     this._clickers(dt);
     this._research(dt);
     this._world(dt);
+    if (S.pop - S.kids !== this.society.residents.length) {
+      while (this.society.residents.length < S.pop - S.kids) this.society.addAdult();
+      while (this.society.residents.length > S.pop - S.kids) this.society.loseAdult(false);
+      this.society.force = true;
+    }
+    if (this.society.force || S.society.table && !this.society.byId.has(S.society.table.lead)) this.society.compact.succession();
     checkDilemmas(this, dt);
     // reserve warning (with hysteresis so it fires once per shortage)
     const wf = S.res.water / Math.max(1, this.C.waterCap);
@@ -611,6 +624,7 @@ export class Sim {
       if (def.wantsWater && !info.watered) prot *= 0.6;
       if (def.tier === 4 && (!info.powered || this.powerRatio < 0.5 || S.res.aether <= 0)) prot *= 0.6;
       if (info.shaded && this.shadeOn) prot += (1 - prot) * 0.4;
+      if (b.suncloth) prot += (1 - prot) * .20;
       b.res = res; b.prot = prot;
       expo += res * h * Math.min(1, (1 - prot) + 0.07 * (info.heat || 0));
       mor += res * def.housing.morale; eff += res * def.housing.eff; housed += res; tierSum += res * def.tier;
@@ -717,7 +731,8 @@ export class Sim {
     // ---- food and cooking fuel
     const fNeed = pop * (POP.food || 1) * (P.feast ? 1.3 : 1) * f;
     const fGot = Math.min(fNeed, S.res.food); this.add('food', -fGot);
-    S.hunger = ema(S.hunger, 1 - fGot / fNeed, 8);
+    const relief = this.society.compact.feed(fNeed - fGot);
+    S.hunger = ema(S.hunger, 1 - (fGot + relief) / fNeed, 8);
     const cNeed = pop * POP.cookWood * f, cGot = Math.min(cNeed, S.res.wood); this.add('wood', -cGot);
     S.cold = ema(S.cold || 0, 1 - cGot / cNeed, 8);
     // spoilage
@@ -732,11 +747,11 @@ export class Sim {
     this.shadeOn = shadeNeed > 0 && (!P.ration || S.res.water > this.C.waterCap * 0.25) && this.drawWater(shadeNeed) >= shadeNeed * 0.9;
 
     // ---- exposure
-    const curfewOn = P.curfew && h > 0.2;
+    const curfewOn = this.curfewOn;
     const nightOn = !!P.nightshift;
     const rigShare = S.outdoor > 0 ? Math.min(1, S.rigs / S.outdoor) : 0;
-    this.rigShare = rigShare; this.curfewOn = curfewOn;
-    this.outExpo = (S.outdoor / pop) * 0.45 * h * (curfewOn ? 0.3 : 1) * (nightOn ? 0.55 : 1) * (1 - 0.5 * rigShare);
+    this.rigShare = rigShare;
+    this.outExpo = ((S.outdoor - this.society.absent) / pop) * 0.45 * h * (curfewOn ? 0.3 : 1) * (nightOn ? 0.55 : 1) * (1 - 0.5 * rigShare);
     const e = this.expo = Math.max(0, this.homeExpo + this.outExpo + S.thirst * 0.8 + (P.ration ? 0.05 * h : 0) - (P.feast ? 0.03 : 0));
 
     // ---- medical care: staffed beds
@@ -771,7 +786,11 @@ export class Sim {
       S.acc.death -= 1;
       if (S.pop > 0) {
         if (S.sick < 1) S.sick = 1;
-        if (this.rand() < S.kids / S.pop) S.kids--; else if (this.rand() < S.skilled / Math.max(1, S.pop - S.kids)) S.skilled--;
+        if (this.rand() < S.kids / S.pop) { S.kids--; S.society.loss = 'a child of the valley'; }
+        else {
+          this.society.loseAdult(true);
+          if (this.rand() < S.skilled / Math.max(1, S.pop - S.kids)) S.skilled--;
+        }
         const un = this.rand() < (dUn + dWant) / Math.max(1e-9, dUn + dCare + dWant);
         S.sick--; S.pop--; S.deaths++; S.dayDeaths++; S.yr.deaths++; S.grief = Math.min(32, S.grief + 4);
         if (S.dn) { S.dn.deaths++; if (un) S.dn.untreated++; }
@@ -809,6 +828,7 @@ export class Sim {
     const jobless = S.able > 0 ? Math.max(0, S.idle - (this.sites && this.sites.length ? 6 : 0) - 4) / S.able : 0;
     const m = this.moraleParts = {
       Base: 50,
+      Community: S.society.spirit,
       Housing: this.houseMorale,
       Food: S.hunger > 0.05 ? -25 * S.hunger : foodDays > 4 ? 5 : foodDays > 1.5 ? 0 : -6,
       Water: -30 * S.thirst + (P.ration ? -6 : 0) - 10 * S.rawDrink,
@@ -859,9 +879,9 @@ export class Sim {
       if (!b.on) { b.eff = 0; b.issue = 'Paused'; continue; }
       if (def.workers) {
         const eq = this.C.equiv[b.id] || 0;
-        const r = Math.min(1.3, (b.staff + eq) / this.workersOf(b));
-        if (r <= 0) { b.eff = 0; b.issue = 'No workers'; continue; }
-        if (r < 0.99) issue = 'Short-staffed';
+        const r = Math.min(1.3, (b.staff - b.offDuty + eq) / this.workersOf(b));
+        if (r <= 0) { b.eff = 0; b.issue = b.offDuty ? 'Crew off shift' : 'No workers'; continue; }
+        if (r < 0.99) issue = b.offDuty ? b.offDuty + ' off shift' : 'Short-staffed';
         e *= r;
         if (def.skilled) {
           const sr = b.sk / def.skilled;
@@ -879,7 +899,7 @@ export class Sim {
       }
       e *= 0.5 + 0.5 * b.cond / 100;
       if (def.tool) { if (S.res.parts < def.tool * f) { e *= 0.6; issue = 'No spare parts for tooling'; } else this.add('parts', -def.tool * f); }
-      if (def.outdoor) { e *= 1 - 0.3 * h; if (this.curfewOn) e *= 0.7; e *= 1 + 0.25 * (this.rigShare || 0); }
+      if (def.outdoor) { e *= 1 - 0.3 * h; if (this.curfewOn && !b.offDuty) e *= 0.7; e *= 1 + 0.25 * (this.rigShare || 0); }
       if (def.wantsWater && !info.watered) { e *= 0.4; issue = 'Off the water network'; }
       // inputs
       let fac = 1;
@@ -1272,6 +1292,7 @@ export class Sim {
         for (const r in def.gain) { const [a, b] = def.gain[r]; const n = Math.round((a + this.rand() * (b - a)) * bonus); this.S.res[r] = Math.min(this.cap(r), this.S.res[r] + n); got.push(`${n} ${r}`); }
         let msg = `${def.name} returned with ${got.join(', ')}.`;
         if (this.h > 0.5 && this.rand() < 0.35 * (1 - 0.6 * Math.min(1, S.rigs / def.crew))) { S.sick = Math.min(S.pop, S.sick + 2); msg += ' Two came back heat-sick.'; }
+        this.society.homecoming(e,def.name);
         this.log(msg, 'good');
       }
     }

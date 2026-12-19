@@ -15,6 +15,15 @@ float f0_ = floor(aFrame), f1_ = mod(f0_ + 1.0, uVatF), ft_ = fract(aFrame);
 if (aFrame >= uVatF) { f0_ = uVatF; f1_ = uVatF; }
 int vx_ = int(mod(aVid, ${TW}.0)), vy_ = int(floor(aVid / ${TW}.0));
 vec3 transformed = mix(texelFetch(uVat, ivec2(vx_, int(f0_ * uVatRows) + vy_), 0).xyz, texelFetch(uVat, ivec2(vx_, int(f1_ * uVatRows) + vy_), 0).xyz, ft_);
+// Idle frames above uVatF encode the prayer angle. Rotate the upper body
+// around the hips with a soft waist transition, keeping both feet planted.
+// This pose is shared by the colour and shadow passes.
+if (aFrame > uVatF) {
+  float angle_ = (aFrame - uVatF) * smoothstep(0.48, 0.78, transformed.y);
+  float c_ = cos(angle_), s_ = sin(angle_);
+  vec2 hip_ = vec2(0.61, 0.0);
+  transformed.yz = hip_ + mat2(c_, s_, -s_, c_) * (transformed.yz - hip_);
+}
 `;
 function pose(mat, uni, key) {
   const base = mat.onBeforeCompile;

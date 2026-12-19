@@ -12,7 +12,7 @@ import { joinAtmosphere } from './surface.js';
 import { loadSettlers, FRAMES as S_FRAMES } from './settlerModels.js';
 import { initSurface, makeWaterMaterial, U } from './surface.js';
 import { hash } from './terrain.js';
-import { ValleyWorldEngine } from './bhwe.js';
+import { GatheringProps } from './gatherings.js';
 
 const _v = new THREE.Vector3(), _d = new THREE.Object3D(), _col = new THREE.Color();
 const CLOTH = [0xcdb58f, 0x8a5f3c, 0x3d3a4a, 0xd89a22, 0x9c3f32, 0x3f7f86, 0x6f6a5c, 0xb8763c];
@@ -36,8 +36,7 @@ export class View {
     initSurface(r);
     this.world = new World(this.scene);
     this.mat = this.world.mat;
-    this.bhwe = new ValleyWorldEngine(MAX_AGENTS);
-    this.bhweTimer = 0;
+    this.props = new GatheringProps(this.scene);
     this.geo = {}; this.bm = new Map(); this.cm = new Map();
     this.seenVersion = -1; this.env = { day: 1, heat: 0, dn: 0 };
     this.overlayMode = 'none'; this.placing = null; this.selected = null;
@@ -184,12 +183,7 @@ export class View {
     this.pBody = new THREE.InstancedMesh(pg.body, this.mat, MAX_AGENTS); this.pHead = new THREE.InstancedMesh(pg.head, this.mat, MAX_AGENTS);
     this.pBody.frustumCulled = false; this.pHead.frustumCulled = false; this.pBody.castShadow = true;
     this.scene.add(this.pBody, this.pHead);
-    this.agents = [];
-    for (let i = 0; i < MAX_AGENTS; i++) {
-      this.agents.push({ i, x: 0, z: 0, path: [], dest: null, state: 'none', home: null, job: null, timer: Math.random() * 3, dir: 0, phase: Math.random() * 6, vis: false, carry: false });
-      this.pBody.setColorAt(i, _col.set(CLOTH[i % CLOTH.length])); this.pHead.setColorAt(i, _col.set(SKIN[(i * 7) % SKIN.length]));
-    }
-    this.agentCount = 0; this.agentsDirty = true;
+    this.visiblePeople = [];
     // Meshy settlers replace the block figures once loaded; the block figures stay as the fallback
     this.settlers = null;
     loadSettlers(MAX_AGENTS).then(list => { for (const c of list) this.scene.add(c.mesh); this.settlers = list; })
@@ -240,7 +234,7 @@ export class View {
     const seen = new Set();
     for (const b of S.buildings) {
       seen.add(b.id);
-      const key = b.type + ':' + b.rot + ':' + b.x + ':' + b.z + (b.type === 'heartwell' ? JSON.stringify(S.hw.lv) : '') + (this.modelFor(b.type) ? ':m' : '') + ':L' + (b.lv || 1);
+      const key = b.type + ':' + b.rot + ':' + b.x + ':' + b.z + (b.type === 'heartwell' ? JSON.stringify(S.hw.lv) : '') + (this.modelFor(b.type) ? ':m' : '') + ':L' + (b.lv || 1) + ':' + (b.suncloth?.color ?? '');
       let e = this.bm.get(b.id);
       if (!e || e.key !== key) { if (e) this._dropB(e); e = this._makeB(b, key); this.bm.set(b.id, e); }
       e.b = b;
@@ -265,7 +259,7 @@ export class View {
     }
     this.pipes.count = n; this.pipes.instanceMatrix.needsUpdate = true; if (this.pipes.instanceColor) this.pipes.instanceColor.needsUpdate = true;
     for (const k in this.zoneLines) this.zoneLines[k].visible = !S.zones[k];
-    this.agentsDirty = true;
+
     this._dress();
     this.fillOverlay();
     this.setSelected(this.selected);
@@ -447,6 +441,20 @@ export class View {
     group.add(mesh); e.mesh = mesh;
     if ((b.lv || 1) > 1) { e.decor = this._levelDecor(f, b.lv, geo); group.add(e.decor); }
     const h = Math.min(8, (geo.boundingBox.max.y || 3));
+    if (b.suncloth) {
+      const g = new G(), color = [0x24aab5,0xcb5830,0xd39427][b.suncloth.color];
+      const width = f.w*CELL-.3, z = f.d*CELL*.44;
+      for (const side of [-1,1]) g.cyl(side*(width/2-.12),0,z,.065,2.16,PAL.timberD);
+      for (let i=0;i<7;i++) {
+        const x = (i-3)*width/7;
+        g.box(x,2.2,z-.34,width/7,.075,1.46,i%2 ? 0xf2d595 : color,{rx:.18});
+        g.box(x,1.92,z+.37,width/7,.25,.06,i%2 ? 0xf2d595 : color);
+      }
+      const cloth = new THREE.Mesh(g.done(),this.mat);
+      cloth.castShadow = true; cloth.userData.bid = b.id;
+      group.add(cloth);
+      (e.ownGeo ||= []).push(cloth.geometry);
+    }
     const sg = this._scafGeo || (this._scafGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)));
     const scaf = new THREE.LineSegments(sg, this._scafMat || (this._scafMat = new THREE.LineBasicMaterial({ color: 0xe8a61c })));
     scaf.scale.set(f.w * CELL - 0.2, h, f.d * CELL - 0.2); scaf.position.y = h / 2; scaf.visible = false; group.add(scaf); e.scaf = scaf; e.h = h;
@@ -587,6 +595,7 @@ export class View {
   }
   // Centre on a point; on phones a panel covers the lower half, so aim a little "below" it.
   focus(x, z) {
+    this.followId = null;
     const k = window.innerWidth < 760 ? Math.min(this.cam.dist, 70) * 0.3 : 0;
     this.cam.target.set(x + Math.sin(this.cam.yaw) * k, 0, z + Math.cos(this.cam.yaw) * k);
   }
@@ -620,113 +629,104 @@ export class View {
   }
 
   // ---------------------------------------------------------------- residents (visual agents)
-  _assignAgents() {
-    const sim = this.sim, S = sim.S;
-    this.agentsDirty = false;
-    const jobs = [];
-    const hwStaff = S.hw.staff.ext + S.hw.staff.pur + S.hw.staff.tur;
-    for (let i = 0; i < hwStaff; i++) jobs.push(sim.C.hw.id);
-    for (const b of sim.C.staffList) for (let i = 0; i < b.staff; i++) jobs.push(b.id);
-    for (let i = 0; i < S.idle; i++) jobs.push(0);
-    const homes = [];
-    for (const b of S.buildings) if (B[b.type].housing && b.progress == null) for (let i = 0; i < B[b.type].housing.cap / 2; i++) homes.push(b.id);
-    const count = Math.min(MAX_AGENTS, jobs.length, Math.max(0, S.pop - S.sick));
-    this.agentCount = count;
-    this.bhwe.syncAssignments(sim, count, jobs, homes);
-    this.bhwe.tick(sim);
-    for (let i = 0; i < MAX_AGENTS; i++) {
-      const a = this.agents[i];
-      if (i >= count) { a.state = 'none'; continue; }
-      a.job = jobs[Math.floor(i * jobs.length / count)];
-      const home = homes.length ? homes[(i * 5) % homes.length] : sim.C.hw.id;
-      if (a.state === 'none' || !sim.byId(a.home)) {
-        a.home = home;
-        const hb = sim.byId(a.home), f = footprint(hb);
-        const [ox, oz] = sim.nearestOpen(f.x + f.w / 2, f.z + f.d + 0.5);
-        a.x = ox + 0.5; a.z = oz + 0.5; a.state = 'inside'; a.dest = a.home; a.path = [];
-      } else a.home = sim.byId(a.home) ? a.home : home;
-    }
+  get bhwe() { return this.sim.society; }
+
+  get following() { return this.bhwe.byId.get(this.followId); }
+
+  follow(index) {
+    const r = this.bhwe.residents.find(a => a.index === index);
+    if (!r?.active) return;
+    this.followId = r.id;
+    this.cam.dist = 17;
+    this.cam.pitch = 1;
+    this.statusTimer = 0;
   }
-  _updAgents(simH) {
-    const sim = this.sim, S = sim.S, hour = sim.hour();
-    if (this.agentsDirty) this._assignAgents();
-    this.bhweTimer -= Math.max(0.016, simH * 24);
-    if (this.bhweTimer <= 0) { this.bhweTimer = 0.25; this.bhwe.tick(sim); }
-    let budget = 3;
-    const sites = sim.sites || [];
-    const leisure = this._leisure || [];
-    const ST = this.buildingModels === 'new' ? this.settlers : null;
-    if (ST) for (const c of ST) c.n = 0;
-    if (this.settlers) for (const c of this.settlers) c.mesh.visible = !!ST;
-    for (let i = 0; i < MAX_AGENTS; i++) {
-      const a = this.agents[i];
-      if (i >= this.agentCount || a.state === 'none') { a.vis = false; if (!ST) { _d.position.set(0, -50, 0); _d.scale.setScalar(0.001); _d.updateMatrix(); this.pBody.setMatrixAt(i, _d.matrix); this.pHead.setMatrixAt(i, _d.matrix); } continue; }
-      // Resolve destination from BHWE schedule & group sessions (falling back to home)
-      const intent = this.bhwe.intentFor(i);
-      let want = (intent && intent.want) || a.home;
-      let mode = (intent && intent.mode) || 'home';
-      if (mode === 'work' && !a.job && sites.length) mode = 'site';
-      if (a.errand) { want = a.errand; mode = 'errand'; }
-      if (a.dest !== want && budget > 0) {
-        const tb = sim.byId(want);
-        if (tb) { budget--; a.dest = want; a.path = sim.pathTo(a.x, a.z, footprint(tb)); a.state = 'walk'; a.mode = mode; }
-        else if (a.errand) a.errand = null;
-      }
-      if (a.state === 'walk') {
-        let step = 10 * simH;   // ~0.4 cells per second at 1x: an unhurried walk
-        while (step > 0 && a.path.length) {
-          const tx = a.path[0][0] + 0.5 + ((i % 5) - 2) * 0.08, tz = a.path[0][1] + 0.5 + ((i % 3) - 1) * 0.1;
-          const dx = tx - a.x, dz = tz - a.z, d = Math.hypot(dx, dz);
-          if (d > 1e-3) a.dir = Math.atan2(dx, dz);
-          if (d <= step) { a.x = tx; a.z = tz; step -= d; a.path.shift(); } else { a.x += dx / d * step; a.z += dz / d * step; step = 0; }
-        }
-        const [cx, cz] = sim.clampOutsideHeartwell(a.x, a.z, 0.35);
-        a.x = cx; a.z = cz;
-        a.vis = true;
-        if (!a.path.length) {
-          if (a.mode === 'errand') { a.errand = null; a.carry = false; a.timer = 1.5 + Math.random() * 4; }
-          else { a.state = 'at'; a.timer = 0.6 + Math.random() * 3; }
-        }
-      } else if (a.state === 'at') {
-        const tb = sim.byId(a.dest);
-        const outside = a.mode === 'site' || a.mode === 'leisure' || (a.mode === 'work' && tb && (B[tb.type].outdoor || tb.type === 'heartwell' || tb.type === 'market'));
-        a.vis = outside;
-        a.timer -= simH;
-        if (a.timer <= 0 && a.mode === 'work' && tb) {
-          a.timer = 2 + Math.random() * 5;
-          if (B[tb.type].out && sim.C.drops.length && Math.random() < 0.6) { const d = sim.C.drops[(i + (hour | 0)) % sim.C.drops.length]; if (d.id !== tb.id) { a.errand = d.id; a.carry = true; } }
-          else if (outside) {
-            const f = footprint(tb), bl = sim.C.blocked, cx = Math.floor(a.x), cz = Math.floor(a.z);
-            for (let t = 0; t < 4; t++) {
-              const dx = (Math.random() * 3 | 0) - 1, dz = (Math.random() * 3 | 0) - 1, nx = cx + dx, nz = cz + dz;
-              if ((!dx && !dz) || nx < 1 || nz < 1 || nx >= N - 1 || nz >= N - 1 || bl[nz * N + nx] || bl[cz * N + nx] || bl[nz * N + cx]) continue;
-              if (nx < f.x - 2 || nx > f.x + f.w + 1 || nz < f.z - 2 || nz > f.z + f.d + 1) continue;
-              a.path = [[nx, nz]]; a.state = 'walk'; break;
-            }
-          }
-        }
-        if (a.mode === 'site' && Math.random() < simH * 30) { const e = this.bm.get(a.dest); if (e && this.inView(e.cx, e.cz)) this.puff((a.x - N / 2) * CELL, 0.6, (a.z - N / 2) * CELL, 'dust'); }
-      } else if (a.state === 'inside') { a.vis = false; a.state = 'at'; a.mode = 'home'; a.timer = 1; }
-      // draw
-      if (ST) {
-        if (!a.vis) continue;
-        const moving = a.state === 'walk'; a.phase += moving ? simH * 130 : 0;
-        const c = ST[i % ST.length], k = c.n++;
-        _d.position.set((a.x - N / 2) * CELL, 0.04, (a.z - N / 2) * CELL); _d.rotation.set(0, a.dir, 0); _d.scale.setScalar(0.94 + (i % 7) * 0.02); _d.updateMatrix();
-        c.mesh.setMatrixAt(k, _d.matrix); c.frame.array[k] = moving ? ((a.phase / 6.2832) % 1) * S_FRAMES : S_FRAMES;
-        continue;
-      }
-      if (a.vis) {
-        const moving = a.state === 'walk';
-        a.phase += moving ? simH * 130 : 0;
-        _d.position.set((a.x - N / 2) * CELL, 0.07 + (moving ? Math.abs(Math.sin(a.phase)) * 0.07 : 0), (a.z - N / 2) * CELL);
-        _d.rotation.set(0, a.dir, moving ? Math.sin(a.phase) * 0.06 : 0); _d.scale.setScalar(1.15); _d.updateMatrix();
-      } else { _d.position.set(0, -50, 0); _d.scale.setScalar(0.001); _d.updateMatrix(); }
-      this.pBody.setMatrixAt(i, _d.matrix); this.pHead.setMatrixAt(i, _d.matrix);
+
+  watchMeeting() {
+    this.followId = null;
+    const m = this.sim.S.society.meeting;
+    if (!m) return;
+    this.cam.target.set((m.x-N/2)*CELL,0,(m.z-N/2)*CELL);
+    const rim = m.place === this.sim.C.hw.id;
+    const street = this.sim.byId(m.place)?.type === 'market';
+    this.cam.yaw = street ? -2.98 : -.25;
+    this.statusTimer = 0;
+    this.cam.pitch = m.kind === 'sewing' ? 1.23 : rim ? .7 : .96;
+    const width = Math.max(...m.seats.map(a=>Math.abs(m.x-a.x-.5-a.offset)))*CELL*2;
+    this.cam.dist = Math.max(16, Math.max(7.8,width*1.62) * Math.max(1, innerHeight / innerWidth));
+  }
+
+  personAt(x,y) {
+    let best = null, distance = 18;
+    for (const r of this.visiblePeople) {
+      _v.set((r.x-N/2)*CELL,.82,(r.z-N/2)*CELL).project(this.camera);
+      if (_v.z > 1 || _v.z < -1) continue;
+      const d = Math.hypot((_v.x+1)*innerWidth/2-x,(1-_v.y)*innerHeight/2-y);
+      if (d < distance) { distance = d; best = r; }
     }
+    return best;
+  }
+
+  _updAgents(simH) {
+    const sim = this.sim, S = sim.S, m = S.society.meeting;
+    const ST = this.buildingModels === 'new' ? this.settlers : null;
+    if (this.settlers) for (const c of this.settlers) { c.mesh.visible = !!ST; c.n = 0;
+      c.mesh.material.emissiveIntensity = m && this.env.day < .5 ? 13 : 1; }
+    this.props.start(sim);
+    const people = this.visiblePeople;
+    people.length = 0;
+    // Give event participants first claim on the mobile instance budget.
+    for (const r of this.bhwe.residents) {
+      if (!r.active || r.stranded) continue;
+      const b = sim.byId(r.targetId);
+      if (r.sessionId === 'public' || r.id === this.followId && r.route.length) people.unshift(r);
+      else if (r.route.length || r.activity === 'gathering' || r.activity === 'welcoming_train' ||
+        (r.activity === 'sheltering' && b?.type === 'shade') ||
+        (r.activity === 'working' && b && (!r.workId || B[b.type].outdoor || ['market','heartwell'].includes(b.type)))) people.push(r);
+    }
+    const focus = this.following;
+    if (focus && people.indexOf(focus) >= MAX_AGENTS) people[MAX_AGENTS-1] = focus;
+    people.length = Math.min(people.length,MAX_AGENTS);
+    for (let i=0;i<people.length;i++) {
+      const r = people[i], moving = r.route.length > 0;
+      const here = m && r.sessionId === 'public' && !moving;
+      const dance = here && m.kind === 'dance';
+      const bow = here && ['vigil','memorial'].includes(m.kind);
+      const t = S.time * DAY_SECONDS / 24;
+      const beat = t*1.7 + Math.floor(r.x)*.43;
+      let x = (r.x-N/2)*CELL, z = (r.z-N/2)*CELL, dir = r.dir;
+      if (dance) {
+        // A pair share a cell. Circle one another inside its open footprint.
+        const side = (r.x % 1) < .5 ? -1 : 1;
+        x += side*.47*(Math.cos(beat)-1);
+        z += side*.47*Math.sin(beat);
+        dir = -beat + (side < 0 ? Math.PI : 0);
+      }
+      const lift = dance ? .07*Math.abs(Math.sin(beat*3)) : moving && !ST ? .07*Math.abs(Math.sin(t*5)) : 0;
+      const tilt = bow ? .32+.3*Math.sin(t*1.5) : 0;
+      _d.position.set(x,.065+lift,z);
+      _d.rotation.set(ST ? 0 : tilt*.22,dir,dance ? .1*Math.cos(beat) : 0,'YXZ');
+      _d.scale.setScalar(ST ? .94+(r.index%7)*.02 : 1.15);
+      _d.updateMatrix();
+      if (r.id === this.followId) this.props.put('ring',x,.12,z,.48,.48,.22,0xffdc72,Math.PI/2);
+      if (here) this.props.person(m,r,x,z,t);
+      if (ST) {
+        const c = ST[r.modelIndex % ST.length], k = c.n++;
+        c.mesh.setMatrixAt(k,_d.matrix);
+        c.frame.array[k] = moving || dance ? ((S.time*20.7+r.index*.317)%1)*S_FRAMES : S_FRAMES + tilt;
+      } else {
+        this.pBody.setMatrixAt(i,_d.matrix); this.pHead.setMatrixAt(i,_d.matrix);
+        this.pBody.setColorAt(i,_col.set(CLOTH[r.index%CLOTH.length]));
+        this.pHead.setColorAt(i,_col.set(SKIN[(r.index*7)%SKIN.length]));
+      }
+    }
+    this.props.end();
     this.pBody.visible = this.pHead.visible = !ST;
     if (ST) for (const c of ST) { c.mesh.count = c.n; c.mesh.instanceMatrix.needsUpdate = true; c.frame.needsUpdate = true; }
-    this.pBody.instanceMatrix.needsUpdate = true; this.pHead.instanceMatrix.needsUpdate = true;
+    else for (const mesh of [this.pBody,this.pHead]) {
+      mesh.count = people.length;
+      mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+    }
   }
   inView(x, z) { return Math.hypot(x - this.cam.target.x, z - this.cam.target.z) < this.cam.dist * 1.3 + 20; }
 
@@ -783,8 +783,14 @@ export class View {
   // ---------------------------------------------------------------- per-frame
   update(dt, simH) {
     const sim = this.sim, S = sim.S, cam = this.cam;
-    if (sim.version !== this.seenVersion) this.sync();
+    if (sim.version !== this.seenVersion) { this.sync(); this.statusTimer = 0; }
     this.clock += dt;
+    // Camera tracking never advances, wakes or redirects the resident.
+    if (this.followId) {
+      const r = this.following;
+      if (r?.active) cam.target.set((r.x-N/2)*CELL,0,(r.z-N/2)*CELL);
+      else this.followId = null;
+    }
     // camera
     cam.pitch = Math.max(0.3, Math.min(1.45, cam.pitch)); cam.dist = Math.max(16, Math.min(135, cam.dist));
     cam.target.x = Math.max(-80, Math.min(80, cam.target.x)); cam.target.z = Math.max(-170, Math.min(80, cam.target.z));   // north far enough to follow the line out to Noon Butte
@@ -871,7 +877,8 @@ export class View {
       else if (def.waterRadius && !this.sim.C.onNet[b.id]) kind = 'warn';
       else if (b.type === 'pylon' && !this.sim.C.pylonOn[b.id]) kind = 'warn';
       if (!kind) continue;
-      const s = this.stSprites[n++]; s.material = this.stMat[kind]; s.position.set(e.cx, e.h + 2.2, e.cz); const sc = Math.max(1.8, this.cam.dist * 0.034); s.scale.set(sc, sc, 1); s.visible = true;
+      if (this.cam.dist < 28 && this.sim.S.society.meeting?.place === b.id && kind !== 'crit') continue;
+      const s = this.stSprites[n++]; s.material = this.stMat[kind]; s.position.set(e.cx, e.h + 2.2, e.cz); const sc = Math.min(this.cam.dist*.034, this.camera.position.distanceTo(s.position)*.042); s.scale.set(sc, sc, 1); s.visible = true;
     }
     for (; n < this.stSprites.length; n++) this.stSprites[n].visible = false;
   }

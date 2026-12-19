@@ -293,5 +293,6 @@ export function resolveDilemma(sim, choiceId) {
   if (c.cost && !sim.canAfford(c.cost)) return { ok: false, reason: 'Not enough resources' };
   D.active = null;
   c.apply(sim);
+  sim.society.witness(d,c);
   return { ok: true, id: d.id, choice: c.id };
 }
