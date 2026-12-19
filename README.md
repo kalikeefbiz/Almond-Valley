@@ -4,6 +4,12 @@
 
 The Heartwell starts with one stalled wheel, 18 water and 24 people depending on it. Keep the pumps working, move resources over four mountain passes, build satellite settlements and guide the valley through two Double Noons.
 
+## Production and supply · v5
+
+Start at **Heartwell → Supply** for a live checklist. Repair the west wheel, watch the Hauler lift logs at the grove, then open **Frontier → Stores** to see raw loads waiting for processing. Tap a building to inspect its steam valve. Place a mist arbor within 26 m of a water tower and keep upgraded workshops and Clicker foundries within 17 m of the arbor.
+
+[Production checkpoint and migration notes](PRODUCTION.md)
+
 ## Valley Life
 
 Open **Menu → Valley life**. A bell on the map marks a gathering. Tap **Watch in town** to see who walks in, then tap a resident to follow them. **Agreements** holds standing laws, live petitions and the terms of your promises.

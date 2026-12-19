@@ -58,7 +58,7 @@ function load(kind){
     g.cyl(0,.41,0,.073,.06,P.alloy)
     g.box(0,.086,-.149,.068,.175,.02,P.cyan,{glow:.5})
   }else if(kind==='wood'){
-    for(let i=0;i<4;i++)g.cyl(i%2*.174-.087,.096+Math.floor(i/2)*.16,0,.09,.83,i%2?P.plank:P.timber,{rz:.25,seg:6})
+    for(let i=0;i<4;i++)g.box(0,.07+i*.067,0,.38,.06,.84,i%2?P.plank:P.timber)
     g.box(0,.127,0,.421,.075,.209,P.timberD)
   }else if(kind==='hammer'){
     g.cyl(0,-.065,0,.026,.38,P.timber,{seg:6})

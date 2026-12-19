@@ -1,6 +1,6 @@
 # Almond Valley · Beyond the Ridge
 
-**[Play Heartwell Crossing v4](https://kalikeefbiz.github.io/Almond-Valley/)** · [Game source](https://github.com/kalikeefbiz/Almond-Valley/commit/e19b6a5c2642b964241f7138c411234435831e39)
+**[Play Heartwell Crossing v5](https://kalikeefbiz.github.io/Almond-Valley/)** · [Latest production checkpoint](PRODUCTION.md)
 
 `main` contains a single playable game. [Beyond the Ridge v3](https://github.com/kalikeefbiz/Almond-Valley/commit/de67afb0d9fc7be275f9ae8aa797b6c28ac4261e) is the base for this release.
 
@@ -8,11 +8,11 @@
 
 ## Playable state
 
-Start paused with 24 residents, 20 beds, 18 water, one Master and a stalled turbine. Tap the red wrench to inspect the BHLab Heartwell. The first order starts time. One year lasts 48 days. The underground source loses pressure and recharge in year two.
+Start paused with 24 residents, 20 beds, 18 water, one Master, one Hauler and a stalled turbine. Tap the red wrench to inspect the BHLab Heartwell. The first order starts time. One year lasts 48 days. The underground source loses pressure and recharge in year two.
 
 - **Map → Sites** locates five starting deposits. Set repeating shifts or post a Master worth 6½ hands. Workers return to the labor pool when a deposit runs out. The Master needs manual recall. The boiler takes coal first and burns timber as a backup.
 - **Frontier → Stores** shows each bin, delivery and wagon. Freight routes can be changed at a deposit, farm or workshop. Empty a store before dismantling it. Builders relocate its stock.
-- **Research → Industry** shows the branches from Block and tackle. Open a deposit → Improve to install a mill, mine or pump. Machines stop at a full bay. Send haulers or connect a spring main.
+- **Research → Industry** shows the branches from Block and tackle. Open a deposit → Improve to install a mill, mine or pump. Machines stop at a full bay. Only a Hauler or Master can move logs. Other loads can travel with settlers. Connect a spring main for automatic water delivery.
 - **Build** shows the tower supply in blue (26 m) and arbor cooling in green (17 m). Towers hold 180 water on their own. A pithead or camp equips one deposit within 34 m. Red markers explain invalid sites before materials are spent.
 - **Frontier → Water** surveys and secures springs. **Trails** opens four passes to 40 new plots and 12 deposits. Lay a pack trail or research tow rails for faster freight. **Map → Roads** follows the routes. Workers, Clickers and loads can be stranded by a washout until the crossing is repaired.
 - **Basin → Residents** lets workers move near their shifts. A local worker with a nearby home and storehouse founds a satellite. Local bins feed a wagon. Its load only becomes spendable on arrival in town.
@@ -37,11 +37,11 @@ Run `npm ci`, `npm test`, `npm run balance` and `npm run build` from the reposit
 
 - **Simulation** lives in `crossing/game.js`. See `fields.js`, `stores.js` and `transport.js` for extraction and freight. The road graph is in `land.js`. `people.js` applies BHWE schedules, `society.js` manages physical attendance and `compact.js` manages the Table, pantry and promises. Social decisions run on the quarter-hour clock independently of rendering.
 - **Saves** use the same origin and key as Crossing v3. Existing residents gain new fields in place. Earlier inventories migrate to bins and older arbors keep their original feed until served by a tower. Saves stay on the device and origin where they were made.
-- **Verification** covers 27 original simulation tests and 17 society tests. The regular campaign reached independence on day 71. The ridge campaign founded Ironstep on day 39, shipped 500.69 units and reached independence on day 77 with 46 residents.
+- **Verification** covers 27 original simulation tests, 17 society tests and 6 production tests. The regular campaign reached independence on day 71. The ridge campaign founded Ironstep on day 49, shipped 423.63 units and reached independence on day 70 with 46 residents.
 - **Browser checks** use the built game in Chromium with Python Playwright. After building, run `python3 tools/check_crossing_touch.py`. Use `--evidence /tmp/valley` for stills. The optional `--earlier-save FILE` takes a v3 save with a Master at Blackstep. The release check loaded such a save, recalled and reposted the Master, hired a worker and verified the assignments on reload. Touch layouts covered 320 × 568, 390 × 844, 430 × 932, 844 × 390 and 1366 × 768.
 - **Performance** can be measured with `node tools/profile_crossing.mjs`. Each population runs for two warm-up days and five measured days, with each day starting from the same day-44 save. At 88 residents, a headless run measured 0.24 ms median and 0.73 ms at the 95th percentile across 480 ticks. With software WebGL capture running concurrently, a repeat measured 0.30 ms and 2.01 ms. The recorded scenes use a fixed render clock. These figures measure simulation time only.
 
-### Scenario evidence
+### Valley Life v4 scenario evidence
 
 | Scenario | What was observed |
 | --- | --- |

@@ -1,3 +1,4 @@
+import {running} from './supply.js'
 import {types} from './book.js'
 import {plots,range} from './land.js'
 import {operations,reach,spent,worksAt} from './fields.js'
@@ -19,6 +20,7 @@ export function connectArbors(S){
   }
 }
 export const wet=S=>S.res.water>S.people.length
+export const misting=(S,b)=>wet(S)&&running(S,b)&&b.tower!=null&&!S.buildings.find(t=>t.id===b.tower)?.isolated
 export function served(S,id){
   return [...S.buildings,...S.fields].filter(b=>b.id!==id&&b.fieldId==null&&(types[b.type].crew||b.type==='frontier')&&gap(id,b.id)<=cooling)
 }

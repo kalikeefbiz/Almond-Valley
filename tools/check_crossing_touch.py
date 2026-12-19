@@ -108,6 +108,33 @@ def test_build(browser, args):
     for w, h in [(320, 568), (390, 844), (430, 932), (1366, 768), (844, 390)]:
         page.set_viewport_size({"width": w, "height": h})
         evaluate("()=>valley.scene.resize()")
+        restore("freight")
+        nav("well")
+        tap("tab:Supply")
+        if args.evidence and w == 390:
+            args.evidence.mkdir(parents=True, exist_ok=True)
+            page.wait_for_selector("#snack", state="hidden")
+            evaluate("""()=>{
+              const a=valley
+              a.camera.now={...a.camera.to}
+              a.scene.beforeStep(a.S)
+              a.scene.render(a.S,.1,1);a.scene.render(a.S,.25,1)
+              a.hud.refresh();a.hud.project()
+            }""")
+            page.screenshot(path=str(args.evidence / "supply.jpg"), type="jpeg", quality=92)
+        check_width()
+        tap("building:3")
+        check_width()
+        tap("valve:3")
+        assert evaluate("()=>valley.c.byId(3).isolated")
+        tap("valve:3")
+        assert evaluate("()=>!valley.c.byId(3).isolated")
+        nav("frontier")
+        tap("field:55")
+        check_width()
+        nav("build")
+        tap("well:Supply")
+        check_width()
         restore("walkout")
         nav("people")
         tap("society")
@@ -145,7 +172,7 @@ def test_build(browser, args):
         assert evaluate("()=>valley.rate()===1 && !valley.page")
         tap("speed:0", "#time")
         assert evaluate("()=>valley.rate()===0")
-        print(f"{w} × {h} · agreements, stores, journal, resident and gathering controls passed", flush=True)
+        print(f"{w} × {h} · steam, freight, agreements, stores, journal, resident and gathering controls passed", flush=True)
 
     if args.evidence:
         args.evidence.mkdir(parents=True, exist_ok=True)

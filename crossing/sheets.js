@@ -1,6 +1,7 @@
+import {steamUser,powered,hotWork,stopReason} from './supply.js'
 import {communityLink,communitySheet,residentLife} from './societySheets.js'
 import {basinSheet,allTrails,routeName} from './basinSheets.js'
-import {advice,pairing,towers,served,wet} from './siting.js'
+import {advice,pairing,towers,served,misting} from './siting.js'
 import {tree,unlocks} from './research.js'
 import {operations,rigField,fieldOf,bayCapacity} from './fields.js'
 import {storeName} from './stores.js'
@@ -36,10 +37,32 @@ const staffer=(b,c)=>{
 }
 const use=(app,title,detail,buttons)=>header('Confirm order',title,icon('alert'),false,false)+'<div class="scroll">'+para(detail)+buttons+'</div>'
 
+function supplies(c){
+  const S=c.S,active=powered(S),n=S.people.length
+  const lines=S.buildings.filter(b=>steamUser(b.type)&&b.progress==null)
+  const grove=S.fields.find(f=>f.kind==='wood')
+  const lodge=S.buildings.find(b=>b.type==='hunter'&&b.progress==null)
+  return h('1 · Restore pressure')+
+    option('well:Plant',active?(S.hw.broken.turA||S.hw.broken.turB?'One turbine running':'Both turbines running'):'No power',
+      (S.hw.broken.turA?'Repair the west wheel. ':S.hw.broken.turB?'Repair the east wheel. ':'')+
+      'Coal fires the boiler, then timber. One working turbine powers connected buildings.','well')+
+    h('2 · Keep water flowing')+
+    line('Water above drinking reserve',fmt(Math.max(0,S.res.water-n)))+
+    small('Towers hold 180 water. Place a mist arbor within 26 m of a tower. Keep more than '+n+' water and leave both steam valves open. Each hot day costs 3 water per active arbor.')+
+    actions(action('plan:watertower','Water tower'),action('plan:shade','Mist arbor'))+
+    option('mistMap',c.arbors.length+' arbors supplied · show reach','Put upgraded workshops and Clicker foundries within 17 m of mist. At 43°C exposed forges stop. Homes and farms also benefit.','map')+
+    h('3 · Follow a delivery')+
+    option('field:'+grove.id,fmt(grove.bay||0)+' logs waiting','Cutters stack logs. A Hauler collects them automatically. A posted Master can also haul. Storage saws turn logs into timber.','wood')+
+    option(lodge?'building:'+lodge.id:'plan:hunter','Game to meals','Hunters cook at the lodge before carrying meals to a bin. Farm crops go to storage kitchens.','food')+
+    option('frontier:Stores','Inspect receiving yards','Ore, scrap, coal, crops and hauled water need processing. Only finished goods count. During blackouts, hand saws and coal screens run slowly.','case')+
+    h('Steam connections')+small('New buildings connect automatically. Check individual valves below.')+
+    lines.map(b=>row('building:'+b.id,nameOf(b)+' '+b.id,icon(symbol[b.type]),stopReason(c,b)||'On')).join('')
+}
 function waterworks(app) {
   const {c,page}=app,S=c.S,hw=S.hw
   const part=parts.find(k=>hw.broken[k])
   let body=''
+  if(page.tab==='Supply')return supplies(c)
   if(page.tab==='Plant'){
     if(part&&!S.jobs.some(j=>j.part===part)){
       const keeper=S.people.find(p=>p.post===0&&!p.sick)
@@ -48,6 +71,7 @@ function waterworks(app) {
         task('repair:'+part,'Send a repair crew',patchCost,S,'Free builders and available Master Clickers respond.',true)
       if(part==='turA'&&!S.bypass&&hw.cond.turB>24)body+=option('bypass','Force a bypass','Runs now, no parts. West starts at 21% and east loses 24 condition.','wrench')
     }
+    body+=option('tab:Supply','Power, water and freight','Tower → arbor within 26 m → forges within 17 m. Check steam and deliveries.','map')
     body+=pending(c,0)+stats(['Water',fmt(S.res.water)+' / '+c.cap('water')],['Groundwater',pc(hw.aq/hw.size)],[S.time<30.25?'Since arrival':'Last 24h',signed(net(S,'water')),net(S,'water')<0?'bad':'good'])
     if(!S.res.wood&&!S.res.coal)body+=need('Boiler cold. Bring coal or timber.')
     body+=row('resources:coal',strong('Boiler · '+(S.res.coal?'Coal':'Timber'))+sub(fmt(S.res.coal)+' coal left · 2.6 timber per coal on reserve'),icon('coal'))
@@ -98,6 +122,8 @@ function deed(app) {
   let str=pending(c,b.id)
   if(b.progress!=null)return str+para(def.desc)
   if(b.type==='frontier')str+=stats(['Occupied',b.occupants+' / '+shelterBeds(b)],['Heat protection',['Low','Good','High'][b.lv-1]])+actions(action('tab:Improve','Retrofit',true,'home'))
+  if(steamUser(b.type))str+=toggle('valve:'+b.id,'Steam · '+(stopReason(c,b)||'Connected'),
+    hotWork(b.type)?'At 43°C upgraded forges and Clicker foundries need mist within 17 m. Research continues.':b.type==='watertower'?'Supplies connected arbors. Stored water stays available.':'Uses turbine power from the Heartwell.',!b.isolated)
   if(def.crew)str+=staffer(b,c)
   if(b.fieldId!=null){
     const source=fieldOf(c,b.id)
@@ -110,13 +136,13 @@ function deed(app) {
     if(b.type==='farm'&&S.res.water<S.people.length*(S.policy.ration?.82:.18))str+=need('Water held for households. Irrigation suspended.')
   }
   if(b.type==='shade'){
-    str+=b.tower!=null?option('building:'+b.tower,(b.legacyFeed?'Original Heartwell line':'Tower '+b.tower)+' · '+(wet(S)?(S.heat>.12?'Misting':'Standby'):'Rationed'),(wet(S)?'Sites in reach · '+served(S,b.id).length:'Water reserved for drinking.'),'water'):
+    str+=b.tower!=null?option('building:'+b.tower,(b.legacyFeed?'Original Heartwell line':'Tower '+b.tower)+' · '+(misting(S,b)?(S.heat>.12?'Misting':'Standby'):'Check steam or reserve'),(misting(S,b)?'Sites in reach · '+served(S,b.id).length:'Check both valves and keep more water than residents.'),'water'):
       option('plan:watertower','Water supply missing','Build a tower within 26 m to start cooling.','water',true)
   }
   if(b.type==='watertower'){
     const feeds=S.buildings.filter(a=>a.tower===b.id)
     str+=h('Mist network · 26 m')
-    str+=feeds.map(a=>row('building:'+a.id,'Mist arbor '+a.id,icon('water'),a.progress!=null?'Building':wet(S)?'Linked':'Rationed')).join('')||small('Storage is active. Add a mist arbor nearby to cool homes and works.')
+    str+=feeds.map(a=>row('building:'+a.id,'Mist arbor '+a.id,icon('water'),a.progress!=null?'Building':misting(S,a)?'Linked':'Paused')).join('')||small('Storage is active. Add a mist arbor nearby to cool homes and works.')
     str+=actions(action('plan:shade','Place arbor',false,'build'),action('mistMap','Show reach',false,'map'))
   }
   if(b.bins)str+=storeBins(c,b)
@@ -245,10 +271,10 @@ function resources(app){
     if(k===page.id){
       const text={
         water:'The drill draws from a finite aquifer. Keep the boiler fueled. Connect frontier intakes before year two.',
-        food:'One meal per person each day. '+fmt(S.stocks.herd)+' game left. Farms use water but never exhaust the land.',
-        wood:'Used for construction and backup fuel. Coppicing restores the local grove.',
+        food:'One meal per person each day. '+fmt(S.stocks.herd)+' game left. Lodge cooks prepare game. Store kitchens cook crops.',
+        wood:'A Hauler or posted Master takes logs to storage saws for timber. Coppicing restores the grove.',
         coal:'The boiler uses up to 5.6 coal a day at normal pressure. Each missing unit costs 2.6 timber.',
-        metal:'Mine a seam or salvage metal from the railway. The forge uses one iron per part.',
+        metal:'Yard furnaces process ore and railway scrap. The workshop uses one finished iron per part.',
         parts:'The workshop turns timber and iron into parts when not researching. Save five for a breakdown.'
       }
       body+=small(text[k])
@@ -368,7 +394,7 @@ function journal(app){
 const pages={
   society:['Valley life','bell',['Gatherings','Agreements','History']],
   build:['Construction','build',['Shelter','Supply','Works']],people:['Our people','people',['Residents','Shifts','Orders']],
-  well:['Heartwell','well',['Plant','Sources','Upgrades']],research:['Research','research',['Life','Industry','Water','Council']],
+  well:['Heartwell','well',['Plant','Supply','Sources','Upgrades']],research:['Research','research',['Life','Industry','Water','Council']],
   field:['','metal',['Shift','Freight','Improve']],bins:['','case'],freight:['Delivery route','case'],
   fleet:['Clicker fleet','fleet'],frontier:['Valley frontier','frontier',['Deposits','Stores','Water','Trails']],basin:['','frontier',['Sites','Residents','Route']],region:['','frontier'],
   council:['Independence','book',['Charter','Council','Record']],menu:['Almond Valley','well'],forecast:['Seven-day forecast','sun'],
@@ -427,7 +453,7 @@ export function sheet(app) {
       break
     case 'build':
       strap=p.area!=null?terrain[p.area].name+' · build':p.plot!=null?'Plot '+p.plot+' · choose a plan':S.spare+' available builders'
-      text=(p.plot!=null?small('Construction at this site takes workers away from other orders.'):'')+
+      text=option('well:Supply','Power and mist coverage','Steam feeds industry. Keep forges within 17 m of a supplied arbor.','map')+(p.plot!=null?small('Construction at this site takes workers away from other orders.'):'')+
         buildTypes.filter(k=>types[k].group===p.tab).map(k=>{
           const d=types[k],locked=d.tech&&!S.tech[d.tech]
           return row('plan:'+k,strong(d.name)+sub(locked?'Requires '+studies[d.tech].name:d.desc.split('. ')[0])+(!locked?cost(d.cost,S):''),icon(symbol[k]))
@@ -438,7 +464,7 @@ export function sheet(app) {
       title=def.name;pic=icon(symbol[p.id]);strap=def.group+' · '+(p.plot?'Plot '+p.plot:p.area!=null?terrain[p.area].name:'Building plan')
       const unavailable=p.id==='shade'&&!towers(S).length
       const hint=p.plot?pairing(S,p.id,p.plot,p.chosen).issue:p.chosen?advice(S,p.id,p.chosen):null
-      text=para(p.area!=null&&p.id==='warehouse'?'Stages local goods. Its wagon carries loads into town before you can spend them.':def.desc)+need(hint)+stats(['Labor',def.work+' h'],['Crew',def.crew||'None'],['Free builders',S.spare])+
+      text=(steamUser(p.id)?small((powered(S)?'Steam available. ':'No turbine power. ')+(hotWork(p.id)?'At 43°C upgraded workshops and foundries need mist within 17 m.':'Connects automatically when built.')):'')+para(p.area!=null&&p.id==='warehouse'?'Stages local goods. Its wagon carries loads into town before you can spend them.':def.desc)+need(hint)+stats(['Labor',def.work+' h'],['Crew',def.crew||'None'],['Free builders',S.spare])+
         h('Materials')+cost(def.cost,S)+need(c.shortage(def.cost))+
         (unavailable?option('plan:watertower','Plan a water tower','Finish the tower to supply your first arbor.','water',true):
         locked?option('study:'+def.tech,'Research '+studies[def.tech].name,'Needed to build this structure.','research',true):actions(action('place:'+p.id,'Choose site',true,'focus')))
@@ -468,9 +494,9 @@ export function sheet(app) {
     }
     case 'council':text=council(app);break
     case 'menu':
-      strap='Heartwell Crossing · Beyond the Ridge v4'
+      strap='Heartwell Crossing · Beyond the Ridge v5'
       text=option('council','The charter','Earn independence and retire.','book')+
-        row('society','Valley life',icon('bell'))+row('jobs','Work queue · '+S.jobs.length,icon('build'))+row('ledger','Journal',icon('book'))+
+        row('well:Supply','Supply guide',icon('map'))+row('society','Valley life',icon('bell'))+row('jobs','Work queue · '+S.jobs.length,icon('build'))+row('ledger','Journal',icon('book'))+
         row('forecast','Forecast',icon('sun'))+row('trade','Rail schedule',icon('rail'))+
         toggle('audio','Sound','Wind, steel and strings',app.sound.enabled)+toggle('lite','Battery saver','Lower resolution and fewer shadows.',app.lite)+
         actions(action('save','Save now'),action('clean','Hide controls'))+
@@ -492,6 +518,7 @@ export function placement(app) {
     const suffix=p.type==='shade'?(n?n+' site'+(n===1?'':'s')+' within 17 m':'No homes or work in reach'):'+25% extraction'
     if(pair.source)hint=pair.label+' · '+Math.round(pair.meters)+' m<br>'+suffix
     else if(p.type==='watertower')hint='+180 storage · 26 m supply<br>'+c.S.buildings.filter(b=>b.type==='shade'&&Math.hypot(plots[b.id].x-pt.x,plots[b.id].z-pt.z)<=26).length+' arbors within reach'
+    else if(steamUser(p.type))hint=(powered(c.S)?'Steam available':'No steam')+' · '+(c.shaded({id:p.id})?'Mist covered':hotWork(p.type)?'Exposed · hot work at risk':'Outside mist')
     else hint='Plot '+p.id+' · '+(c.shaded({id:p.id})?'Mist coverage':'Exposed')+(d.crew?' · '+d.crew+' posts':'')
   }
   const status=issue?'<span class="bad">'+issue+'</span>':hint

@@ -1,6 +1,6 @@
 import {Society} from './society.js'
 import {transport,settle} from './transport.js'
-import {connectArbors,wet,cooling} from './siting.js'
+import {connectArbors,misting,cooling} from './siting.js'
 import {initFields,linkCamps,beginHarvest,assignFrame,stepMachines,automate} from './fields.js'
 import {indexStores,changeStock,townCapacity} from './stores.js'
 import {charterState,mandate,intervene} from './charter.js'
@@ -86,7 +86,7 @@ export class Crossing {
   online(type){return this.S.buildings.some(b=>b.type===type&&b.progress==null&&b.fit>0)}
   active(type){return this.S.buildings.some(b=>b.type===type&&b.here>0)}
   onDuty(type){return this.S.buildings.reduce((a,b)=>b.type===type?a+b.labor/(types[type].crew||1):a,0)}
-  get arbors(){return wet(this.S)?this.connected:[]}
+  get arbors(){return this.connected.filter(b=>misting(this.S,b))}
   shaded(b){return this.arbors.some(a=>range(plots[a.id],plots[b.id])<=cooling)}
   cap(k){return townCapacity(this,k)}
   settle(zone){

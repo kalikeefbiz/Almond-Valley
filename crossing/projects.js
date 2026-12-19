@@ -77,7 +77,7 @@ export const campaigns={
     if(home&&b.lv===1)return {tech:'insulation',name:'Cooled home',text:'7 beds. Half the heat stress.',cost:{wood:20,metal:8,parts:2},work:22}
     if(home&&b.lv===2)return {tech:'commons',name:'Valley house',text:'9 beds. Strongest thermal protection.',cost:{wood:34,metal:14,parts:4},work:32}
     if(b.lv===1&&['farm','mine','hunter','workshop','medical','lumber','intake'].includes(b.type)){
-      return {name:b.type==='medical'?'Clinic':'Reinforced works',tech:'service',text:b.type==='medical'?'Doubles available beds.':'+40% capacity with the same crew.',cost:{wood:21,metal:12,parts:3},work:32}
+      return {name:b.type==='medical'?'Clinic':'Reinforced works',tech:'service',text:b.type==='medical'?'Doubles available beds.':b.type==='workshop'?'+40% output. At 43°C forging needs a supplied arbor within 17 m.':'+40% capacity with the same crew.',cost:{wood:21,metal:12,parts:3},work:32}
     }
     return null
   },
@@ -158,6 +158,7 @@ export const campaigns={
     if(!b||!types[b.type].crew)return 'Choose a workplace'
     if(b.type==='intake'&&count>0&&this.byId(springId(plots[id].zone))?.automated)return 'Automatic pump needs no tenders'
     const field=fieldOf(this,id)
+    if(count>0&&field?.automated&&field.kind==='wood')return 'Mill automated. Send a Hauler or Master.'
     if(count>0&&field&&spent(this.S,field))return 'Deposit exhausted'
     b.slots=clamp(count,0,types[b.type].crew)
     this.dirty=true
@@ -171,6 +172,7 @@ export const campaigns={
       if(!b||b.progress!=null||!types[b.type].crew||types[b.type].crew<=b.assigned)return 'Post is full'
       if(b.type==='intake'&&this.byId(springId(plots[id].zone))?.automated)return 'Automatic pump needs no tenders'
       const f=fieldOf(this,id)
+      if(f?.automated&&f.kind==='wood')return 'Mill automated. Send a Hauler or Master.'
       if(f&&spent(this.S,f))return 'Deposit exhausted'
       if(b.assigned>=b.slots)b.slots++
     }
@@ -268,7 +270,11 @@ export const campaigns={
       for(const p of S.people)if(p.pack?.site===b.id)p.pack.ready=true
       for(const r of S.clickers)if(r.pack?.site===b.id)r.pack.ready=true
       if(pipeFeeds(S,b))this.byId(sourceId(plots[b.id].zone)).slots=0
-      note=b.name+' automated. '+(pipeFeeds(S,b)?'The main is self-fed.':'Crews now haul from the loading bay.')
+      if(b.kind==='wood'){
+        b.slots=0
+        for(const camp of S.buildings)if(camp.fieldId===b.id)camp.slots=0
+      }
+      note=b.name+' automated. '+(pipeFeeds(S,b)?'The main is self-fed.':b.kind==='wood'?'Cutters released. Use a Hauler or Master.':'Crews now haul from the loading bay.')
     }else if(j.kind==='clean'){
       S.hw.clog=0;note='The crew cleared the screens.'
     }else if(j.kind==='well')S.hw.lv[j.part]++

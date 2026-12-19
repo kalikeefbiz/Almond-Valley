@@ -1,3 +1,4 @@
+import {powered} from './supply.js'
 import {chooseStore,storeName,localRelays,available,isRelay} from './stores.js'
 import {plots,localFields,basins,springId,sourceId,regions,door,range} from './land.js'
 import {goods} from './book.js'
@@ -25,6 +26,10 @@ export function initFields(S){
   S.stocks.coal??=plots[localId('coal')].limit
   for(const read of S.stockReadings||[])read.coal??=S.res.coal
   S.fields??=localFields.map(makeField)
+  for(const f of S.fields)if(f.automated&&f.kind==='wood'){
+    f.slots=0
+    for(const b of S.buildings)if(b.fieldId===f.id)b.slots=0
+  }
 }
 export function remaining(S,f){
   if(!f)return 0
@@ -204,7 +209,7 @@ export function stepMachines(sim,dt){
     const max=buffer(f)
     // Aether drives run from either turbine. The motor cuts out on back
     // pressure, so leaving a machine unattended cannot waste a whole seam.
-    const power=S.machine.fuel!==0&&(!S.hw.broken.turA||!S.hw.broken.turB)
+    const power=powered(S)
     const n=Math.max(0,Math.min(remaining(S,f),max-f.bay,machineRate(sim,f)*dt/24))
     f.motor=f.paused?'Stopped':!power?'No steam':f.bay>=max-.001?'Bay full':n<=0?(f.kind==='spring'?'Recharging':'Exhausted'):'Running'
     if(f.motor!=='Running')continue
@@ -220,7 +225,7 @@ export function harvest(sim,a,f,dt,hands=1,efficiency=1){
     // and load. An automatic Hauler only lifts what already exists.
     const driver=a.rig==='master'||a.rig==='hauling'
     const pile=f.bay||0
-    if(driver&&pile&&(pile>=16||remaining(S,f)<.001||S.hour>=(S.policy.long?19:16))){
+    if(driver&&pile&&(hasRoom(sim,f)<=pile||pile>=16||remaining(S,f)<.001||S.hour>=(S.policy.long?19:16))){
       const n=Math.min(pile,40*loadFactor(S),hasRoom(sim,f))
       if(n>.00001){
         stow(sim,a,f,'wood',n)

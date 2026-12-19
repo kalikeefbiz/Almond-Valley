@@ -1,3 +1,4 @@
+import {running,stopReason} from './supply.js'
 import {available} from './stores.js'
 import {operations,workFieldRig,bayCapacity,pipeFeeds} from './fields.js'
 import {unload,depot,maintain,supplyLabel,lineEfficiency,jobFront,progressPoint} from './frontier.js'
@@ -204,9 +205,6 @@ function craft(sim,b,dt) {
 
 // Separate receiving aprons and powered lines. Raw inventory is reserved
 // against capacity but never enters a bin until its line finishes work.
-export function powered(S){
-  return S.machine.fuel!==0&&(!S.hw.broken.turA||!S.hw.broken.turB)
-}
 export function processYards(sim,dt){
   const S=sim.S
   for(const b of [...sim.stores,...sim.relays]){
@@ -214,7 +212,7 @@ export function processYards(sim,dt){
     for(const [kind,n] of Object.entries(b.yard)){
       const key=operations[kind]?.key||'food'
       // Hand screens and a hand saw allow a cold boiler to be restarted.
-      const rate=powered(S)?(kind==='crops'?14:9)*b.lv:kind==='wood'||kind==='coal'?1:0
+      const rate=running(S,b)?(kind==='crops'?14:9)*b.lv:kind==='wood'||kind==='coal'?1:0
       const amount=Math.min(n,rate*dt)
       if(!amount)continue
       const done=b.wagon?Math.min(amount,available(S,b,key)):sim.flow(key,amount,b.id)
@@ -238,6 +236,7 @@ export function industry(sim,dt){
     if(b.type==='utility')service(sim,shift*.38)
     if(b.type==='school')school+=shift
     if(b.type==='workshop'&&studying){science+=shift;continue}
+    if((b.type==='fabrication'||b.type==='workshop')&&stopReason(sim,b))continue
     if(b.type==='fabrication'&&S.frame){
       S.frame.done+=shift
       if(S.frame.done>=89){
@@ -289,7 +288,7 @@ export function industry(sim,dt){
 export function consume(sim,dt){
   const S=sim.S
   const n=S.people.length,step=dt/24
-  const reclamation=Math.min(.42,sim.onDuty('reclaim')*.25)
+  const reclamation=Math.min(.42,S.buildings.reduce((v,b)=>b.type==='reclaim'&&running(S,b)?v+b.labor*.125:v,0))
   const heat=S.heat
   const wet=n*(1.08+heat*1.03)*(S.policy.ration?.68:1)*(1-reclamation)*(S.policy.long?1.08:1)*step
   const eat=n*(S.policy.long?1.12:1)*step

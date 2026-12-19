@@ -1,4 +1,4 @@
-import {wet} from './siting.js'
+import {wet,misting} from './siting.js'
 import {lanterns} from "./lanterns.js"
 import * as T from 'three'
 import {randomStream} from './heartwell/asset/finishes.js'
@@ -93,7 +93,7 @@ export function effects(scene,u) {
       lamp(x,2.33,z,.82)
       if(b.userData.smoke)smoke(...b.userData.smoke,.64)
     }
-    if(S.heat>.12&&wet(S))for(const arbor of S.buildings)if(arbor.tower!=null&&arbor.progress==null){
+    if(S.heat>.12&&wet(S))for(const arbor of S.buildings)if(arbor.progress==null&&misting(S,arbor)){
       const p=plots[arbor.id]
       for(const [f,a,d] of trails){
         const t=(time*.53+f)%1,r=2.+t*(2.+d)

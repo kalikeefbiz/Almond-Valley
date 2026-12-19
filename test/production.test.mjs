@@ -79,3 +79,70 @@ test('Receiving lines wait for power, preserve their raw batches and credit each
   assert.equal(d.S.res.food,before.food+5)
   assert.equal(d.S.res.coal,before.coal+1)
 })
+
+test('A hot upgraded forge needs a supplied arbor and a live steam branch',async()=>{
+  const {valve,stopReason}=await import('../crossing/supply.js')
+  const {structure}=await import('../crossing/projects.js')
+  const {industry}=await import('../crossing/industry.js')
+  const {gap}=await import('../crossing/siting.js')
+  const {plots}=await import('../crossing/land.js')
+  const c=new Crossing(),s=c.S,b=c.byId(3)
+  const empty=Object.keys(plots).map(Number).filter(i=>i>0&&i<40&&!c.byId(i))
+  const arbor=empty.find(i=>gap(i,3)<=17)
+  const tower=empty.find(i=>i!==arbor&&gap(i,arbor)<=26)
+  s.temp=44
+  b.lv=2;b.labor=3
+  assert.match(stopReason(c,b),/mist/)
+  industry(c,.25)
+  assert(!b.bay)
+  s.buildings.push(structure('watertower',tower),structure('shade',arbor))
+  c.index()
+  c.grant('water',30)
+  assert.equal(stopReason(c,b),'')
+  industry(c,.25)
+  assert(b.bay>0)
+  const parts=b.bay
+  for(const id of [arbor,tower,3]){
+    assert.equal(valve(c,id),'')
+    assert(stopReason(c,b))
+    industry(c,.25)
+    assert.equal(b.bay,parts)
+    assert(new Crossing(JSON.parse(c.serialize())).byId(id).isolated)
+    valve(c,id)
+  }
+  s.hw.broken.turB=true
+  assert(!c.shaded(b))
+  assert.equal(stopReason(c,b),'No steam')
+})
+
+test('Installing a mill saves the logs already cut and only the posted Master can lift them without a Hauler',()=>{
+  const c=new Crossing(),s=c.S,f=c.byId(55)
+  c.repair('turA')
+  c.fit(1,'maintenance')
+  c.advance(13)
+  const logs=f.bay
+  assert(logs>0)
+  c.finish({kind:'machine',id:55})
+  assert.equal(f.bay,logs)
+  assert.match(c.slots(13,1),/Hauler/)
+  c.advance(12)
+  assert.equal(f.delivered,0)
+  assert.equal(c.postFrame(0,55),'')
+  for(let i=0;i<80&&!s.clickers[0].pack;i++)c.step()
+  assert.equal(s.clickers[0].pack.raw,'wood')
+  assert(!s.people.some(p=>p.pack?.raw==='wood'))
+})
+
+test('Old fleets receive one freight frame without changing the posted Master or duplicating it on reload',()=>{
+  const c=new Crossing()
+  c.postFrame(0,53)
+  const saved=JSON.parse(c.serialize())
+  delete saved.freightVersion
+  saved.clickers.pop()
+  const d=new Crossing(saved)
+  const loaded=new Crossing(JSON.parse(d.serialize()))
+  assert.equal(loaded.S.clickers.length,2)
+  assert.equal(loaded.S.clickers[0].fieldId,53)
+  assert.equal(loaded.S.clickers[1].rig,'hauling')
+  assert.deepEqual(loaded.S.res,c.S.res)
+})

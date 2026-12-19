@@ -1,7 +1,7 @@
 import {goods,types,rigs,studies} from './book.js'
 import {plots,terrain,roadDistance,regions} from './land.js'
 import {capacity,available,loadSize,isRelay,storeName,storesNear} from './stores.js'
-import {powered} from './industry.js'
+import {running} from './supply.js'
 import {rawNames,operations,machines,pipeFeeds,spent,machineRate,buffer,masterHands,remaining,fieldPosts,campAt,crewAt,framesAt,faceBonus,shiftOpen,haulTo,manifest,roomFor} from './fields.js'
 import {icon,portrait,fmt,pc,btn,tile,row,line,action,actions,option,meter,stats,h,small,cost,toggle} from './widgets.js'
 
@@ -33,10 +33,10 @@ export function storeBins(c,b){
   }
   const queue=Object.entries(b.yard||{})
   if(queue.length){
-    str+=h('Receiving yard · '+(powered(S)?'Powered':'Hand tools'))+small('Raw deliveries are separate from finished bins.')
+    str+=h('Receiving yard · '+(running(S,b)?'Powered':'Hand tools'))+small('Raw deliveries are separate from finished bins.')
     for(const [kind,n] of queue){
       const key=operations[kind]?.key||'food'
-      const status=!available(S,b,key)?'Bin full':!powered(S)&&!['wood','coal'].includes(kind)?'Needs steam':goods[key]
+      const status=!available(S,b,key)?'Bin full':!running(S,b)&&!['wood','coal'].includes(kind)?'Needs steam':goods[key]
       str+=line(badge(n)+' '+rawNames[kind],status)
     }
   }

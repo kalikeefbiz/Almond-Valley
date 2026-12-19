@@ -126,7 +126,7 @@ export function convene(sim){
       if(type==='intake'&&sim.byId(springId(sim.plot(b.id).zone))?.automated)continue
       if(b.fieldId!=null&&spent(S,fieldOf(sim,b.id)))continue
       const before=b.slots
-      sim.slots(b.id,before+S.spare)
+      if(sim.slots(b.id,before+S.spare))continue
       log(key,'Sent '+(b.slots-before)+' to the '+nameOf(b).toLowerCase()+' shift.',b.id)
     }
   }

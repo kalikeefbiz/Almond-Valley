@@ -1,3 +1,4 @@
+import {valve} from './supply.js'
 import {jobFront} from './frontier.js'
 import {pairing} from './siting.js'
 import {adjustCrew,operations} from './fields.js'
@@ -247,6 +248,7 @@ class Game {
       case 'wellUpgrade':order(c.wellUpgrade(a),'Heartwell upgrade ordered');break
       case 'bypass':order(c.bypass(),'Bypass engaged');break
       case 'repair':order(c.repair(a),'Repair crew dispatched');break
+      case 'valve':order(valve(c,a),'Steam connection updated',false);break
       case 'overdrive':S.hw.overdrive=!S.hw.overdrive;order('',S.hw.overdrive?'Overdrive · heavy wear':'Normal pressure',false);break
       case 'slots':order(c.slots(a,c.byId(a).slots+b),'',false);break
       case 'crew':order(adjustCrew(c,a,b),'',false);break
