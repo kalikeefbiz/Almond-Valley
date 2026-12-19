@@ -132,6 +132,12 @@ function yard(g,kind,rnd){
 }
 const builders={herd:pronghorn,wood:timber,scrap:wreck}
 export function fieldModels(scene,mat){
+  const logs=new G()
+  for(let i=-1;i<=1;i++){
+    logs.cyl(-1.4,.19,i*.39,.18,2.8,P.timberD,{rz:-Math.PI/2,seg:8})
+    logs.cyl(1.4,.19,i*.39,.15,.025,P.plank,{rz:-Math.PI/2,seg:8})
+  }
+  const bundle=logs.done()
   const models=new Map(),faces=[],roots=new Map()
   function geometry(kind){
     if(kind==='spring'){
@@ -166,11 +172,19 @@ export function fieldModels(scene,mat){
           const m=new T.Mesh(geo,mat)
           m.castShadow=m.receiveShadow=true;root.add(m)
         }
+        if(f.kind==='wood')root.userData.logs=Array.from({length:4},(_,i)=>{
+          const layer=new T.Mesh(bundle,mat)
+          layer.position.set(1.7,i*.36,3.35)
+          layer.castShadow=true
+          root.add(layer)
+          return layer
+        })
         faces.push(root);roots.set(f.id,root);scene.add(root)
       }
       root.visible=camera.inView(p,9)
       if(!root.visible)continue
       if(f.automated&&!root.userData.machine)root.userData.machine=installModel(root,f.kind,mat)
+      root.userData.logs?.forEach((layer,i)=>{layer.visible=!f.automated&&f.bay>i*9})
       const machine=root.userData.machine
       if(machine){
         machine.rig.visible=!!f.automated

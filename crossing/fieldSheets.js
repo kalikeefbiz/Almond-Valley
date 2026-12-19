@@ -1,7 +1,8 @@
 import {goods,types,rigs,studies} from './book.js'
 import {plots,terrain,roadDistance,regions} from './land.js'
 import {capacity,available,loadSize,isRelay,storeName,storesNear} from './stores.js'
-import {operations,machines,pipeFeeds,spent,machineRate,buffer,masterHands,remaining,fieldPosts,campAt,crewAt,framesAt,faceBonus,shiftOpen,haulTo,manifest,roomFor} from './fields.js'
+import {powered} from './industry.js'
+import {rawNames,operations,machines,pipeFeeds,spent,machineRate,buffer,masterHands,remaining,fieldPosts,campAt,crewAt,framesAt,faceBonus,shiftOpen,haulTo,manifest,roomFor} from './fields.js'
 import {icon,portrait,fmt,pc,btn,tile,row,line,action,actions,option,meter,stats,h,small,cost,toggle} from './widgets.js'
 
 const carriers=c=>[...c.S.people,...c.S.clickers].filter(a=>a.pack)
@@ -30,6 +31,15 @@ export function storeBins(c,b){
     str=option('wagon:'+b.id,'Follow wagon · '+fmt(w.shipped)+' delivered',w.note,'focus',true)+small('Stock is usable once the wagon reaches town.')+
       row('basin:'+i,terrain[i].name,icon('frontier'))
   }
+  const queue=Object.entries(b.yard||{})
+  if(queue.length){
+    str+=h('Receiving yard · '+(powered(S)?'Powered':'Hand tools'))+small('Raw deliveries are separate from finished bins.')
+    for(const [kind,n] of queue){
+      const key=operations[kind]?.key||'food'
+      const status=!available(S,b,key)?'Bin full':!powered(S)&&!['wood','coal'].includes(kind)?'Needs steam':goods[key]
+      str+=line(badge(n)+' '+rawNames[kind],status)
+    }
+  }
   for(const [k,v] of Object.entries(b.bins||{})){
     const cap=capacity(S,b,k)
     str+=row('resources:'+k,'<b>'+goods[k]+'</b>'+meter(v/cap,v>=cap-.01?'warn':k==='water'?'cool':''),icon(k),fmt(v)+' / '+cap)
@@ -42,10 +52,10 @@ export function storeBins(c,b){
 }
 export function warehouses(app){
   const {c}=app,loads=carriers(c),wagons=c.relays.filter(b=>b.wagon.pack||b.wagon.returning)
-  return small('Goods enter stock on delivery. Each store reserves separate bins for each material.')+[...c.stores,...c.relays].map(b=>{
+  return small('Raw loads enter processing first. Powered saws, kitchens, filters and furnaces fill finished bins. Without steam only hand saws and coal screens work.')+[...c.stores,...c.relays].map(b=>{
     const count=Object.values(b.bins).reduce((a,x)=>a+x,0)
     const total=Object.keys(b.bins).reduce((v,k)=>v+capacity(c.S,b,k),0)
-    return row('bins:'+b.id,'<b>'+storeName(b)+(b.draining?' · Closed':isRelay(b)?' · '+terrain[plots[b.id].zone].name:'')+'</b>'+meter(count/total),icon(b.id===0?'well':b.type==='watertower'?'water':'case'),fmt(count)+' / '+total)
+    return row('bins:'+b.id,'<b>'+storeName(b)+(Object.keys(b.yard||{}).length?' · Processing':'')+(b.draining?' · Closed':isRelay(b)?' · '+terrain[plots[b.id].zone].name:'')+'</b>'+meter(count/total),icon(b.id===0?'well':b.type==='watertower'?'water':'case'),fmt(count)+' / '+total)
   }).join('')+actions(action('plan:warehouse','Storehouse'),action('plan:watertower','Water tower'))+
     (wagons.length?h('Wagons in service')+wagons.map(b=>row('wagon:'+b.id,'<b>'+storeName(b)+'</b><small>'+b.wagon.note+'</small>',icon('case'),'Follow')).join(''):'')+
     h('Carriers · '+loads.length+' loads')+(loads.map(passenger).join('')||small('No goods in transit.'))
@@ -83,7 +93,7 @@ function install(c,f){
     text+=ready?option('install:'+f.id,'Install here',c.shortage(spec.cost)||spec.work+' hours of construction.','build',true):
       option('study:'+tech,'Study '+studies[tech].name,'Unlock this machine at the workshop.','research',true)
   }
-  return text+small(live?'The pressure main feeds the Heartwell. Recall extra haulers when ready.':'Workers and Clickers collect loads. The machine stops when the bay fills.')
+  return text+small(live?'The pressure main feeds the Heartwell. Recall extra haulers when ready.':'The machine stops at a full bay. Logs require a Hauler or Master.')
 }
 export function deposit(app,f){
   const {c,S,page}=app,op=operations[f.kind],left=remaining(S,f)
@@ -100,9 +110,12 @@ export function deposit(app,f){
   const carried=carriers(c).reduce((n,a)=>a.pack.site===f.id?n+a.pack.n:n,0)
   const vacant=slots-crew.length,fit=crew.filter(p=>!p.sick).length
   let text=stats([f.kind==='spring'?'Spring':'Remaining',fmt(left)],['In transit',badge(carried)],['Delivered',fmt(f.delivered)])
+  if(f.kind==='wood')text+=option('fleet',badge(f.bay||0)+' / '+buffer(f)+' logs at the grove','Cutters stack logs. A Hauler collects automatically or post a Master. Saws at storage make timber.','fleet')
+  else if(f.kind!=='herd')text+=small('Haul '+rawNames[f.kind]+' to a receiving yard. Only processed '+goods[op.key].toLowerCase()+' enter storage.')
   if(f.kind==='herd')text+=camp?option('building:'+camp.id,'Hunting lodge '+camp.id+' · '+badge(camp.cooked||0)+' cooked','Hunters return as cooks. Meals count only after delivery to storage.','food'):option('plan:hunter:'+f.id,'Build a hunting lodge','No game can be dressed here yet.','build')
   if(f.automated)text+=row('tab:Improve','<b>'+machines[f.kind].name+' · '+f.motor+'</b>'+meter(f.bay/buffer(f)),icon('parts'),badge(f.bay)+' / '+buffer(f))
-  if(spent(S,f))text+=small('Exhausted. The shift is released.'+(copies.length?' Recall the Clicker below.':''))
+  if(f.automated&&f.kind==='wood')text+=small('The mill cuts without settlers. Only a Hauler or Master can move logs.')
+  else if(spent(S,f))text+=small('Exhausted. The shift is released.'+(copies.length?' Recall the Clicker below.':''))
   else{
     text+='<div class="row"><span class="grow"><b>'+(f.automated?'Haulers':'Daily shift')+' · '+fit+' fit</b><small>'+S.spare+' free builders · '+f.here+' here</small></span>'+
       tile('crew:'+f.id+':-1','minus','Remove worker from shift')+'<b>'+slots+'</b>'+tile('crew:'+f.id+':1','plus','Add worker to shift')+'</div>'

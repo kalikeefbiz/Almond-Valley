@@ -165,7 +165,7 @@ test('Prevention and reconciliation leave room for a valley without independent 
   assert(!c.S.people.some(p=>p.assemblies))
   const d=longShift(6,9)
   d.policy('long',false)
-  runTo(d,11,12)
+  runTo(d,12,12)
   assert(!d.S.society.table)
   near(d.S.res.food,bins(d))
   assert(d.S.society.history.some(e=>e.text.includes('stood down')))
@@ -207,8 +207,8 @@ test('A pre-society Crossing save keeps every resident, freight assignment, reso
 })
 
 test('Paid Commons guests use separate places and never pay for the same food twice',()=>{
-  const c=play(31),s=c.S
-  runTo(c,32,21.25)
+  const c=play(35),s=c.S
+  runTo(c,36,21.25)
   const m=s.society.meeting
   assert(m?.paid&&m.kind==='supper'&&m.seats.length>20)
   assert.equal(new Set(m.seats.map(a=>a.id)).size,m.seats.length)
@@ -326,7 +326,7 @@ test('The Cup Line opens one actual jar per volunteer who reaches the apron',()=
 test('A walkout changes work at the actual hunting ground before its freight reaches storage',()=>{
   const walkout=longShift(3,6.75),working=resume(walkout)
   assert.equal(working.community('promise'),'')
-  for(const c of [walkout,working])runTo(c,3,10.75)
+  for(const c of [walkout,working])runTo(c,3,10.5)
   const lodge=walkout.byId(14),other=working.byId(14)
   assert.equal(lodge.assigned,other.assigned)
   assert(lodge.here<other.here&&lodge.labor<other.labor)

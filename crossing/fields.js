@@ -8,8 +8,8 @@ export const masterHands=6.5
 export const reach=34
 export const operations={
   coal:{key:'coal',name:'Coal',role:'Collier',verb:'Mining coal',rate:.78,tool:'excavation',works:'mine'},
-  metal:{key:'metal',name:'Iron',role:'Miner',verb:'Cutting iron',rate:.655,tool:'excavation',works:'mine'},
-  wood:{key:'wood',name:'Timber',role:'Cutter',verb:'Felling junipers',rate:.885,tool:'harvesting',works:'lumber'},
+  metal:{key:'metal',name:'Iron ore',role:'Miner',verb:'Cutting iron',rate:.655,tool:'excavation',works:'mine'},
+  wood:{key:'wood',name:'Logs',role:'Cutter',verb:'Felling junipers',rate:.885,tool:'harvesting',works:'lumber'},
   herd:{key:'food',name:'Game',role:'Hunter',verb:'Gathering game',rate:.80,works:'hunter'},
   spring:{key:'water',name:'Water',role:'Water carrier',verb:'Drawing water',rate:1.39,tool:'hauling'},
   scrap:{key:'metal',name:'Salvage',role:'Salvager',verb:'Recovering scrap',rate:.56,tool:'hauling'}
@@ -79,7 +79,11 @@ export const crewAt=(sim,f)=>sim.S.people.filter(p=>fieldOf(sim,p.post)===f)
 export const framesAt=(sim,f)=>sim.S.clickers.filter(r=>rigField(sim,r)===f)
 export function rigField(sim,r){
   if(r.fieldId!=null)return sim.byId(r.fieldId)
-  if(r.rig==='hauling')return sim.byId(localId('scrap'))
+  if(r.rig==='hauling'){
+    if(r.pack)return sim.byId(r.pack.site)
+    const fields=sim.S.fields.filter(f=>f.kind==='wood'&&f.bay>0&&hasRoom(sim,f)>.001)
+    return fields.find(f=>r.task==='face'+f.id)||fields.sort((a,b)=>b.bay-a.bay)[0]
+  }
   if(r.rig==='excavation'||r.rig==='harvesting')return fieldOf(sim,r.target)
 }
 export function campAt(sim,f){
@@ -120,6 +124,10 @@ export function beginHarvest(sim){
   sim.inTransit={}
   for(const list of [S.people,S.clickers])for(const a of list){
     if(a.pack)sim.inTransit[a.pack.key]=(sim.inTransit[a.pack.key]||0)+a.pack.n
+  }
+  for(const b of [...sim.stores,...sim.relays])for(const [kind,n] of Object.entries(b.yard||{})){
+    const key=operations[kind]?.key||'food'
+    sim.inTransit[key]=(sim.inTransit[key]||0)+n
   }
   for(const b of sim.relays){
     const pack=b.wagon.pack
@@ -207,6 +215,30 @@ export function stepMachines(sim,dt){
 export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   const S=sim.S,op=operations[f.kind]
   if(!shiftOpen(S))return 0
+  if(f.kind==='wood'){
+    // Logs never go into a settler pack. A posted Master can both cut
+    // and load. An automatic Hauler only lifts what already exists.
+    const driver=a.rig==='master'||a.rig==='hauling'
+    const pile=f.bay||0
+    if(driver&&pile&&(pile>=16||remaining(S,f)<.001||S.hour>=(S.policy.long?19:16))){
+      const n=Math.min(pile,40*loadFactor(S),hasRoom(sim,f))
+      if(n>.00001){
+        stow(sim,a,f,'wood',n)
+        releaseSpent(sim,f)
+        return n
+      }
+    }
+    if(f.automated||a.rig==='hauling')return 0
+    const n=Math.min(remaining(S,f),Math.max(0,buffer(f)-pile),op.rate*.78*dt*hands*faceBonus(sim,f)*efficiency*(1-.36*S.dust))
+    if(n>0){
+      deduct(S,f,n)
+      f.bay=pile+n
+      f.labor+=hands
+      const camp=campAt(sim,f)
+      if(camp)camp.output+=n/dt
+    }
+    return n
+  }
   if(f.automated){
     if(a.pack||!f.bay)return 0
     const size=7.5*hands*loadFactor(S)
@@ -226,6 +258,7 @@ export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   if(f.kind==='herd'&&!campAt(sim,f))return 0
   const pack=a.pack??={site:f.id,key:op.key,n:0}
   if(f.kind==='herd')pack.game=true
+  else pack.raw=f.kind
   deduct(S,f,amount)
   pack.n+=amount
   sim.inTransit[op.key]=(sim.inTransit[op.key]||0)+amount
@@ -244,6 +277,7 @@ export function stow(sim,a,b,key,amount){
   if(amount<1e-7||a.pack)return
   b.bay=Math.max(0,b.bay-amount)
   a.pack={key,site:b.id,n:amount,ready:true}
+  if(b.kind||b.type==='farm')a.pack.raw=b.kind||'crops'
   sim.inTransit[key]=(sim.inTransit[key]||0)+amount
   sim.dirty=true
 }
@@ -274,6 +308,18 @@ export function deliver(sim,a,target){
     }
     return
   }
+  if(a.pack.raw){
+    const amount=Math.min(n,available(sim.S,drop,key))
+    if(amount>0){
+      const yard=drop.yard??={}
+      yard[a.pack.raw]=(yard[a.pack.raw]||0)+amount
+      a.pack.n-=amount
+      if(f)f.delivered=(f.delivered||0)+amount
+      if(a.pack.n<1e-7)a.pack=null
+      sim.dirty=true
+    }
+    return
+  }
   const staged=isRelay(drop)
   const amount=staged?Math.min(n,available(sim.S,drop,key)):sim.flow(key,n,target)
   if(staged)drop.bins[key]+=amount
@@ -284,8 +330,9 @@ export function deliver(sim,a,target){
   else a.pack.ready=true
   sim.dirty=true
 }
+export const rawNames={wood:'logs',metal:'iron ore',scrap:'scrap',coal:'raw coal',spring:'spring water',crops:'crops'}
 export function manifest(a){
-  return Number(a.pack.n.toFixed(1))+' '+(a.pack.game?'raw game':goods[a.pack.key].toLowerCase())
+  return Number(a.pack.n.toFixed(1))+' '+(a.pack.game?'raw game':a.pack.raw?rawNames[a.pack.raw]:goods[a.pack.key].toLowerCase())
 }
 export function assignFrame(sim,id,site){
   const r=sim.S.clickers[id],f=sim.byId(site)
@@ -308,7 +355,12 @@ export function assignFrame(sim,id,site){
 // waiting for space, at night or once a seam runs out.
 export function workFieldRig(sim,r,dt,drive){
   const S=sim.S,f=rigField(sim,r)
-  if(!f&&!r.pack)return null
+  if(!f&&!r.pack){
+    if(r.rig!=='hauling')return null
+    r.acting=r.moving=false
+    r.note='Standing by · automatic log freight'
+    return false
+  }
   const source=sim.byId(r.pack?.site)
   const op=operations[(f||source)?.kind]
   if(haulDue(sim,r,f)){
@@ -318,6 +370,18 @@ export function workFieldRig(sim,r,dt,drive){
     return true
   }
   const off=!shiftOpen(S)
+  if(r.rig==='hauling'){
+    r.note='Collecting logs · '+f.name
+    if(!drive(sim,r,'face'+f.id,workSpot(f,-1-r.id%2),dt))return true
+    const n=Math.min(f.bay,40*loadFactor(S),hasRoom(sim,f))
+    if(n<.001||n<16&&remaining(S,f)>.001&&S.hour<16&&hasRoom(sim,f)>n){
+      r.acting=false;r.note='Waiting for logs · '+f.name
+      return false
+    }
+    stow(sim,r,f,'wood',n)
+    releaseSpent(sim,f)
+    return true
+  }
   r.note=f.name+' · '+(spent(S,f)?'Exhausted · recall needed':off?'Off shift':hasRoom(sim,f)<.001?'Stores full':f.automated?f.bay?'Collecting':'Awaiting a load':op.verb)
   if(!drive(sim,r,'face'+f.id,workSpot(f,-1-r.id%2),dt))return true
   r.face=plots[f.id].a

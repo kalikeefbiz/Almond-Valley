@@ -10,7 +10,7 @@ import {plots,regions,starting,range,clamp} from './land.js'
 import {types,names,studies} from './book.js'
 import {campaigns,structure,clicker} from './projects.js'
 import {arrive,initPeople,schedule,walk,needs,staff} from './people.js'
-import {utility,industry,consume,works} from './industry.js'
+import {processYards,utility,industry,consume,works} from './industry.js'
 import {weather} from './weather.js'
 import {train,daybreak,checks,verdict} from './seasons.js'
 
@@ -41,6 +41,14 @@ export class Crossing {
     // Before the siting rules, arbors were supplied directly. Preserve
     // that service on an existing save until a nearby tower takes over.
     if(saved&&!saved.fields)for(const b of saved.buildings)if(b.type==='shade')b.legacyFeed=true
+    // A dedicated freight frame keeps construction viable during the first
+    // harvest. Migrate only once, without changing existing machine IDs.
+    if(!this.S.freightVersion){
+      const fleet=this.S.clickers
+      if(fleet.length<6&&!fleet.some(r=>r.rig==='hauling'))
+        fleet.push({...clicker(fleet.length,-5,16),rig:'hauling',note:'Waiting for logs'})
+      this.S.freightVersion=1
+    }
     initFields(this.S)
     this.index()
     const S=this.S
@@ -176,6 +184,7 @@ export class Crossing {
     if(this.dirty||hour%.5===0){schedule(this);this.dirty=false}
     beginHarvest(this)
     stepMachines(this,STEP)
+    processYards(this,STEP)
     walk(this,STEP)
     transport(this,STEP)
     works(this,STEP)

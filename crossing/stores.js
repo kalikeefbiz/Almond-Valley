@@ -98,6 +98,7 @@ export function townCapacity(sim,k){
 export function drain(sim,id){
   const b=sim.byId(id)
   if(!id||!b||!isStore(b))return 'The main shed stays open'
+  if(!b.draining&&Object.values(b.yard||{}).some(n=>n>0))return 'Wait for processing to finish'
   if(!b.draining&&!isRelay(b))for(const k in b.bins){
     const cap=townCapacity(sim,k)-capacity(sim.S,b,k)
     if(sim.S.res[k]+(sim.inTransit[k]||0)>cap+1e-6)return 'Need more room elsewhere for '+goods[k].toLowerCase()

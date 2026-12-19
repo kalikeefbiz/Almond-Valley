@@ -235,6 +235,7 @@ export const campaigns={
     for(const k in b.bins)if(!b.draining&&!isRelay(b)&&this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
     if(b.wagon?.pack||b.wagon?.returning)return 'Wait for the freight wagon to return'
     if(b.type==='hunter'&&this.S.people.some(p=>p.pack?.game&&p.pack.site===b.fieldId))return 'Finish the game at the lodge first'
+    if(Object.values(b.yard||{}).some(n=>n>0))return 'Finish processing the raw supplies first'
     if(b.bay>.001)return 'Empty the loading bay first'
     if(loadSize(b)>.001)return 'Empty this store before dismantling'
     this.S.buildings=this.S.buildings.filter(a=>a!==b)
@@ -263,7 +264,7 @@ export const campaigns={
         c.cond=100;c.broken=false
       }
     }else if(j.kind==='machine'){
-      Object.assign(b,{automated:true,bay:0,paused:false,motor:'Ready'})
+      Object.assign(b,{automated:true,bay:b.bay||0,paused:false,motor:'Ready'})
       for(const p of S.people)if(p.pack?.site===b.id)p.pack.ready=true
       for(const r of S.clickers)if(r.pack?.site===b.id)r.pack.ready=true
       if(pipeFeeds(S,b))this.byId(sourceId(plots[b.id].zone)).slots=0

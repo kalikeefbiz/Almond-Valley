@@ -1,4 +1,5 @@
-import {workFieldRig,bayCapacity,pipeFeeds} from './fields.js'
+import {available} from './stores.js'
+import {operations,workFieldRig,bayCapacity,pipeFeeds} from './fields.js'
 import {unload,depot,maintain,supplyLabel,lineEfficiency,jobFront,progressPoint} from './frontier.js'
 import {springId,clamp,route,door,move,radial,regions} from './land.js'
 import {parts,clicker,partLabel} from './projects.js'
@@ -201,6 +202,29 @@ function craft(sim,b,dt) {
   b.output=amount/dt
 }
 
+// Separate receiving aprons and powered lines. Raw inventory is reserved
+// against capacity but never enters a bin until its line finishes work.
+export function powered(S){
+  return S.machine.fuel!==0&&(!S.hw.broken.turA||!S.hw.broken.turB)
+}
+export function processYards(sim,dt){
+  const S=sim.S
+  for(const b of [...sim.stores,...sim.relays]){
+    if(!b.yard)continue
+    for(const [kind,n] of Object.entries(b.yard)){
+      const key=operations[kind]?.key||'food'
+      // Hand screens and a hand saw allow a cold boiler to be restarted.
+      const rate=powered(S)?(kind==='crops'?14:9)*b.lv:kind==='wood'||kind==='coal'?1:0
+      const amount=Math.min(n,rate*dt)
+      if(!amount)continue
+      const done=b.wagon?Math.min(amount,available(S,b,key)):sim.flow(key,amount,b.id)
+      if(b.wagon)b.bins[key]+=done
+      b.yard[kind]-=done
+      sim.inTransit[key]-=done
+      if(b.yard[kind]<1e-8)delete b.yard[kind]
+    }
+  }
+}
 export function industry(sim,dt){
   const S=sim.S
   const studying=S.study

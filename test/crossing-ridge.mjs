@@ -24,6 +24,8 @@ for(let tick=0;tick<400&&!s.lost&&!s.ending;tick++){
   if(s.incident)c.resolve(0)
   if(!s.council){
     if(s.res.metal>35&&c.byId(3).slots===0)c.slots(3,3)
+    while(tech.length&&s.tech[tech[0]])tech.shift()
+    if(c.byId(82)?.progress===null&&!s.regions[zone].satellite)c.settle(zone)
     if(tech.length&&!s.study&&c.byId(3).slots&&!c.study(tech[0]))tech.shift()
     if(c.online('station'))c.contract(s.res.food>210?'iron':'scrap')
     if(c.byId(iron).automated){
@@ -35,7 +37,7 @@ for(let tick=0;tick<400&&!s.lost&&!s.ending;tick++){
     if(!s.study&&!tech.length)c.slots(24,0)
     if(projects.length&&!s.jobs.length){
       const [key,...args]=projects[0]
-      if(!c[key](...args))projects.shift()
+      if((key==="build"&&c.byId(args[1])?.type===args[0])||!c[key](...args))projects.shift()
     }
     if(!projects.length&&c.online('office')&&!tech.length&&!s.jobs.length)c.delegate()
   }
