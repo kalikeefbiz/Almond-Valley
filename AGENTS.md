@@ -1,0 +1,8 @@
+# Almond Valley
+
+The playable game on `main` is **Heartwell Crossing · Beyond the Ridge**. The current release adds Valley Life. The original Crossing branch is a historical base. Start from the latest `main` for new work unless the user selects a different branch.
+
+- Read [CROSSING.md](CROSSING.md) for the current gameplay checkpoint and release checks. Older art and modelling notes in `docs/` describe earlier milestones.
+- Start at `crossing/game.js` for simulation, `crossing/main.js` for controls, `crossing/view.js` for rendering and `crossing/index.html` for the page. `src/` holds shared engine and model code.
+- Run `npm ci`, `npm run dev`, `npm test`, `npm run balance` and `npm run build` from the repository root. The deployable directory for both hosts is `crossing/dist`.
+- Saves use `almond-valley.crossing.1` on the player's current origin. Preserve existing IDs, freight in transit, storage bins and active walking routes when extending saves.

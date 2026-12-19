@@ -302,3 +302,52 @@ test('A signed reserve target stays fixed. Returning sealed food never exceeds p
   assert.equal(p.held,0)
   assert.equal(resume(c).S.society.promise.goal,goal)
 })
+
+test('The Cup Line opens one actual jar per volunteer who reaches the apron',()=>{
+  const c=longShift(6,18.25),s=c.S,q=s.society,t=q.table
+  const stock=t.food
+  // Controlled shortage, with enough in the bins to avoid automatic relief.
+  c.flow('food',16-s.res.food)
+  c.step()
+  const m=q.meeting
+  assert.equal(m.kind,'relief')
+  assert(m.seats.every(a=>t.members.includes(a.id)))
+  runTo(c,6,22.25)
+  near(t.food,stock)
+  const volunteers=m.seats.filter(a=>a.hours>=.5).length,before=bins(c)
+  assert(volunteers>=3)
+  c.step()
+  near(t.served,volunteers)
+  near(t.food,stock-volunteers)
+  near(bins(c)-before,volunteers-s.people.length*1.12/96)
+  assert.equal(q.customs.relief.guests,volunteers)
+})
+
+test('A walkout changes work at the actual hunting ground before its freight reaches storage',()=>{
+  const walkout=longShift(3,6.75),working=resume(walkout)
+  assert.equal(working.community('promise'),'')
+  for(const c of [walkout,working])runTo(c,3,10.75)
+  const lodge=walkout.byId(14),other=working.byId(14)
+  assert.equal(lodge.assigned,other.assigned)
+  assert(lodge.here<other.here&&lodge.labor<other.labor)
+  assert(walkout.S.stocks.herd>working.S.stocks.herd)
+  // No abstract production fine. Neither crew has delivered the difference yet.
+  near(walkout.S.res.food,working.S.res.food)
+})
+
+test('The same overdrive order draws a specific objection only after a tradition is established',()=>{
+  const c=play(16),s=c.S,q=s.society
+  assert(q.customs.vigil.count>=2&&s.hw.cond.turB<65)
+  const early=play(2)
+  early.S.hw.overdrive=true
+  early.S.hw.cond.turB=s.hw.cond.turB
+  s.hw.overdrive=true
+  runTo(c,17,6);runTo(early,3,6)
+  assert.equal(q.issue,'pumps')
+  assert(!early.S.society.issue)
+  assert(s.people.some(p=>p.belief==='Keepers'&&p.concern==='pumps'))
+  assert(s.people.every(p=>p.belief==='Keepers'||!p.concern))
+  s.hw.overdrive=false
+  c.step()
+  assert(!q.issue)
+})

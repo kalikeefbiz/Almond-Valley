@@ -1,12 +1,20 @@
 # Almond Valley · Beyond the Ridge
 
-[Play Almond Valley](https://almond-valley-heartwell.ghostframestudio.chatgpt.site/) · [GitHub Pages](https://kalikeefbiz.github.io/Almond-Valley/) · [Development checkpoint](CROSSING.md)
+[Play Almond Valley](https://almond-valley-heartwell.ghostframestudio.chatgpt.site/) · [GitHub Pages](https://kalikeefbiz.github.io/Almond-Valley/) · [Development checkpoint](CROSSING.md) · [Watch the gatherings](docs/heartwell-crossing/valley-life.mp4)
 
-Heartwell Crossing is the playable game on `main`. The settlement starts with 24 people, a stalled turbine and four basins beyond the ridge. Build a workforce, send freight over the passes and keep the valley running through two Double Noons.
+The Heartwell starts with one stalled wheel, 18 water and 24 people depending on it. Keep the pumps working, move resources over four mountain passes, build satellite settlements and guide the valley through two Double Noons.
+
+## Valley Life
+
+Open **Menu → Valley life**. A bell on the map marks a gathering. Tap **Watch in town** to see who walks in, then tap a resident to follow them. **Agreements** holds standing laws, live petitions and the terms of your promises.
+
+<img src="docs/heartwell-crossing/dance.jpg" width="31%" alt="Residents hanging pennants and dancing the Copper Reel beneath the Heartwell."> <img src="docs/heartwell-crossing/watch.jpg" width="31%" alt="Survivors with lanterns gathering for the Second Shadow."> <img src="docs/heartwell-crossing/walkout.jpg" width="31%" alt="Workers carrying crossed-sun signs on a Tools Down walkout.">
+
+These scenes came from accelerated games using ordinary player orders. Citizens chose the gatherings, hosts and participants.
 
 ## Development
 
-Run the following commands from the repository root.
+Run from the repository root.
 
 ```sh
 npm ci
@@ -17,6 +25,6 @@ npm run build
 npm run preview
 ```
 
-The game lives in `crossing/`. Start with `crossing/game.js` for the simulation and `crossing/main.js` for the interface. Shared World Engine code, models and surface shaders live under `src/`.
+Heartwell Crossing is the sole game on `main`. Start at `crossing/game.js` for simulation, `crossing/main.js` for the game loop and `crossing/view.js` for rendering. Shared World Engine code, models and surface shaders live under `src/`.
 
-Deploy **only `crossing/dist`**. GitHub Actions tests and publishes that directory to Pages on pushes to `main`. The same distribution runs on the Heartwell Site. Browser saves belong to each origin and use the `almond-valley.crossing.1` key.
+GitHub Actions tests and publishes **`crossing/dist`** on pushes to `main`. The public Heartwell Site uses the same distribution. Browser saves belong to each origin and use the `almond-valley.crossing.1` key.
