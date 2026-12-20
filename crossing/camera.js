@@ -2,6 +2,7 @@ import * as T from 'three'
 import {clamp,plots,basins,zoneAt,districtPoint} from './land.js'
 
 const tau=Math.PI*2
+const _projVec=new T.Vector3()
 const wrap=a=>a-tau*Math.round(a/tau)
 const distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y)
 const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x)
@@ -15,6 +16,8 @@ export class SurveyCamera {
     this.bounds=new T.Sphere()
     this.canvas=canvas
     this.ray=new T.Raycaster()
+    this.dragging=false
+    this.moving=false
     this.resize()
     this.home()
     this.now={...this.to}
@@ -25,6 +28,7 @@ export class SurveyCamera {
     canvas.onpointerdown=e=>{
       canvas.setPointerCapture(e.pointerId)
       pts.set(e.pointerId,{x:e.clientX,y:e.clientY})
+      this.dragging=true
       if(pts.size===1){
         drag=false;origin=pts.get(e.pointerId);startTime=performance.now()
       } else drag=true
@@ -54,9 +58,10 @@ export class SurveyCamera {
     canvas.onpointerup=e=>{
       if(!pts.has(e.pointerId))return
       pts.delete(e.pointerId)
+      this.dragging=pts.size>0
       if(!drag&&!pts.size&&performance.now()-startTime<700)tap(e.clientX,e.clientY)
     }
-    canvas.onlostpointercapture=canvas.onpointercancel=e=>pts.delete(e.pointerId)
+    canvas.onlostpointercapture=canvas.onpointercancel=e=>{pts.delete(e.pointerId);this.dragging=pts.size>0}
     canvas.onwheel=e=>{
       e.preventDefault();this.control()
       this.zoom(Math.exp(clamp(e.deltaY,-180,180)*.0019))
@@ -188,13 +193,18 @@ export class SurveyCamera {
       if(!this.sight||Math.hypot(t.x-this.sight.x,t.z-this.sight.z)>1.62)this.chooseBearing(track)
     }
     const k=1-Math.exp(-dt*(this.preset?5:9))
+    let moved=false
     for (const f in t) {
       let delta=t[f]-v[f]
       if(f==='yaw')delta=wrap(delta)
+      if(Math.abs(delta)>.0006)moved=true
       v[f]+=Math.abs(delta)>.0001?delta*k:delta
     }
     const narrow=this.w<=890&&!(this.h<=610&&this.w>this.h)
-    this.shift=(this.shift||0)+((this.offset?1:0)-(this.shift||0))*k
+    const targetShift=this.offset?1:0
+    if(Math.abs(targetShift-(this.shift||0))>.001)moved=true
+    this.shift=(this.shift||0)+(targetShift-(this.shift||0))*k
+    this.moving=moved||!!this.dragging
     const high=v.r>345
     if(high!==(this.cam.near>1)){
       this.cam.near=high?5:.16
@@ -211,7 +221,7 @@ export class SurveyCamera {
     this.clip.setFromProjectionMatrix(this.matrix.multiplyMatrices(this.cam.projectionMatrix,this.cam.matrixWorldInverse))
   }
   project(p,y=0){
-    const v=new T.Vector3(p.x,y,p.z).project(this.cam)
+    const v=_projVec.set(p.x,y,p.z).project(this.cam)
     return {x:(v.x+1)*this.w*.5,y:(1-v.y)*this.h*.5,visible:Math.abs(v.z)<1&&Math.max(Math.abs(v.x),Math.abs(v.y))<1}
   }
   pointer(x,y){

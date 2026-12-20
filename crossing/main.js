@@ -6,11 +6,15 @@ import {adjustCrew,operations} from './fields.js'
 import {drain,setDestination} from './stores.js'
 import {types} from './book.js'
 import './style.css'
-import {View} from './view.js'
+import './startup.css'
+import {StartupFlow,loadPrefs,savePrefs,resolveProfile} from './startup.js'
 import {Crossing,DAY_SECONDS,STEP,SAVE} from './game.js'
 import {HUD,speeds} from './hud.js'
 import {Score} from './sound.js'
 import {plots,openPlot,sourceId,radial,basins,outside} from './land.js'
+
+let viewModulePromise=null
+const loadViewModule=()=>viewModulePromise||(viewModulePromise=import('./view.js'))
 
 const get=key=>{try{return localStorage.getItem(key)}catch{return null}}
 const write=(key,text)=>{try{localStorage.setItem(key,text);return true}catch{return false}}
@@ -29,39 +33,41 @@ const camLost=(p,S)=>p&&!S.people.includes(p)&&!S.clickers.includes(p)&&!S.build
 const parse=x=>/^-?\d+$/.test(x)?Number(x):x
 class Game {
   constructor(){
-    this.c=resume()
+    this.prefs=loadPrefs(SAVE)
     this.page=null;this.stack=[];this.layer=null
     this.place=null;this.confirm=null
-    this.speed=0;this.first=this.c.S.time===6.25
-    this.clean=false;this.review=false;this.lite=get(SAVE+'.lite')==='true'
-    this.sound=new Score(get(SAVE+'.audio')!=='false')
-    this.acc=0;this.last=0;this.saved=this.c.S.time
-    this.scene=new View(document.getElementById('world'),(hit,x,y)=>this.tap(hit,x,y))
-    this.camera=this.scene.camera
-    this.camera.town=this.S
-    this.camera.home();this.camera.now={...this.camera.to}
-    this.hud=new HUD(this)
-    this.camera.manual=()=>{if(!this.page&&!this.place){this.scene.select(null);this.hud.reevaluate=true}}
-    this.scene.setQuality(this.lite)
-    this.canvas=this.scene.canvas
-    this.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.save();this.speed=0;this.hud.toast('Graphics interrupted. Restoring the crossing…')})
-    this.canvas.addEventListener('webglcontextrestored',()=>location.reload())
+    this.speed=0;this.first=true
+    this.clean=false;this.review=false;this.lite=this.prefs.quality==='low'
+    this.sound=new Score(this.prefs.audio)
+    this.acc=0;this.last=0;this.saved=0
+    this.inMenu=true;this.loaded=false;this.loopStarted=false
+    this.scene=null;this.camera=null;this.hud=null;this.canvas=null;this.c=null
     document.addEventListener('visibilitychange',()=>{
-      if(document.hidden){this.save();this.sound.ctx?.suspend().catch(()=>{})}
+      if(document.hidden){if(this.c)this.save();this.sound.ctx?.suspend().catch(()=>{})}
       else {this.last=performance.now();if(this.sound.enabled)this.sound.ctx?.resume().catch(()=>{})}
     })
-    window.addEventListener('pagehide',()=>this.save())
+    window.addEventListener('pagehide',()=>{if(this.c)this.save()})
     window.addEventListener('keydown',e=>{
+      if(this.inMenu||!this.loaded)return
       const key=e.key.toLowerCase()
       if(e.target.matches('button')&&key===' ')return
       const mapping={escape:this.clean?'restore':'close',' ':'speed:'+(this.rate()?0:1),'1':'speed:1','2':'speed:2','3':'speed:3',m:'map',b:'build',r:'research',c:'people',f:'fleet',h:'home','+':'in','-':'out'}
       if(mapping[key]){e.preventDefault();this.command(mapping[key])}
     })
   }
-  get S(){return this.c.S}
+  get S(){return this.c?.S}
   modal(){return this.confirm||this.S.incident||(!this.review&&this.S.lost)||this.S.ending||this.S.retired}
-  rate(){return this.c.stopped()||this.place||this.page&&!this.runningSheet||this.confirm?0:this.speed}
-  save(){this.saveError=!write(SAVE,this.c.serialize());this.saved=this.S.time}
+  rate(){return this.inMenu||this.c.stopped()||this.place||this.page&&!this.runningSheet||this.confirm?0:this.speed}
+  save(){if(!this.c)return;this.saveError=!write(SAVE,this.c.serialize());this.saved=this.S.time}
+  applyPrefs(){
+    savePrefs(SAVE,this.prefs)
+    this.lite=this.prefs.quality==='low'
+    if(this.sound.enabled!==this.prefs.audio){
+      this.sound.enabled=this.prefs.audio
+      if(this.sound.ctx)this.sound.out.gain.setTargetAtTime(this.sound.enabled?.34:0,this.sound.ctx.currentTime,.04)
+    }
+    if(this.scene)this.scene.setProfile(resolveProfile(this.prefs))
+  }
   focus(name,id){
     const cam=this.camera,S=this.S
     let p
@@ -225,8 +231,28 @@ class Game {
       }
       case 'retire':this.clear();this.layer=null;cam.home();S.retired=true;S.ending=false;this.save();break
       case 'continue':S.ending=false;S.retired=false;this.clear();this.speed=1;this.save();break
-      case 'audio':this.sound.toggle();write(SAVE+'.audio',String(this.sound.enabled));break
-      case 'lite':this.lite=!this.lite;scene.setQuality(this.lite);write(SAVE+'.lite',String(this.lite));break
+      case 'audio':
+        this.sound.toggle();this.prefs.audio=this.sound.enabled;savePrefs(SAVE,this.prefs);break
+      case 'lite':
+        this.lite=!this.lite;this.prefs.quality=this.lite?'low':'auto';this.applyPrefs();break
+      case 'cycleQuality':{
+        const order=['auto','low','medium','high']
+        const next=order[(order.indexOf(this.prefs.quality)+1)%order.length]
+        this.prefs.quality=next;this.applyPrefs()
+        notice='Graphics: '+{auto:'Auto',low:'Battery saver',medium:'Balanced',high:'High'}[next]
+        break
+      }
+      case 'cycleFps':{
+        const order=['auto','60','30']
+        const next=order[(order.indexOf(this.prefs.fps)+1)%order.length]
+        this.prefs.fps=next;this.applyPrefs()
+        notice='Frame pacing: '+{auto:'Smart vsync',60:'Smooth (max)',30:'30 FPS cap'}[next]
+        break
+      }
+      case 'title':
+        this.save();this.speed=0;this.clear();this.inMenu=true
+        this.startup?.showMenu(true)
+        return
       case 'clean':this.layer=null;this.clear();this.clean=true;break
       case 'restore':this.clean=false;break
       case 'place':{
@@ -373,13 +399,60 @@ class Game {
       camera.focus(mid,fit,0,target.a+Math.PI+.27,1.28)
     }else camera.focus(target,place.type==='watertower'?74:34,1,target.a+Math.PI+.27,1.13)
   }
-  async run(){
-    await this.scene.load(this.S)
+  async launchGame({fresh=false,resumeLive=false,onProgress=null}={}){
+    if(resumeLive&&this.loaded){
+      this.inMenu=false
+      this.last=performance.now()
+      this.scene.resize()
+      this.hud.refresh()
+      return
+    }
+    onProgress?.(8,'Preparing valley terrain & horizon…')
+    this.c=fresh?found():resume()
+    if(fresh)this.save()
+    this.page=null;this.stack=[];this.layer=null
+    this.place=null;this.confirm=null
+    this.speed=0;this.acc=0;this.first=this.c.S.time===6.25
+    this.clean=false;this.review=false;this.saved=this.c.S.time
+    if(!this.scene){
+      onProgress?.(12,'Loading 3D engine & valley terrain…')
+      const {View}=await loadViewModule()
+      this.scene=new View(document.getElementById('world'),(hit,x,y)=>this.tap(hit,x,y),resolveProfile(this.prefs))
+      if(import.meta.env.DEV||location.hostname==='valley.local')window.valley=this
+      this.camera=this.scene.camera
+      this.canvas=this.scene.canvas
+      this.hud=new HUD(this)
+      this.camera.town=this.S
+      this.camera.home();this.camera.now={...this.camera.to}
+      this.camera.manual=()=>{if(!this.page&&!this.place){this.scene.select(null);this.hud.reevaluate=true}}
+      this.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.save();this.speed=0;this.hud.toast('Graphics interrupted. Restoring the crossing…')})
+      this.canvas.addEventListener('webglcontextrestored',()=>location.reload())
+      onProgress?.(22,'Firing the Heartwell turbines…')
+      await this.scene.load(this.S,onProgress)
+    }else{
+      onProgress?.(55,'Resetting valley settlement…')
+      this.camera.town=this.S
+      this.scene.reset(this.S)
+      this.camera.home();this.camera.now={...this.camera.to}
+      await Promise.all([...this.scene.models.values()])
+      onProgress?.(100,'Crossing ready')
+    }
+    this.loaded=true
+    this.inMenu=false
     this.hud.refresh()
+    this.last=performance.now()
+    this.scene.render(this.S,0,0,true)
+    this.hud.project()
+    this.startLoop()
+  }
+  startLoop(){
+    if(this.loopStarted)return
+    this.loopStarted=true
     const frame=t=>{
-      if(document.hidden){this.last=t;requestAnimationFrame(frame);return}
-      const minFrame=(this.lite||!this.rate()&&!this.camera.follow&&!this.hud.reevaluate)?31:15
-      if(t-this.last<minFrame){requestAnimationFrame(frame);return}
+      if(document.hidden||this.inMenu){this.last=t;requestAnimationFrame(frame);return}
+      const idle=!this.rate()&&!this.camera.moving&&!this.camera.follow&&!this.hud.reevaluate
+      const cap30=this.prefs.fps==='30'||(this.prefs.fps==='auto'&&(this.lite||idle))
+      if(cap30&&t-this.last<31){requestAnimationFrame(frame);return}
       const dt=Math.max(0,Math.min(.35,(t-(this.last||t))*.001))
       this.last=t
       this.scene.adjustResolution(dt)
@@ -403,21 +476,36 @@ class Game {
       }
       this.sound.update(S)
       this.camera.offset=this.page?.inspect&&!this.modal()
-      this.scene.render(S,dt,this.acc/STEP)
+      this.scene.render(S,dt,this.acc/STEP,!this.rate()&&!this.camera.moving)
       this.hud.project()
       requestAnimationFrame(frame)
     }
-    frame(performance.now())
-    const boot=document.getElementById('boot')
-    boot.style.opacity='0';setTimeout(()=>boot.remove(),710)
+    requestAnimationFrame(frame)
   }
 }
 async function start(){
   const app=new Game()
-  if(import.meta.env.DEV||location.hostname==='valley.local')window.valley=app
-  await app.run()
+  const autoEnter=location.hostname==='valley.local'&&!location.search.includes('menu=1')
+  const startup=app.startup=new StartupFlow({
+    saveKey:SAVE,
+    prefs:app.prefs,
+    onStart:opts=>app.launchGame(opts),
+    onPrefsChange:()=>app.applyPrefs(),
+    onSoundFx:k=>app.sound.fx(k),
+    onUnlockAudio:()=>app.sound.unlock()
+  })
+  if(autoEnter){
+    await app.launchGame({fresh:false})
+    const boot=document.getElementById('boot')
+    if(boot){boot.style.opacity='0';boot.remove()}
+    return
+  }
+  await startup.beginBoot()
+  // Warm the 3D engine chunk quietly while the player views the Main Menu.
+  ;(window.requestIdleCallback||(fn=>setTimeout(fn,450)))(()=>{loadViewModule().catch(()=>{})})
 }
 start().catch(e=>{
   console.error(e)
-  document.querySelector('#boot div').textContent='Could not load the crossing. Check your connection and WebGL 2, then reload.'
+  const sub=document.querySelector('#boot .b-sub')||document.querySelector('#boot div')
+  if(sub)sub.textContent='Could not load the crossing. Check your connection and WebGL 2, then reload.'
 })

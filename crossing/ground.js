@@ -4,12 +4,15 @@ import {randomStream} from './heartwell/asset/finishes.js'
 
 // The three independent channels of the ground mask store road wear,
 // ambient contact shadows and pools of light cast by fixed lanterns.
-export function ground(scene, u) {
+export function ground(scene, u, lowRes = false) {
+  const W = lowRes ? 1024 : 2048, H = lowRes ? 512 : 1024
   const canvas=document.createElement('canvas')
-  canvas.width=2048;canvas.height=1024
-  const g=canvas.getContext('2d'), scale=canvas.height/160
+  canvas.width=W;canvas.height=H
+  const baseCanvas=document.createElement('canvas')
+  baseCanvas.width=W;baseCanvas.height=H
+  const g=canvas.getContext('2d'), bg=baseCanvas.getContext('2d'), scale=H/160
   const mask=new T.CanvasTexture(canvas)
-  mask.anisotropy=4
+  mask.anisotropy=lowRes?2:4
   const mat=new T.MeshLambertMaterial()
   mat.onBeforeCompile=sh=>{
     Object.assign(sh.uniforms,u,{mask:{value:mask}})
@@ -54,51 +57,65 @@ export function ground(scene, u) {
   plane.rotateX(-Math.PI/2)
   const mesh=new T.Mesh(plane,mat)
   mesh.receiveShadow=true;mesh.position.y=-.019;scene.add(mesh)
-  function glow(x,z,r,col){
-    let grad=g.createRadialGradient(x,z,0,x,z,r)
+  function glow(ctx,x,z,r,col){
+    let grad=ctx.createRadialGradient(x,z,0,x,z,r)
     grad.addColorStop(0,col);grad.addColorStop(1,'transparent')
-    g.fillStyle=grad;g.fillRect(x-r,z-r,r*2,r*2)
+    ctx.fillStyle=grad;ctx.fillRect(x-r,z-r,r*2,r*2)
   }
-  return (S,lamps)=>{
-    const {buildings}=S
+  const road=(ctx,width,power)=>{
+    ctx.strokeStyle='rgba(255,0,0,'+power+')';ctx.lineWidth=width;ctx.stroke()
+  }
+  let baseReady=false, lastKey=''
+  function buildBase(lamps){
     const dice=randomStream(247)
-    g.resetTransform()
-    g.globalCompositeOperation='source-over';g.fillStyle='#000';g.fillRect(0,0,2048,1024)
-    g.translate(512,512);g.scale(scale,-scale)
-    g.globalCompositeOperation='lighter'
-    const road=(width,power)=>{
-      g.strokeStyle='rgba(255,0,0,'+power+')';g.lineWidth=width;g.stroke()
-    }
+    bg.resetTransform()
+    bg.globalCompositeOperation='source-over';bg.fillStyle='#000';bg.fillRect(0,0,W,H)
+    bg.translate(H/2,H/2);bg.scale(scale,-scale)
+    bg.globalCompositeOperation='lighter'
     for(const r of [15.5,27.5,41]){
-      g.beginPath();g.arc(0,0,r,0,TAU)
-      road(4.7,.16);road(3.8,.24);road(3,.31)
+      bg.beginPath();bg.arc(0,0,r,0,TAU)
+      road(bg,4.7,.16);road(bg,3.8,.24);road(bg,3,.31)
       for(let d of [-.78,.78]){
-        g.beginPath();g.arc(0,0,r+d,0,TAU);road(.44,.38)
+        bg.beginPath();bg.arc(0,0,r+d,0,TAU);road(bg,.44,.38)
       }
     }
     for(let i=0;i<4;i++){
-      g.rotate(TAU/4);g.beginPath();g.moveTo(0,15);g.lineTo(0,59)
-      road(4.6,.18);road(3.8,.26);road(3,.35)
+      bg.rotate(TAU/4);bg.beginPath();bg.moveTo(0,15);bg.lineTo(0,59)
+      road(bg,4.6,.18);road(bg,3.8,.26);road(bg,3,.35)
     }
     for(const p of plots)if(p.field&&!p.far){
       const from=radial(p.a,41.1)
-      g.beginPath();g.moveTo(from.x,from.z);g.lineTo(p.x,p.z)
-      road(3.58,.36);road(2.07,.32)
-      glow(p.x,p.z,6.4,'#00e600')
+      bg.beginPath();bg.moveTo(from.x,from.z);bg.lineTo(p.x,p.z)
+      road(bg,3.58,.36);road(bg,2.07,.32)
+      glow(bg,p.x,p.z,6.4,'#00e600')
     }
-    for(let i=0;i<4600;i++){
+    const speckles=lowRes?2400:4600
+    for(let i=0;i<speckles;i++){
       const a=dice()*TAU,r=dice()*64
       const {x,z}=radial(a,r)
-      glow(x,z,.25+dice()*1.4,'rgba(0,255,0,.19)')
+      glow(bg,x,z,.25+dice()*1.4,'rgba(0,255,0,.19)')
     }
-    for(const l of lamps)glow(l.x,l.z,3,'#0000ba')
+    for(const l of lamps)glow(bg,l.x,l.z,3,'#0000ba')
+    baseReady=true
+  }
+  return (S,lamps)=>{
+    const {buildings}=S
+    const key=buildings.map(b=>b.id).join(',')+'|'+S.regions.map(r=>(r.pass||0)+(r.paved?4:0)).join(',')
+    if(baseReady&&key===lastKey)return
+    lastKey=key
+    if(!baseReady)buildBase(lamps)
+    const dice=randomStream(919)
+    g.resetTransform()
+    g.globalCompositeOperation='source-over'
+    g.drawImage(baseCanvas,0,0)
+    g.globalCompositeOperation='lighter'
     // The right half of the mask is a second, larger map. Keep the
     // original texel density in the camp, including the light pools.
     for(const wide of [false,true]){
       g.save();g.resetTransform()
-      g.beginPath();g.rect(wide?1024:0,0,1024,1024);g.clip()
-      g.translate(wide?1536:512,512)
-      const unit=wide?1024/480:scale
+      g.beginPath();g.rect(wide?H:0,0,H,H);g.clip()
+      g.translate(wide?H*1.5:H/2,H/2)
+      const unit=wide?H/480:scale
       g.scale(unit,-unit)
       for(const d of basins){
         const r=S.regions[d.zone]
@@ -111,41 +128,41 @@ export function ground(scene, u) {
             if(i===0)g.moveTo(x,z);else g.lineTo(x,z)
           })
         }
-        wheel(0);road(r.paved?6.2:4.9,.22);road(r.paved?4.2:3.1,.42)
-        for(const side of [-1,1]){wheel(.91*side);road(.52,.53)}
+        wheel(0);road(g,r.paved?6.2:4.9,.22);road(g,r.paved?4.2:3.1,.42)
+        for(const side of [-1,1]){wheel(.91*side);road(g,.52,.53)}
         if(r.pass<2||!wide)continue
         const {x,z}=d.center
         g.beginPath();g.arc(x,z,16.5,0,TAU)
-        road(5.23,.19);road(3.8,.49)
+        road(g,5.23,.19);road(g,3.8,.49)
         for(const id of d.fields){
           const p=plots[id],from=radial(p.a,16.5)
           g.beginPath();g.moveTo(x+from.x,z+from.z);g.lineTo(p.x,p.z)
-          road(4.6,.24);road(2.7,.39)
-          glow(p.x,p.z,6,'#00e600')
+          road(g,4.6,.24);road(g,2.7,.39)
+          glow(g,p.x,p.z,6,'#00e600')
         }
-        glow(x,z,9,'#00b900')
+        glow(g,x,z,9,'#00b900')
         for(let j=0;j<175;j++){
           const p=radial(dice()*TAU,6+dice()*40)
-          glow(x+p.x,z+p.z,1.3+dice()*2,'rgba(0,255,0,.21)')
+          glow(g,x+p.x,z+p.z,1.3+dice()*2,'rgba(0,255,0,.21)')
         }
       }
-    for(const b of buildings) {
-      if(!!plots[b.id].far!==wide)continue
-      const p=plots[b.id]
-      if (!b.id) {
-        g.fillStyle='#00b000'
-        g.beginPath();g.arc(0,0,13.3,0,TAU);g.fill()
-        glow(0,0,16,'#00ff00')
-        continue
+      for(const b of buildings) {
+        if(!!plots[b.id].far!==wide)continue
+        const p=plots[b.id]
+        if (!b.id) {
+          g.fillStyle='#00b000'
+          g.beginPath();g.arc(0,0,13.3,0,TAU);g.fill()
+          glow(g,0,0,16,'#00ff00')
+          continue
+        }
+        g.save();g.translate(p.x,p.z);g.rotate(-p.rot)
+        g.fillStyle='#240000';g.fillRect(-4,-4,8,9)
+        for(let w=4.4;w>2;w-=.34){
+          g.fillStyle='rgba(0,255,0,.177)';g.fillRect(-w,-w,2*w,2*w)
+        }
+        glow(g,0,3.4,3.46,'#0000ff')
+        g.restore()
       }
-      g.save();g.translate(p.x,p.z);g.rotate(-p.rot)
-      g.fillStyle='#240000';g.fillRect(-4,-4,8,9)
-      for(let w=4.4;w>2;w-=.34){
-        g.fillStyle='rgba(0,255,0,.177)';g.fillRect(-w,-w,2*w,2*w)
-      }
-      glow(0,3.4,3.46,'#0000ff')
-      g.restore()
-    }
       g.restore()
     }
     mask.needsUpdate=true

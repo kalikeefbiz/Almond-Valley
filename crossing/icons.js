@@ -41,7 +41,8 @@ const line={
   flag:'M6 30V4q6-4 12 0t10 0v14q-5 4-11 0T6 18'
 }
 export function icon(key){
-  if(key==='well')return '<img class="seal" src="'+new URL('./seal.svg',import.meta.url).href+'" alt="">'
+  if(key==='banner')return '<img class="crest-banner" src="'+new URL('./startup/crest_banner.webp',import.meta.url).href+'" alt="">'
+  if(key==='well')return '<img class="seal" src="'+new URL('./startup/crest_mark.webp',import.meta.url).href+'" alt="">'
   return '<svg class="icon '+key+'" aria-hidden="true" viewBox="0 0 32 32" fill="currentColor">'+(stamp[key]||'<path d="'+(line[key]||line.focus)+'" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>')+'</svg>'
 }
 export const portrait=i=>'<span class="portrait" style="background-position:'+(i%5)*25+'% '+(i>=5?100:0)+'%"></span>'

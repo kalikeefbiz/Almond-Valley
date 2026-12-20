@@ -63,20 +63,25 @@ function bake(gltf, max, poses) {
   const grips = [];
   if (poses?.length) {
     const joints = Object.fromEntries(sk.skeleton.bones.map(b => [b.name,b]));
-    const world = name => joints[name].getWorldPosition(new THREE.Vector3());
+    const _vA = new THREE.Vector3(), _vB = new THREE.Vector3(), _vC = new THREE.Vector3();
+    const _qP = new THREE.Quaternion(), _qInv = new THREE.Quaternion(), _qTurn = new THREE.Quaternion();
+    const world = (name, out) => joints[name].getWorldPosition(out);
     const aim = (bone, tip, x, y, z) => {
       const b = joints[bone];
-      const parent = b.parent.getWorldQuaternion(new THREE.Quaternion());
-      const turn = new THREE.Quaternion().setFromUnitVectors(
-        world(tip).sub(world(bone)).normalize(),new THREE.Vector3(x,y,z).normalize());
-      b.quaternion.premultiply(parent.clone().invert().multiply(turn).multiply(parent));
+      b.parent.getWorldQuaternion(_qP);
+      world(tip, _vA).sub(world(bone, _vB)).normalize();
+      _vC.set(x, y, z).normalize();
+      _qTurn.setFromUnitVectors(_vA, _vC);
+      _qInv.copy(_qP).invert().multiply(_qTurn).multiply(_qP);
+      b.quaternion.premultiply(_qInv);
       b.updateMatrixWorld(true);
     };
+    const center = new THREE.Vector3(), hand = new THREE.Vector3();
     for (const [f, solve] of poses.entries()) {
       mixer.setTime(clip.duration * idle / FRAMES); gltf.scene.updateMatrixWorld(true);
       solve(aim);
       sk.skeleton.update();
-      const center = world('Hips'), hand = world('RightHand');
+      world('Hips', center); world('RightHand', hand);
       const offset = (FRAMES+f)*rows*TW*4;
       let floor = Infinity;
       for (let i=0;i<n;i++) {
@@ -114,8 +119,23 @@ function bake(gltf, max, poses) {
   return { mesh, frame, lamp, grips, tris: src.index.count / 3 };
 }
 
-export function loadSettlers(max, poses) {
+const yieldMain = () => new Promise(r => setTimeout(r, 0));
+
+export async function loadSettlers(max, poses, onProgress) {
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   const urls = Array.from({ length: SETTLER_COUNT }, (_, i) => import.meta.env.BASE_URL + `models/settlers/s${String(i + 1).padStart(2, '0')}.glb`);
-  return Promise.all(urls.map(u => loader.loadAsync(u).then(g => bake(g, max, poses))));
+  // Fetch all settler GLBs in parallel, then bake one per macrotask so mobile UI never freezes.
+  const fetched = urls.map(u => loader.loadAsync(u));
+  const results = new Array(SETTLER_COUNT);
+  let done = 0;
+  for (let i = 0; i < SETTLER_COUNT; i++) {
+    const gltf = await fetched[i];
+    results[i] = bake(gltf, max, poses);
+    done++;
+    if (onProgress) {
+      onProgress(done, SETTLER_COUNT);
+      await yieldMain();
+    }
+  }
+  return results;
 }

@@ -9,19 +9,63 @@
 <meta name="description" content="Keep the Heartwell turning. Lead a frontier outpost through Double Noon beneath the twin suns of Ashes × Aether.">
 <link rel="apple-touch-icon" sizes="180x180" href="./touch.png">
 <meta name="apple-mobile-web-app-title" content="Almond Valley">
-<link rel="icon" href="./seal.svg">
-<title>Almond Valley · Heartwell Crossing</title>
+<link rel="icon" type="image/png" href="./favicon.png">
+<title>Almond Valley</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#171316;color:#ffdfad;overflow:hidden}#world{width:100%;height:100%;position:fixed;inset:0;touch-action:none}
-#boot{background:radial-gradient(ellipse at center,#39272a,#100f14 70%);position:fixed;inset:0;display:flex;flex-flow:column;align-items:center;justify-content:center;z-index:100;text-align:center;transition:opacity .6s;pointer-events:none}
-#boot img{width:70px;filter:drop-shadow(0 0 24px #ee6c3266)}#boot h1{font:normal min(7.5vw,48px) Georgia;letter-spacing:.1em;margin:.7em 0 .6em}#boot div{font:600 12px system-ui;text-transform:uppercase;letter-spacing:.2em;color:#eda74e;padding:0 20px}
-#boot i{height:2px;width:150px;background:#65412e;margin:26px 0;overflow:hidden}#boot i:before{content:'';display:block;width:60%;height:100%;background:#ffbf53;animation:travel 1.2s alternate infinite}@keyframes travel{to{transform:translateX(70%)}}
+*{box-sizing:border-box}
+body{margin:0;background:#120e10;color:#fff0d7;overflow:hidden}
+#world{width:100%;height:100%;position:fixed;inset:0;touch-action:none}
+#boot{
+  position:fixed;inset:0;z-index:110;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+  text-align:center;padding:24px;
+  background:radial-gradient(ellipse at 50% 44%,#362321 0%,#181214 54%,#0c090b 100%);
+  transition:opacity .6s ease;pointer-events:none;
+}
+#boot .b-logo{
+  width:auto;height:clamp(108px,19vh,148px);display:block;
+  filter:drop-shadow(0 10px 28px #0a0405d0) drop-shadow(0 0 26px #ee8c3448);
+  animation:bootRise .9s cubic-bezier(.22,1,.36,1) both;
+}
+#boot .b-studio{
+  font:600 11.5px/1 system-ui,-apple-system,sans-serif;letter-spacing:.34em;text-transform:uppercase;
+  color:#d9a456;opacity:0;animation:bootFade .8s ease .15s forwards;
+}
+#boot h1{
+  font:600 clamp(28px,6.4vw,48px)/1.05 Georgia,serif;letter-spacing:.15em;margin:2px 0 0;
+  color:#ffe7b2;text-shadow:0 3px 20px #00000090;
+  opacity:0;animation:bootRise .85s cubic-bezier(.22,1,.36,1) .12s forwards;
+}
+#boot i{
+  height:1.5px;width:168px;margin-top:8px;overflow:hidden;position:relative;
+  background:#5c3d2870;border-radius:2px;opacity:0;animation:bootFade .6s ease .28s forwards;
+}
+#boot i:before{
+  content:'';position:absolute;inset:0;width:55%;
+  background:linear-gradient(90deg,transparent,#ffca65,#78daea,transparent);
+  animation:bootSweep 1.25s ease-in-out infinite alternate;
+}
+#boot .b-hint{
+  position:absolute;bottom:max(22px,env(safe-area-inset-bottom));
+  font:500 11px/1 system-ui,-apple-system,sans-serif;letter-spacing:.22em;text-transform:uppercase;
+  color:#a88f74;opacity:0;animation:bootFade .7s ease .65s forwards;
+}
+@keyframes bootRise{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes bootFade{to{opacity:1}}
+@keyframes bootSweep{from{transform:translateX(-25%)}to{transform:translateX(110%)}}
 </style>
 </head>
 <body>
 <canvas id="world" aria-label="Almond Valley. Drag to pan, pinch to zoom, twist to orbit. Tap a building, resident or Clicker."></canvas>
 <main id="hud"></main>
-<div id="boot"><img src="./seal.svg" alt=""><h1>ALMOND VALLEY</h1><div>Beyond the Ridge</div><i></i></div>
+<div id="startup" hidden></div>
+<div id="boot">
+  <img class="b-logo" src="./startup/crest_banner.webp" alt="Almond Valley crest">
+  <div class="b-studio">Black House · Ashes × Aether</div>
+  <h1>ALMOND VALLEY</h1>
+  <i></i>
+  <div class="b-hint">Tap to continue</div>
+</div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

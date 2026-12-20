@@ -25,19 +25,24 @@ import {scenery} from './scenery.js'
 
 const vec=new T.Vector3(),obj=new T.Object3D()
 const tint=new T.Color()
+const _groundPlane=new T.Plane(new T.Vector3(0,1,0))
 const smooth=(x,a,b)=>T.MathUtils.smoothstep(x,a,b)
 
 export class View {
-  constructor(canvas,tap) {
+  constructor(canvas,tap,profile=null) {
     this.canvas=canvas
-    const gpu=this.gpu=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false})
+    this.profile=profile||{tier:'high',lite:false,shadows:true,shadowSize:1536,maxDpr:2,maxPixels:2170000,lowGround:false}
+    this.lite=!!this.profile.lite
+    this.scale=1;this.slow=0;this.smooth=0
+    const gpu=this.gpu=new T.WebGLRenderer({canvas,antialias:!this.profile.lite,powerPreference:'high-performance',alpha:false})
     const scene=this.scene=new T.Scene()
     this.camera=new SurveyCamera(canvas,(x,y)=>tap(this.pick(x,y),x,y))
     this.resize()
-    window.addEventListener('resize',()=>this.resize())
+    this._onResize=()=>this.resize()
+    window.addEventListener('resize',this._onResize)
     gpu.toneMapping=T.ACESFilmicToneMapping
-    gpu.shadowMap.enabled=true
-    gpu.shadowMap.type=T.PCFSoftShadowMap
+    gpu.shadowMap.enabled=!!this.profile.shadows
+    gpu.shadowMap.type=this.profile.shadowSize<=1024?T.PCFShadowMap:T.PCFSoftShadowMap
     gpu.shadowMap.autoUpdate=false
     scene.fog=new T.Fog(0xffad75,35,148)
     scene.environment=lighting(gpu).texture
@@ -45,14 +50,15 @@ export class View {
     const key=this.key=new T.DirectionalLight(0xffcea5,3.1)
     const rim=this.rim=new T.DirectionalLight(0xffb962,2)
     scene.add(hemi,key,key.target,rim,rim.target)
-    key.castShadow=true
-    key.shadow.mapSize.set(1536,1536)
+    key.castShadow=!!this.profile.shadows
+    const sm=this.profile.shadowSize||1536
+    key.shadow.mapSize.set(sm,sm)
     Object.assign(key.shadow.camera,{top:42,bottom:-42,left:-42,right:42,near:3,far:179})
     key.shadow.camera.updateProjectionMatrix()
     key.shadow.bias=-.00021;key.shadow.normalBias=.057
     this.sky=horizon(scene)
     this.effects=effects(scene,this.sky)
-    this.ground=ground(scene,this.sky)
+    this.ground=ground(scene,this.sky,!!this.profile.lowGround)
     initSurface(gpu)
     this.mat=makeMaterial()
     this.worksMat=industrialFinish()
@@ -81,10 +87,25 @@ export class View {
     this.fleet=[]
     this.sync(S)
   }
-  setQuality(lite){
-    this.lite=lite;this.scale=1;this.slow=0;this.smooth=0
-    this.gpu.shadowMap.enabled=!lite
+  setProfile(profile){
+    this.profile={...this.profile,...profile}
+    this.lite=!!this.profile.lite
+    this.scale=1;this.slow=0;this.smooth=0
+    this.gpu.shadowMap.enabled=!!this.profile.shadows
+    this.key.castShadow=!!this.profile.shadows
+    const sm=this.profile.shadowSize||1536
+    if(this.key.shadow.mapSize.x!==sm){
+      this.key.shadow.mapSize.set(sm,sm)
+      if(this.key.shadow.map){this.key.shadow.map.dispose();this.key.shadow.map=null}
+    }
+    this.gpu.shadowMap.type=sm<=1024?T.PCFShadowMap:T.PCFSoftShadowMap
+    this.lastShadow=-1
     this.resize()
+  }
+  setQuality(lite){
+    this.setProfile(lite
+      ?{tier:'low',lite:true,shadows:false,shadowSize:1024,maxDpr:1.1,maxPixels:840000}
+      :{tier:'high',lite:false,shadows:true,shadowSize:this.profile.shadowSize||1536,maxDpr:this.profile.maxDpr||2,maxPixels:this.profile.maxPixels||2170000})
   }
   // Hysteresis avoids repeatedly reallocating the drawing buffer. High DPR
   // phones step down first. No viewport or touch coordinates are rescaled.
@@ -101,15 +122,24 @@ export class View {
   resize(reshape=true) {
     if(reshape)this.camera.resize()
     const {w,h}=this.camera
-    this.gpu.setPixelRatio((this.scale||1)*Math.min(this.lite?1.1:2,window.devicePixelRatio,Math.sqrt((this.lite?840000:2170000)/(w*h))))
+    if(!w||!h)return
+    const maxDpr=this.lite?1.1:(this.profile?.maxDpr||2)
+    const maxPixels=this.lite?840000:(this.profile?.maxPixels||2170000)
+    this.gpu.setPixelRatio((this.scale||1)*Math.min(maxDpr,window.devicePixelRatio,Math.sqrt(maxPixels/(w*h))))
     this.gpu.setSize(w,h,false)
   }
-  async load(S) {
-    await Promise.all([
-      loadSettlers(90,gestures).then(h=>{this.humans=h;for(const m of h)this.scene.add(m.mesh)}),
-      loadMasterClicker(import.meta.env.BASE_URL+'models/master_clicker.glb','pbr').then(c=>this.clicker=c),
+  async load(S,onProgress=null) {
+    const report=(pct,label)=>onProgress?.(pct,label)
+    report(26,'Rigging Master Clicker & worksites…')
+    const [clicker]=await Promise.all([
+      loadMasterClicker(import.meta.env.BASE_URL+'models/master_clicker.glb','pbr'),
       ...S.buildings.filter(b=>b.id).map(b=>this.asset(b.type,b.lv,b.id))
     ])
+    this.clicker=clicker
+    report(42,'Mustering valley settlers…')
+    this.humans=await loadSettlers(90,gestures,onProgress?(done,total)=>report(42+Math.round(done/total*44),`Mustering valley settlers (${done} / ${total})…`):null)
+    for(const m of this.humans)this.scene.add(m.mesh)
+    report(88,'Charting roads, rigs & supply yards…')
     this.kit=equipment(this.scene,this.mat)
     this.farPeople=distantCrew(this.scene,this.mat)
     this.network=routes(this.scene,this.mat)
@@ -130,6 +160,10 @@ export class View {
     this.scene.add(desks)
     this.plans={construction:[0,1,2].map(worksites),fence:[gameFence(false),gameFence(true)],shore:scaffold(),extra:extras(),sources:[0,1,2,3].map(headworks)}
     this.sync(S)
+    report(95,'Warming canyon lighting & shaders…')
+    await Promise.all([...this.models.values()])
+    try{this.gpu.compile(this.scene,this.camera.cam)}catch{}
+    report(100,'Crossing ready')
   }
   asset(type,lv=1,id=1,cloth=null) {
     const slug=industrial.includes(type)?type+lv+this.lite:type==='frontier'?type+lv+'-'+id%3+'-'+(cloth?.color??'plain'):type
@@ -257,11 +291,14 @@ export class View {
     })
   }
   beforeStep(S){
-    for(const p of [S.people,S.clickers,S.buildings.flatMap(b=>b.wagon?[b.wagon]:[])].flat()){
-      const state=this.motion.get(p)||{phase:0,x:p.x,z:p.z,face:p.face}
+    const snap=p=>{
+      let state=this.motion.get(p)
+      if(!state){state={phase:0,x:p.x,z:p.z,face:p.face};this.motion.set(p,state)}
       state.px=p.x;state.pz=p.z
-      this.motion.set(p,state)
     }
+    for(const p of S.people)snap(p)
+    for(const c of S.clickers)snap(c)
+    for(const b of S.buildings)if(b.wagon)snap(b.wagon)
   }
   pose(p,dt,alpha,isRig=false){
     const v=this.motion.get(p)
@@ -371,7 +408,7 @@ export class View {
     U.uRim.value.set(0xffbd84).multiplyScalar(.1*day+.04)
     U.uTime.value=this.t
   }
-  render(S,dt,alpha=1) {
+  render(S,dt,alpha=1,paused=false) {
     if(this.revision!==S.revision)this.sync(S)
     for(const b of S.buildings)if(b.progress!=null){
       const info=this.buildings.get(b.id)?.userData
@@ -401,9 +438,11 @@ export class View {
     train.visible=Math.abs(train.position.x)<148
     this.dressing.grove.count=Math.max(2,Math.floor(this.dressing.grove.instanceMatrix.count*Math.min(1,S.stocks.wood/310)))
     this.t+=dt
-    for(const body of this.buildings.values())body.userData.animate?.(S,this.t,dt)
     if(this.camera.follow)this.camera.tracking=this.motion.get(this.camera.follow)
     this.camera.update(dt)
+    for(const body of this.buildings.values()){
+      if(body.userData.animate&&this.camera.inView(body.position,11))body.userData.animate(S,this.t,dt)
+    }
     // A front-row roof can obscure most of the south apron. Only the
     // watch camera cuts away these two lots. A pan or orbit restores them.
     if(this.camera.watching!==S.society.meeting)this.camera.watching=null
@@ -421,7 +460,8 @@ export class View {
     this.actors(S,dt,alpha)
     this.wagons.draw(this,S,dt,alpha)
     this.effects(this.t,S,this.dressing,this.buildings,this.canvas.height,this.mist?.geometry.userData.paths)
-    if(!this.lite&&this.t-this.lastShadow>(this.camera.now.r>95?.98:.32)){
+    const shadowNeeded=this.lastShadow<0||(!paused&&this.t-this.lastShadow>(this.camera.now.r>95?.98:.32))
+    if(!this.lite&&this.gpu.shadowMap.enabled&&shadowNeeded){
       this.gpu.shadowMap.needsUpdate=true
       this.lastShadow=this.t
     }
@@ -457,7 +497,7 @@ export class View {
       if(d<Math.max(12,350/depth)&&d<score&&depth<distance+1){result={kind:'person',id:p.id};score=d}
     }
     if (result)return result
-    const ground=pointer.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0)),vec)
+    const ground=pointer.ray.intersectPlane(_groundPlane,vec)
     const plot=ground&&plots.find(p=>range(p,ground)<4.1)
     return plot&&{kind:'plot',id:plot.id}
   }

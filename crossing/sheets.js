@@ -534,17 +534,23 @@ export function sheet(app) {
       break
     }
     case 'council':text=council(app);break
-    case 'menu':
-      strap='Heartwell Crossing · Beyond the Ridge v5'
+    case 'menu':{
+      strap='Almond Valley · v5'
+      const qLabel={auto:'Auto',low:'Battery saver',medium:'Balanced',high:'High'}[app.prefs?.quality||'auto']
+      const fLabel={auto:'Smart vsync',60:'Smooth (max)',30:'30 FPS cap'}[app.prefs?.fps||'auto']
       text=option('council','The charter','Earn independence and retire.','book')+
         row('well:Supply','Supply guide',icon('map'))+row('society','Valley life',icon('bell'))+row('jobs','Work queue · '+S.jobs.length,icon('build'))+row('ledger','Journal',icon('book'))+
         row('forecast','Forecast',icon('sun'))+row('trade','Rail schedule',icon('rail'))+
-        toggle('audio','Sound','Wind, steel and strings',app.sound.enabled)+toggle('lite','Battery saver','Lower resolution and fewer shadows.',app.lite)+
+        toggle('audio','Sound','Wind, steel and strings',app.sound.enabled)+
+        row('cycleQuality',strong('Graphics · '+qLabel)+sub('Tap to cycle Auto · Battery · Balanced · High'),icon('wrench'))+
+        row('cycleFps',strong('Frame pacing · '+fLabel)+sub('Smart runs full refresh while active and saves battery when paused'),icon('sun'))+
+        toggle('lite','Battery saver','Lower resolution and disable shadows.',app.lite)+
         actions(action('save','Save now'),action('clean','Hide controls'))+
         small(app.saveError?'Storage unavailable. Keep this tab open.':'Autosaved on this device. Time stops when you leave.')+
         h('Field controls')+small('Drag to pan. Pinch to zoom and twist to orbit. On desktop, scroll to zoom and right-drag to orbit. Tap people, machinery, buildings or open ground. Use the map to reach the rim.')+
-        actions(action('reset','New crossing'),action('close','Return',true))
+        actions(action('title','Title screen'),action('reset','New crossing'),action('close','Return',true))
       break
+    }
     default:text=journal(app)
   }
   return header(strap,title,pic,app.stack.length>0)+(options?tabs(options,p.tab):'')+'<div class="scroll">'+text+'</div>'

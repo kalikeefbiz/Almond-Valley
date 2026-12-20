@@ -23,7 +23,7 @@ export class HUD{
     this.root.innerHTML=`
       <canvas id="mapInk" hidden></canvas><div id="markers"></div><div id="layers" class="plate" hidden></div>
       <div id="head">
-        <button id="brand" class="plate" data-act="council" title="Valley charter"><span class="flag">${icon('well')}</span>
+        <button id="brand" class="plate" data-act="council" title="Valley charter"><span class="flag">${icon('banner')}</span>
           <span><b>ALMOND VALLEY</b><small id="calendar"></small></span>
         </button>
         <div id="stocks" class="plate"></div>
@@ -227,15 +227,26 @@ export class HUD{
     if(this.reevaluate){this.reevaluate=false;this.refresh()}
     const camera=this.app.scene.camera
     this.atlas.draw(this.app)
+    const minY=camera.h<=610&&camera.w>camera.h?55:camera.w<891?106:74
+    const maxY=camera.h-(this.app.place?145:camera.h<=610?61:90)
     for(const p of this.pins){
       const pt=camera.project(p.p,p.y)
-      const visible=pt.visible&&pt.y>(camera.h<=610&&camera.w>camera.h?55:camera.w<891?106:74)&&pt.y<camera.h-(this.app.place?145:camera.h<=610?61:90)
-      p.dom.hidden=!visible
-      if(visible&&p.label){
-        const edge=Math.max(0,47-pt.x)-Math.max(0,47+pt.x-camera.w)
-        p.dom.lastElementChild.style.transform='translateX('+Math.round(edge)+'px)'
+      const visible=pt.visible&&pt.y>minY&&pt.y<maxY
+      const hidden=!visible
+      if(p._h!==hidden){p.dom.hidden=hidden;p._h=hidden}
+      if(!visible)continue
+      const tx=Math.round(pt.x-21),ty=Math.round(pt.y-21)
+      if(p._x!==tx||p._y!==ty){
+        p._x=tx;p._y=ty
+        p.dom.style.transform='translate3d('+tx+'px,'+ty+'px,0)'
       }
-      if(visible)p.dom.style.transform='translate3d('+Math.round(pt.x-21)+'px,'+Math.round(pt.y-21)+'px,0)'
+      if(p.label){
+        const edge=Math.round(Math.max(0,47-pt.x)-Math.max(0,47+pt.x-camera.w))
+        if(p._e!==edge){
+          p._e=edge
+          p.dom.lastElementChild.style.transform='translateX('+edge+'px)'
+        }
+      }
     }
   }
 }
