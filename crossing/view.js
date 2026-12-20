@@ -1,3 +1,4 @@
+import {industrialFinish} from './industryFinish.js'
 import {industrial,industrialModel,animateIndustry} from './industrialModels.js'
 import {GatheringProps} from './gatherings.js'
 import {wagonFleet} from './wagons.js'
@@ -54,6 +55,7 @@ export class View {
     this.ground=ground(scene,this.sky)
     initSurface(gpu)
     this.mat=makeMaterial()
+    this.worksMat=industrialFinish()
     this.dressing=scenery(scene,this.mat,this.sky)
     this.wagons=wagonFleet(scene,this.mat)
     this.gatherings=new GatheringProps(scene)
@@ -133,7 +135,7 @@ export class View {
     const slug=industrial.includes(type)?type+lv+this.lite:type==='frontier'?type+lv+'-'+id%3+'-'+(cloth?.color??'plain'):type
     if(!this.models.has(slug)){
       let result
-      if(industrial.includes(type))result={...industrialModel(type,this.lite,lv),material:this.mat,scale:1}
+      if(industrial.includes(type))result={...industrialModel(type,this.lite,lv),material:this.worksMat,scale:1}
       else if(type==='intake')result={geo:this.plans?.sources[3]||headworks(3),material:this.mat,scale:1}
       else if(type==='frontier')result={geo:lodge(lv,id%3,cloth),material:this.mat,scale:1}
       else result=loadBuildingModel(type).then(m=>{
@@ -183,8 +185,9 @@ export class View {
         m.receiveShadow=m.castShadow=true
         body.add(m)
         if(industrial.includes(b.type)&&b.progress==null){
-          body.userData.animate=animateIndustry(body,model,this.mat,b)
+          body.userData.animate=animateIndustry(body,model,material,b)
           body.userData.stacks=geo.userData.smoke.map(v=>body.localToWorld(new T.Vector3(...v)).toArray())
+          if(b.type==='generator')installBoilers(body,b,this.camera.cam)
         }else if(b.progress==null&&!['intake','frontier','shade','watertower'].includes(b.type)){
           if(!this.yards.has(b.type))this.yards.set(b.type,yard(b.type))
           const apron=new T.Mesh(this.yards.get(b.type),this.mat)
@@ -323,9 +326,9 @@ export class View {
       if(!previous||!!previous.hauler!==hauling){
         previous?.release?.()
         previous?.root.removeFromParent()
-        const rig=this.fleet[i]=hauling?this.hauler.instantiate(this.mat):this.clicker.instantiate()
-        if(!hauling)dress(rig,this.gear,this.mat)
-        attachBed(rig,this.beds,this.mat)
+        const rig=this.fleet[i]=hauling?this.hauler.instantiate(this.worksMat):this.clicker.instantiate()
+        if(!hauling)dress(rig,this.gear,this.worksMat)
+        attachBed(rig,this.beds,this.worksMat)
         rig.root.scale.setScalar(1.49)
         this.scene.add(rig.root)
       }
@@ -458,4 +461,28 @@ export class View {
     const plot=ground&&plots.find(p=>range(p,ground)<4.1)
     return plot&&{kind:'plot',id:plot.id}
   }
+}
+
+// Keep distant basin silhouettes cheap. Within site range use the actual
+// Heartwell steam assembly, including its deck, pipe bends and fire grates.
+export function installBoilers(body,b,camera){
+  const compact=body.children.slice(),{animate,release,stacks}=body.userData
+  let boiler,vents
+  body.userData.animate=(S,t,dt)=>{
+    const near=camera.position.distanceToSquared(body.position)<85*85
+    if(near&&!boiler){
+      boiler=createHeartwell({part:'steam',quality:0,bake:true})
+      boiler.root.scale.setScalar(.72)
+      boiler.root.position.z=-.34
+      body.add(boiler.root)
+      vents=[-1.475,1.475].map(x=>boiler.root.localToWorld(new T.Vector3(x,7.48,-.162)).toArray())
+    }
+    for(const mesh of compact)mesh.visible=!near
+    if(boiler)boiler.root.visible=near
+    body.userData.stacks=near?vents:stacks
+    if(!near)return animate(S,t,dt)
+    body.userData.working=!!b.active
+    boiler.update(dt,{fuel:b.active?1:0})
+  }
+  body.userData.release=()=>{release();boiler?.dispose()}
 }

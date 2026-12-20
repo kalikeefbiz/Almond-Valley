@@ -1,7 +1,8 @@
 // Rigid skinning keeps the eight leg links, lights and locking pins in one
 // draw. The names and pivots follow poseMasterClicker and its diagonal gait.
 import * as T from 'three'
-import {G,PAL as P,setSeed} from '../src/models.js'
+import {PAL as P,setSeed} from '../src/models.js'
+import {G,tile} from './industryFinish.js'
 
 const half=Math.PI/2,lit={glow:2,flat:true}
 export function freightChassis(){
@@ -19,17 +20,27 @@ export function freightChassis(){
   g.box(0,.68,-.08,1.53,.52,3.41,P.alloy)
   g.box(0,1.19,-.28,1.72,.13,2.66,P.iron)
   g.box(0,.87,1.36,1.46,.93,1.12,P.yellow,{rx:-.14})
-  g.box(0,1.37,1.53,1.51,.49,.78,P.alloy,{rx:-.18})
+  g.box(0,1.37,1.53,1.51,.49,.78,P.alloy,{rx:-.18,tile:tile.vent})
   g.box(0,1.89,1.49,1.67,.15,1.09,P.yellow)
   g.box(0,1.99,1.38,.76,.08,.65,P.alloy)
   g.box(0,1.29,1.94,.09,.64,.11,P.brass,{rx:-.18})
   g.box(0,.79,1.96,1.76,.34,.3,P.alloy)
-  g.hazard(0,.86,2.12,1.56,.18,.06)
+  g.box(0,.84,2.12,1.56,.22,.07,P.yellow,{tile:tile.stripe,repeat:[3,1]})
+  g.box(0,1.85,1.99,1.55,.34,.28,P.alloy)
+  g.box(0,2.16,1.97,1.61,.062,.35,P.iron)
+  for(let j=-3;j<=3;j++)g.box(j*.194,1.32,1.965,.043,.51,.05,P.iron,{rx:-.18})
+  for(let j=0;j<3;j++)g.box(0,1.35+j*.16,1.993-j*.028,1.47,.044,.036,P.alloy)
+  for(let j=-1;j<=1;j++)g.box(j*.36,2.021,1.33,.076,.079,.71,P.iron)
+  g.box(0,.87,2.18,.43,.42,.09,P.alloy,{tile:tile.badge,frontOnly:true})
   for(const side of [-1,1]){
     const x=.75*side
     g.box(x,.83,-.31,.24,.36,2.63,P.yellowD)
     g.box(x,1.27,-.31,.16,.1,2.61,P.brass)
-    g.box(x*1.16,.85,-.21,.055,.16,.74,P.cyan,lit)
+    g.box(x*1.21,.61,-.21,.15,.87,.87,P.alloy,{tile:tile.badge,sideOnly:true})
+    g.box(x*1.21,.63,1.47,.15,.81,.79,P.yellow,{tile:tile.paint})
+    g.box(x*1.2,1.49,1.5,.12,.24,.43,P.alloy,{tile:tile.vent})
+    g.box(x*1.21,.52,-.17,.17,.092,1.31,P.yellow)
+    g.box(x*1.21,.74,-.86,.09,.3,.34,P.alloy,{tile:tile.vent})
     g.cyl(x,1.13,-1.64,.145,1.27,P.alloy,{seg:8})
     for(const y of [1.32,2.13,2.41])g.cyl(x,y,-1.64,.18,.12,P.brass,{seg:8})
     g.cyl(x,2.53,-1.64,.136,.26,P.alloy,{seg:8})
@@ -46,7 +57,11 @@ export function freightChassis(){
   for(let j=-4;j<=4;j++)g.box(j*.12,1.09,2.006,.077,.25,.08,P.alloy)
   rigid(0)
   const lamps=joint('cab_lamps',0,1.28,2.06)
-  g.box(0,1.24,2.06,1.46,.11,.08,P.glow,lit)
+  for(let i=0;i<4;i++)g.box((i-1.5)*.358,1.908,2.149,.236,.188,.066,P.glow,lit)
+  for(const s of [-1,1]){
+    g.box(s*.65,1.177,2.046,.15,.138,.071,P.glow,lit)
+    g.box(s*.96,1.545,1.5,.045,.062,.28,P.cyan,{glow:.72})
+  }
   rigid(lamps)
   const beacon=joint('fault_beacon',0,2.06,1.39)
   g.cyl(0,2.06,1.39,.15,.21,P.red,{seg:8,...lit})
@@ -64,6 +79,9 @@ export function freightChassis(){
     g.cyl(1.12*side,1.05,end*.94,.226,.1,P.brass,axle)
     g.pipe(.87*side,1.05,end*.94,x,.62,z,.24,P.yellow,{seg:6})
     g.pipe(1.1*side,1.14,end*.91,1.36*side,.69,z,.061,P.iron,{seg:6,bare:true})
+    g.pipe(.75*side,1.16,end*1.1,x*.91,.7,z*1.07,.069,P.iron,{seg:6,bare:true})
+    g.box(1.17*side,.77,1.19*end,.34,.21,.61,P.yellow,{rx:.65*end,ry:.41*side*end})
+    g.cyl(1.19*side,1.05,end*.94,.127,.099,P.alloy,axle)
     rigid(hip)
     g.cyl(x,.62,z,.227,.44,P.alloy,axle)
     g.cyl(x+.22*side,.62,z,.154,.063,P.yellow,axle)
@@ -71,6 +89,10 @@ export function freightChassis(){
     g.box(x,.14,z*1.15,.4,.23,.48,P.yellow,{rx:.34*end})
     g.box(x,0,z*1.17,.55,.16,.65,P.alloy)
     for(const dx of [-.14,.14])g.box(x+dx,.025,z*1.36,.17,.12,.18,P.brass)
+    g.cyl(x+.275*side,.62,z,.092,.074,P.iron,axle)
+    g.box(x,.248,z*1.153,.264,.26,.24,P.yellow,{rx:.58*end})
+    g.box(x,.147,z*1.31,.388,.169,.063,P.yellow,{rx:.33*end,tile:tile.stripe})
+    g.pipe(x+side*.174,.56,z,x+side*.174,.16,z*1.18,.058,P.iron,{seg:6,bare:true})
     rigid(knee)
   }
   const geo=g.done()
@@ -113,10 +135,16 @@ export function cargoBeds(){
     if(kind==='logs'){
       for(const z of [-1.14,.57]){
         g.box(0,y,z,1.91,.14,.19,P.yellow)
+        g.box(0,2.867,z,1.81,.093,.186,P.yellow)
+        g.box(0,2.94,z,1.24,.073,.194,P.iron)
         for(const x of [-.86,.86]){
           g.box(x,y,z,.12,1.49,.18,P.yellow)
           g.box(x,2.78,z,.15,.12,.21,P.brass)
         }
+      }
+      for(const x of [-.821,.821]){
+        g.box(x,y,-.29,.065,.5,2.61,P.alloy,{tile:tile.plate,repeat:[4,1]})
+        g.box(x,1.861,-.29,.081,.064,2.61,P.iron)
       }
       for(let row=0;row<4;row++)for(let j=0;j<4;j++){
         const x=(j-1.5)*.38,l=2.5+((j+row)%3)*.082
@@ -135,7 +163,7 @@ export function cargoBeds(){
     }else if(kind==='crates'){
       for(let j=0;j<6;j++)g.box(0,y,-1.34+j*.42,1.62,.13,.35,P.plank)
       for(const x of [-.39,.39])for(const z of [-.89,.29]){
-        load.box(x,.17,z,.75,1.16,1.12,P.timber)
+        load.box(x,.17,z,.75,1.16,1.12,P.timber,{tile:tile.crate})
         for(const dy of [.19,.7,1.21])load.box(x,dy,z,.79,.096,1.15,P.plank)
         for(const side of [-1,1])load.box(x+.26*side,.15,z,.077,1.2,1.19,P.alloy)
       }
@@ -153,7 +181,15 @@ export function cargoBeds(){
     const frame=g.done(),cargo=load.done()
     // Rotate the entire hopper around its rear hinge.
     frame.translate(0,-y,1.52);cargo.translate(0,0,1.52)
-    beds[kind]={frame,cargo}
+    // Each prefix ends on a whole log. Share attributes and never edit a
+    // shared draw range when two haulers have different manifests.
+    const tiers=kind==='logs'?Array.from({length:16},(_,i)=>{
+      const geo=new T.BufferGeometry()
+      for(const [name,attr] of Object.entries(cargo.attributes))geo.setAttribute(name,attr)
+      geo.setDrawRange(0,(i+1)*cargo.attributes.position.count/16)
+      return geo
+    }):null
+    beds[kind]={frame,cargo,tiers}
   }
   return beds
 }
@@ -174,7 +210,9 @@ export function attachBed(inst,beds,material){
     const tip=kind==='hopper'&&!c.broken?Math.max(0,(c.unloadUntil||0)-now):0
     hinge.rotation.x=-.663*Math.sin(Math.min(1,tip*2)*Math.PI)
     cargo.visible=!!load
-    cargo.scale.y=load?Math.min(1,.24+.76*load.n/(c.maxLoad||40)):1
+    const fraction=load?Math.min(1,Math.max(0,load.n/(c.maxLoad||40))):0
+    if(bed.tiers&&load)cargo.geometry=bed.tiers[Math.max(0,Math.ceil(fraction*16)-1)]
+    cargo.scale.y=load&&!bed.tiers?(.24+.76*fraction):1
     if(inst.hauler){
       inst.lights.scale.setScalar(c.broken?0:1)
       inst.beacon.scale.setScalar(c.broken?1:0)

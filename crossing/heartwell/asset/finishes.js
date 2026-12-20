@@ -104,7 +104,7 @@ function inject(shader, surface, vertex = "", fragment = "") {
     shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nhwLocal=position;");
   shader.fragmentShader = header + fragment + "\n" + shader.fragmentShader;
 }
-function bodyMaterial(scene, part) {
+export function bodyMaterial(scene, part) {
   let mat = new T.MeshStandardMaterial({ name: "Foundry", vertexColors: true });
   let energy = (mat.userData.energy = { value: 0 });
   let corrosion = (mat.userData.corrosion = { value: 0 });

@@ -260,3 +260,41 @@ test('Legacy walkers finish an active leg before redirecting raw freight to the 
   assert.equal(d.byId(mill.id).inBay.coal,3)
   assert.equal(q.pack,null)
 })
+
+test('Industry surfaces carry aligned finish and UV data in both quality modes',()=>{
+  for(const type of industrial)for(const lite of [true,false]){
+    const {geo,motion}=industrialModel(type,lite,2)
+    for(const g of [geo,motion]){
+      const a=g.attributes
+      for(const key of ['finish','skinTile','glow','uv','normal']){
+        assert.equal(a[key].count,a.position.count,type+' '+key)
+        assert(a[key].array.every(Number.isFinite),type+' '+key)
+      }
+      for(let i=0;i<a.skinTile.count;i+=3){
+        const id=a.skinTile.getX(i)
+        assert(Number.isInteger(id)&&id>=-1&&id<16)
+        assert.equal(a.skinTile.getX(i+1),id)
+        assert.equal(a.skinTile.getX(i+2),id)
+      }
+    }
+  }
+})
+
+test('Partial log racks keep whole logs and independent draw ranges on shared beds',async()=>{
+  const {freightChassis,cargoBeds,attachBed}=await import('../crossing/hauler.js')
+  const {makeMaterial}=await import('../src/models.js')
+  const chassis=freightChassis(),beds=cargoBeds(),mat=makeMaterial()
+  const loads=[10,40].map(n=>{
+    const rig=chassis.instantiate(mat)
+    attachBed(rig,beds,mat)
+    rig.bed({bed:'logs',pack:{n},maxLoad:40},0)
+    const cargo=rig.root.getObjectByName('bed_slot').children[1]
+    assert.equal(cargo.scale.y,1)
+    rig.release()
+    return cargo.geometry
+  })
+  assert.equal(loads[0].drawRange.count*4,loads[1].drawRange.count)
+  assert.equal(loads[1].drawRange.count,beds.logs.cargo.attributes.position.count)
+  assert.equal(loads[0].attributes.position,loads[1].attributes.position)
+  mat.dispose()
+})

@@ -1,13 +1,14 @@
 // Local metres, +Z faces the street. A fixed shell and a single moving
 // vertex buffer share the valley's timber, metal and emissive shader.
 import * as T from 'three'
-import {G,setSeed} from '../src/models.js'
+import {setSeed} from '../src/models.js'
+import {G,tile} from './industryFinish.js'
 import {boilers} from './heartwell/asset/vessels.js'
 import {misting} from './siting.js'
 import {capacity} from './stores.js'
 import {recipes} from './facilities.js'
 
-export const industrial=['warehouse','lumber','hunter','foundry','salvage','kitchen','shade','generator']
+export const industrial=['warehouse','lumber','hunter','foundry','salvage','kitchen','shade','generator','workshop','fabrication']
 const iron=0x2e2e33,brass=0xb58a3e,ochre=0xd69a22,red=0x6b1a12,cream=0xf2d6a0
 const timber=0x8f5d38,dark=0x5c3a24,copper=0xa36036,stone=0x9a8f80,hot=0xff6a1a,water=0x62e8ff
 const half=Math.PI/2,lit={glow:1.8,flat:true}
@@ -15,6 +16,7 @@ export function industrialModel(type,lite=false,lv=1){
   setSeed(612+industrial.indexOf(type))
   const g=new G(),m=new G(),parts=[],stacks=[]
   const saw=type==='lumber',hunt=type==='hunter',store=type==='warehouse',blast=type==='foundry'
+  const shop=type==='workshop',factory=type==='fabrication'
   const arbor=type==='shade',kitchen=type==='kitchen',salvage=type==='salvage'
   const base=store?.75:hunt?.55:blast?.35:arbor?.4:.45,seg=lite?6:10
   function pivot(name,x,y,z,build){
@@ -23,9 +25,9 @@ export function industrialModel(type,lite=false,lv=1){
     parts.push({name,x,y,z,start,end:m.p.length/3})
   }
   function chimney(x,z,h){
-    g.cyl(x,base,z,.42,h-base-.3,iron,{rt:.28,seg})
+    g.cyl(x,base,z,.42,h-base-.19,iron,{rt:.28,seg,tile:tile.plate,repeat:[1,3]})
     for(const y of [h-1.25,h-.55,h-.25])g.cyl(x,y,z,.39,.14,copper,{seg})
-    g.cyl(x,h-.12,z,.47,.12,brass,{seg})
+    g.cyl(x,h-.25,z,.44,.25,iron,{seg,rt:.11})
     stacks.push([x,h,z])
   }
   function wheel(name,x,y,z,r,side=false){
@@ -57,20 +59,30 @@ export function industrialModel(type,lite=false,lv=1){
     pivot('dry',0,.66,3.36,()=>m.box(0,0,0,.32,.21,.17,0xd15723,lit))
     pivot('wet',0,.406,0,()=>m.cyl(0,0,0,3.3,.016,0x544e49,{seg:8}))
     g.pipe(0,.49,3.58,0,.49,0,.16,brass)
-    g.cyl(0,4,0,.95,.47,copper,{seg:8})
+    g.cyl(0,4,0,.95,.47,copper,{seg:8,tile:tile.vent,repeat:[6,1]})
+    for(const y of [1,2.31,3.07,4.41])g.cyl(0,y,0,y>4?1.07:.64,.13,brass,{seg:8})
+    for(let i=0;i<6;i++)g.box(.545*Math.sin(i*1.0472),.98,.545*Math.cos(i*1.0472),.083,2.21,.083,iron)
+    for(let i=0;i<8;i++){
+      const x=Math.sin(i*Math.PI/4),z=Math.cos(i*Math.PI/4)
+      g.cyl(3*x,.88,3*z,.28,.14,brass,{seg:5})
+      if(!lite){
+        g.box(3*x,2.62,3*z,.38,.16,.38,iron)
+        g.box(2*x,.4,2*z,.22,.4,.26,iron)
+      }
+    }
     g.cyl(0,4.43,0,1.12,.66,red,{rt:.13,seg:8})
     g.cyl(0,5,0,.12,.4,brass)
-    pivot('sight_glass_core',0,1,0,()=>m.cyl(0,0,0,.51,2.31,water,lit))
+    pivot('sight_glass_core',0,1,0,()=>m.cyl(0,0,0,.51,2.31,0x1599bc,{glow:1.06}))
     pivot('atomizer_fan',0,2.58,0,()=>{
       for(let i=0;i<3;i++)m.box(0,0,0,3.35,.14,.29,brass,{ry:i*Math.PI/3})
     })
   }else{
-    g.box(0,0,0,7.14,base,6.18,stone)
+    g.box(0,0,0,7.14,base,6.18,stone,{repeat:[3,1]})
     for(const x of [-2.42,2.42]){
       if(store&&x<0)g.box(x,.29,2.71,2.12,.18,1.96,timber,{rx:.39})
       else for(let i=0;i<3;i++)g.box(x,0,3.49-i*.23,1.78,base*(i+1)/3,.38,stone)
     }
-    if(!lite&&type!=='generator')for(let i=-8;i<=8;i++)g.box(i*.4,base,0,.38,.07,6.08,i%3?timber:dark)
+    if(type!=='generator')g.box(0,base,0,7.03,.078,6.08,dark,{tile:tile.boards,repeat:[3,1]})
   }
   if(type==='generator'){
     const k=.65
@@ -101,38 +113,82 @@ export function industrialModel(type,lite=false,lv=1){
       }
     },true)
   }
-  if(saw||hunt||store||kitchen||salvage){
-    const top=store?3.8:3.2,w=store?6.2:saw?4.1:5.3
-    g.box(0,base,-2.5,w,top-base,.28,dark)
-    for(const s of [-1,1]){
-      for(const z of [-2.48,1.36]){
-        g.box(s*w/2,base,z,.28,top-base,.28,dark)
-        g.box(s*w/2,base,z,.42,.46,.42,iron)
-        g.box(s*w/2,top-.4,z,.39,.22,.39,brass)
-      }
-      g.box(0,top,-.54+s*1.19,w+.55,.19,2.68,copper,{rx:s*.34,layer:3})
-      if(!lite)for(let j=-4;j<=4;j++)g.box(j*w/8,top+.14,-.54+s*1.19,.12,.12,2.68,iron,{rx:s*.34})
-      g.box(0,top-.43,s*1.97-.54,w+.34,.27,.25,dark)
-    }
-    const crown=store&&lv>1?1.75:1.08
-    g.box(0,top+.34,-.56,w*.8,crown,1.34,iron)
-    g.box(0,top+.34+crown,-.56,w*.89,.19,1.76,copper)
-    pivot('lamps',0,top+.47,0,()=>{
-      for(let i=-2;i<=2;i++)m.box(i*w*.153,0,.127,w*.134,crown-.26,.08,0xffc266,lit)
-      for(const s of [-1,1])m.box(s*(w*.5-.44),-1.47,1.58,.25,.38,.25,0xffc266,lit)
-    })
-    if(!lite){
+  if(saw||hunt||store||kitchen||salvage||shop||factory){
+    const top=store?3.74:shop?3.54:3.19,w=store?6.08:saw||factory?4.06:shop||salvage?4.58:5.15
+    const rise=store?1.18:shop?1.3:1.02
+    const peak=top+rise,loft=store&&lv>1?.98:.56
+    const upperW=w*(store?.58:.52),high=peak+loft
+    const pane={tile:tile.window,glow:1.12},planks={tile:tile.boards}
+    // Front gable on the workshops, long side-opening freight shed on the dock.
+    function roof(y,width,rise,z,d,along=false){
+      const span=width*.5+.19,run=Math.hypot(span,rise),angle=Math.atan2(rise,span)
+      g.gable(0,y,z,d,rise,width,timber,{bare:true,z:!along,tile:tile.boards})
       for(const s of [-1,1]){
-        for(const z of [-2.41,1.43])g.box(s*(w/2-.45),top-1.05,z,.18,1.49,.19,timber,{rz:-s*.79})
-        g.box(s*w/2,base+.57,-.49,.23,.19,3.69,timber)
-        g.box(s*w/2,base+.74,-.4,.18,.93,2.81,copper,{layer:3})
-        g.box(s*w/2,top-.61,-.5,.27,.27,4.15,iron)
-        for(const z of [-2.6,2.63])g.box(s*3.22,base+.05,z,.29,.13,.29,brass)
-        for(const y of [top+.37,top+.28+crown])g.box(0,y,-.56,w*.83,.13,1.54,brass)
+        const x=s*span*.5
+        if(along){
+          g.box(0,y+rise*.5,z+x,d+.4,.126,run,copper,{rx:s*angle,tile:tile.roof,repeat:[2,1]})
+          for(const e of [-1,1])g.box(e*(d*.5+.13),y+rise*.5-.069,z+x,.16,.16,run,dark,{rx:s*angle})
+        }else{
+          g.box(x,y+rise*.5,z,run,.126,d+.46,copper,{rz:-s*angle,tile:tile.roof,turn:true,repeat:[2,1]})
+          for(const e of [-1,1])g.box(x,y+rise*.5-.069,z+e*(d*.5+.13),run,.16,.16,dark,{rz:-s*angle})
+        }
       }
-      for(let i=-3;i<=3;i++)g.box(i*w*.113,top+.41+crown,-.56,.13,.18,1.8,0x7a4a36)
+      g.box(0,y+rise+.04,z,along?d+.47:.19,.126,along?.19:d+.51,0x63595a)
     }
-    if(!store)chimney(saw?-2.66:-1.58,-1.82,hunt?6.3:saw?6.1:5.59)
+    g.box(0,base,-2.54,w,top-base,.22,timber,{...planks,repeat:[2,1]})
+    g.box(0,base+.75,-2.38,w*.74,1.17,.14,iron,{...pane,repeat:[3,1],glow:.57})
+    g.box(0,top-.27,1.39,w+.39,.31,.34,dark)
+    g.box(0,base+.12,-2.1,w-.26,.78,.6,timber,{tile:tile.crate,repeat:[5,1]})
+    for(const s of [-1,1]){
+      const X=s*w/2
+      g.box(X,base,-.88,.16,top-base,3.33,timber,{...planks,repeat:[2,1]})
+      g.box(X+s*.09,base+.73,-.9,.13,1.14,2.63,iron,{...pane,repeat:[2,1],glow:.68})
+      for(const z of [-2.48,1.36]){
+        g.box(X,base,z,.3,top-base,.3,dark)
+        g.box(X,base,z,.42,.46,.42,iron)
+        g.box(X,top-.4,z,.39,.31,.39,iron)
+        g.box(X-s*.46,top-1.18,z,.19,1.28,.19,timber,{rz:-s*.81})
+      }
+      g.box(X,top-.19,-.54,.33,.23,4.36,dark)
+      g.box(X,base+.56,-.55,.33,.16,4.11,dark)
+      if(!lite){
+        g.box(X,base+.67,-.9,.36,top-base-.79,.16,dark)
+        g.box(X,base+1.86,-.88,.36,.15,3.38,dark)
+        g.box(X-s*.4,top-.66,1.75,.29,.16,.29,iron)
+        g.box(X-s*.4,top-.99,1.75,.24,.33,.24,0xffae43,{glow:1.55,tile:tile.window})
+        g.box(X-s*.4,top-1.06,1.75,.29,.08,.29,brass)
+      }
+    }
+    if(store){
+      roof(top,4.16,rise,-.53,w+.12,true)
+      g.box(0,peak-.61,-.53,w*.87,.61+loft,1.91,dark,planks)
+      roof(high,1.96,.46,-.53,w*.9,true)
+      for(const s of [-1,1]){
+        g.box(0,peak-.34,-.53+s*.975,w*.81,loft+.22,.13,iron,{...pane,repeat:[4,1]})
+        g.box(s*w*.51,top-.38,-.54,.13,1.24,1.24,iron,{tile:tile.badge,sideOnly:true})
+        if(!lite)g.box(s*1.45,top+.48,.88,1.28,.14,.84,iron,{rx:.49,tile:tile.vent})
+      }
+    }else{
+      roof(top,w,rise,-.55,4.23)
+      g.box(0,peak-.58,-.72,upperW,.59+loft,3.7,dark,planks)
+      roof(high,upperW,.56,-.73,3.92)
+      for(const s of [-1,1]){
+        g.box(s*upperW*.5,peak-.32,-.72,.13,loft+.21,3.37,iron,{...pane,repeat:[3,1]})
+        g.box(s*upperW*.5,peak-.46,-.72,.24,.15,3.81,dark)
+        g.box(s*w*.21,top-.02,1.61,.18,.79,.15,timber,{rz:s*.73})
+      }
+      g.box(0,peak-.19,1.16,upperW-.31,loft+.09,.12,iron,{...pane,repeat:[2,1]})
+      g.box(0,top-.14,1.74,.92,.92,.14,iron,{tile:tile.badge,frontOnly:true})
+    }
+    if(!hunt&&!kitchen){
+      g.box(0,top-.39,2.04,w-.26,.11,1.31,copper,{rx:.26,tile:tile.roof,repeat:[2,1]})
+      g.box(0,top-.57,2.67,w-.22,.15,.15,dark)
+      if(!lite)for(const s of [-1,1])g.box(s*(w*.5-.21),top-1,1.97,.15,.17,1.48,timber,{rx:-.52})
+    }
+    pivot('lamps',0,top-.96,0,()=>{
+      for(const s of [-1,1])m.box(s*(w*.5-.4),0,1.75,.18,.25,.265,0xffbf4d,{glow:1.33})
+    })
+    if(!store)chimney(saw?-2.66:shop?1.67:-1.58,-1.82,hunt?6.3:saw?6.1:5.96)
     if(hunt||kitchen){
       if(hunt){
         chimney(1.58,-1.82,6.3)
@@ -140,18 +196,35 @@ export function industrialModel(type,lite=false,lv=1){
       }
       if(!lite){
         for(const x of [1.22,2.16]){
-          g.box(x,base+.09,2.6,.87,.65,.71,timber)
+          g.box(x,base+.09,2.6,.87,.65,.71,timber,{tile:tile.crate})
           for(const s of [-1,1])g.box(x+s*.28,base+.08,2.6,.1,.69,.75,iron)
         }
         g.box(-2.86,.53,1.32,.21,2.81,.22,dark)
         g.box(.45,2.05,2.27,3.83,.16,.16,iron)
       }
-      for(let i=-4;i<=4;i++){
-        g.box(.44+i*.62,2.88,2.12,.625,.14,1.89,i%2?red:cream,{rx:.27})
-        g.box(.44+i*.62,2.46,3.03,.625,.22,.13,i%2?red:cream)
+      for(const x of [-1.26,3.19]){
+        g.box(x,base,2.96,.14,2.35,.14,dark)
+        g.box(x,base,2.96,.26,.46,.26,iron)
       }
-      g.box(0,base,-.78,3.85,1.89,2.4,0x736a5e)
-      pivot('firebox',0,base+.4,.46,()=>m.box(0,0,0,2.62,.92,.14,hot,lit))
+      g.box(.97,2.9,1.78,4.68,.082,1.24,red,{rx:.43,tile:tile.awning,repeat:[2,1]})
+      g.box(.97,2.58,2.76,4.68,.081,.99,red,{rx:.152,tile:tile.awning,repeat:[2,1]})
+      g.box(.97,2.27,3.23,4.68,.28,.064,red,{tile:tile.awning,repeat:[2,1]})
+      g.cyl(-2.54,base,-.32,.56,2.28,iron,{seg,tile:tile.plate,repeat:[3,1]})
+      g.cyl(-2.54,base+2.22,-.32,.59,.39,iron,{rt:.23,seg})
+      for(const y of [.81,1.24,2.62])g.cyl(-2.54,y,-.32,.61,.128,brass,{seg})
+      g.box(-2.54,1.42,.24,.71,.71,.09,iron,{tile:tile.badge,frontOnly:true})
+      g.pipe(-2.54,base+2.58,-.32,-2.54,3.63,-.32,.12,iron,{seg:6})
+      g.pipe(-2.54,3.63,-.32,-1.58,3.63,-1.82,.12,iron,{seg:6})
+      for(const x of [-1.22,3.17]){
+        g.box(x,base+.48,2.94,1.08,.127,.16,timber)
+        g.box(x,base+1.08,2.94,1.08,.127,.16,timber)
+      }
+      if(!lite){
+        g.barrel(-1.22,base,1.88,.393,.97)
+        for(const x of [-.62,.61])g.box(x,high+.23,-.48,.52,.52,.63,iron,{tile:tile.vent})
+      }
+      g.box(0,base,-.78,3.85,1.89,2.4,0x736a5e,{tile:tile.brick})
+      pivot('firebox',0,base+.4,.46,()=>m.box(0,0,0,2.62,.92,.14,hot,{glow:1.21,tile:tile.window,repeat:[2,1]}))
       for(let i=-4;i<=4;i++)g.box(i*.33,base+.36,.59,.12,1.09,.14,iron)
       wheel('spit_wheel',-1.83,1.42,1.18,.6)
       g.box(-2.67,3.31,1.32,1.64,.21,.29,dark)
@@ -161,7 +234,49 @@ export function industrialModel(type,lite=false,lv=1){
       })
       for(let j=0;j<4;j++)pivot('meat'+j,j*.51,2.22,2.3,()=>m.cyl(0,-.77,0,.15,.78,red,{rt:.25,seg:6}))
     }
-    if(saw||salvage){
+    if(shop||factory||salvage){
+      // A line shaft drives the lathe or the breaker. The fabrication shop
+      // carries a much taller jacketed water reservoir and assembly gantry.
+      const X=factory?2.81:shop?2.89:2.76,R=factory?.7:.51,H=factory?4.51:2.87
+      g.cyl(X,base,-1.21,R,H,iron,{seg,tile:tile.plate,repeat:[3,2]})
+      g.cyl(X,base+H,-1.21,R,.36,iron,{rt:R*.57,seg})
+      for(const y of [base+.25,H*.53,H+.38])g.cyl(X,y,-1.21,R+.047,.14,brass,{seg})
+      g.box(X,1,-1.2+R,.67,.68,.09,iron,{tile:tile.badge,frontOnly:true})
+      g.pipe(X,H+.72,-1.21,X,H+1.12,-1.21,.16,iron,{seg:6})
+      g.pipe(X,H+1.12,-1.21,.49,H+1.12,-1.21,.16,iron,{seg:6})
+      if(factory){
+        g.cyl(X,1,.47,.63,2.53,0x145a7a,{seg})
+        for(const y of [.8,1.29,3.16,3.57])g.cyl(X,y,.47,.71,.16,brass,{seg})
+        g.cyl(X,3.67,.47,.65,.54,iron,{rt:.32,seg})
+        g.pipe(X,4,.47,X,4,-1.21,.15,iron)
+        for(let i=0;i<8;i++)g.box(X+.65*Math.sin(i*Math.PI/4),1.15,.47+.65*Math.cos(i*Math.PI/4),.09,2.2,.11,iron)
+        g.box(X,base,.42,1.44,.42,2.35,iron)
+        pivot('coolant',X,1.41,.47,()=>m.cyl(0,0,0,.646,1.76,0x18afd3,{seg,glow:1}))
+      }
+      g.box(0,base,.47,2.74,.78,1.18,iron,{tile:tile.vent})
+      g.box(0,base+.78,.47,2.89,.17,1.28,brass)
+      g.cyl(0,base+1.32,.58,.262,2.47,0xa4a7a1,{rz:half,seg})
+      g.box(-.86,base+.93,.58,.68,.89,.88,iron,{tile:tile.plate})
+      g.box(.96,base+.93,.58,.52,.66,.86,ochre)
+      wheel('drive_flywheel',-.85,base+1.32,1.13,.42)
+      if(!lite){
+        g.box(0,2.12,-2.23,3.8,.13,.25,iron)
+        for(let i=-4;i<=4;i++)g.box(i*.36,1.51,-2.09,.12,.69,.15,i%2?brass:iron)
+        for(const x of [-1.65,1.61]){
+          g.box(x,base+.09,1.54,.65,.71,.79,timber,{tile:tile.crate})
+          g.box(x,base+.78,1.54,.69,.12,.8,iron)
+        }
+        if(!factory)g.barrel(2.98,base,.32,.42,1.11)
+        for(const x of [-3.41,-2.69])g.box(x,base+.01,-.39,.16,1.92,.17,timber)
+        g.box(-2.78,2.52,-.45,1.71,.12,3.96,copper,{tile:tile.roof,turn:true,rz:.21})
+      }
+    }
+    if(saw){
+      g.pipe(-2.66,3.71,-1.82,-2.66,3.71,.51,.132,iron,{seg:6})
+      g.pipe(-2.66,3.71,.51,-2.66,1.07,.51,.132,iron,{seg:6})
+      g.box(-2.66,.48,-.24,.65,1.15,.81,iron,{tile:tile.vent})
+      g.box(-2.66,1.63,-.24,.65,.31,.81,ochre,{tile:tile.stripe})
+      for(let i=0;i<2;i++)g.cyl(2.72,3.83+i*.28,-1.64,.83,.124,iron,{seg})
       g.box(-.81,.69,1.04,4.89,.38,1.73,dark)
       for(let j=0;j<5;j++)g.cyl(-2.64,1.18,.45+j*.49,.14,1.63,iron,{rz:half,seg:6})
       wheel('drive_flywheel',1.26,1.57,1.86,.91)
@@ -177,7 +292,7 @@ export function industrialModel(type,lite=false,lv=1){
       }
       g.cyl(2.72,2.12,-1.64,.26,1.89,ochre,{rt:.83,seg})
       g.cyl(2.72,4,-1.64,.84,.43,brass,{rt:.19,seg})
-      g.box(2.87,2.47,1.22,1.54,.16,3.49,copper,{rz:-.24})
+      g.box(2.87,2.47,1.22,1.54,.16,3.49,copper,{rz:-.24,tile:tile.roof,turn:true})
     }
     if(store){
       chimney(-2.64,-2,6.2)
@@ -185,27 +300,41 @@ export function industrialModel(type,lite=false,lv=1){
         for(let j=-5;j<=5;j++)g.box(-2.42,.36+j*.065,2.68-j*.16,1.99,.082,.1,brass)
         for(let i=0;i<5;i++)g.box(0,1.06+i*.51,.14,5.46,.09,1.83,iron)
         for(const s of [-1,1]){
-          for(const y of [1.11,2.47])g.box(s*3.1,y,-.63,.19,1.23,3.51,timber)
-          for(let i=-3;i<=3;i++)g.box(s*3.23,1.06,i*.52-.56,.13,2.25,.13,dark)
-          g.box(s*2.52,1.91,3.04,.21,1.37,.25,iron)
+          g.box(s*2.81,base,2.66,.14,.87,.14,ochre)
+          g.box(s*2.81,base+.87,2.42,.14,.12,1.36,ochre)
+          g.box(s*2.81,base,2.04,.14,.87,.14,iron)
         }
         g.box(0,3.57,1.52,6.42,.16,.27,brass)
-        g.box(0,3.47,1.77,1.09,1.19,.12,0xffffff,{layer:8,uv01:true})
+      }
+      g.box(0,3.67,1.83,.92,.92,.13,iron,{tile:tile.badge,frontOnly:true})
+      g.cyl(2.68,base,-1.98,.63,4.57,iron,{seg,tile:tile.plate,repeat:[3,2]})
+      g.cyl(2.68,5.31,-1.98,.64,.35,iron,{seg,rt:.37})
+      for(const y of [4.64,5.18])g.cyl(2.68,y,-1.98,.68,.14,brass,{seg})
+      g.pipe(2.68,5.49,-1.98,1.3,5.49,-1.98,.136,iron)
+      g.pipe(1.3,5.49,-1.98,1.3,4.52,-1.98,.136,iron)
+      if(!lite){
+        g.barrel(2.39,base+.08,2.47,.38,.91)
+        for(const x of [-3.15,3.15]){
+          g.box(x,.21,-1.46,.51,.78,.58,iron,{tile:tile.vent})
+          g.pipe(x,1,-1.46,x,4.13,-1.46,.123,iron)
+          g.pipe(x,4.13,-1.46,x*.61,4.13,-1.46,.123,iron)
+        }
       }
       g.box(0,base+.03,-.11,5.6,.33,2.45,dark)
       for(const s of [-1,1])pivot(s<0?'sliding_door_l':'sliding_door_r',s*1.21,base,1.45,()=>{
         m.box(0,0,0,2.38,2.69,.18,ochre)
         m.box(0,1.25,.11,3.26,.19,.12,iron,{rz:s*.81})
-        m.box(0,.16,.12,2.34,.16,.1,iron)
+        m.box(0,.07,.22,2.34,.63,.092,iron,{tile:tile.stripe,repeat:[2,1]})
+        for(const i of [-1,1])m.box(i*1.12,0,.14,.13,2.68,.13,dark)
       })
       for(const [i,key] of ['wood','metal','food','coal','parts'].entries())for(let j=0;j<4;j++)
-        pivot(key+j,(i-2)*1.05,1.14+j*.51,.57,()=>m.box(0,0,0,.99,.47,.95,[timber,0x77777f,cream,iron,brass][i]))
-      wheel('steam_flywheel',0,3.81,1.95,.51)
+        pivot(key+j,(i-2)*1.05,1.14+j*.51,.57,()=>m.box(0,0,0,.99,.47,.95,[timber,0x77777f,cream,iron,brass][i],{tile:[tile.boards,tile.plate,tile.crate,tile.vent,tile.bronze][i]}))
+      wheel('steam_flywheel',-2.83,1.45,1.92,.41)
     }
   }
   if(blast){
-    g.cyl(-.55,base,-.81,1.79,4.42,0x736a5e,{rt:1.33,seg:lite?8:16})
-    g.cyl(-.55,4.67,-.81,1.35,1.68,iron,{seg})
+    g.cyl(-.55,base,-.81,1.79,4.42,0x736a5e,{rt:1.33,seg:lite?8:16,tile:tile.brick,repeat:[3,2]})
+    g.cyl(-.55,4.67,-.81,1.35,1.68,iron,{seg,tile:tile.plate,repeat:[5,1]})
     for(const [y,r] of [[.65,1.86],[2.77,1.68],[4.63,1.48],[5.92,1.48],[6.2,1.47]])
       g.cyl(-.55,y,-.81,r,.18,y===2.77?brass:copper,{seg})
     for(let i=0;i<8;i++){
@@ -225,7 +354,16 @@ export function industrialModel(type,lite=false,lv=1){
       for(let j=0;j<6;j++)g.box(-1.05+j*.42,1,2.46,.11,.12,1.01,iron)
       for(const x of [-3.14,-2.37])g.box(x,.54,.57,.16,2.49,.16,copper)
     }
-    g.cyl(2.49,base,-1.88,.89,4.38,iron,{seg})
+    g.cyl(2.49,base,-1.88,.85,4.38,iron,{seg,tile:tile.plate,repeat:[3,2]})
+    g.cyl(2.49,4.68,-1.88,.87,.39,iron,{seg,rt:.39})
+    for(let j=0;j<8;j++){
+      const a=j*Math.PI/4
+      g.box(2.49+.92*Math.sin(a),1.46,-1.88+.92*Math.cos(a),.095,2.4,.12,brass,{ry:a})
+    }
+    g.box(-.55,3.14,.71,1.22,1.23,.21,iron,{tile:tile.badge,frontOnly:true})
+    g.box(-.55,1.06,.94,2.14,1.47,.24,iron,{tile:tile.vent})
+    for(let i=-4;i<=4;i++)g.box(-.55+i*.215,1.18,1.15,.085,1.2,.14,iron)
+    for(const x of [-2.35,-.18])g.box(x,.51,2.97,.79,.34,.12,ochre,{tile:tile.stripe})
     g.cyl(-2.76,2.63,.57,.36,1.47,ochre,{rt:.94,seg:6})
     g.box(-2.76,base,.57,.54,2.35,.61,iron)
     g.pipe(-2.76,3.39,.57,-1.55,5.12,-.18,.39,dark,{seg:6})
@@ -236,19 +374,25 @@ export function industrialModel(type,lite=false,lv=1){
       m.box(-.43,.92,1.96,.31,1.02,.31,hot,lit)
       m.box(0,.92,2.18,2.26,.11,1.26,hot,lit)
       m.cyl(-.55,6.34,-.81,1.19,.06,hot,{seg,...lit})
-      m.box(2.49,.76,-.97,.37,3.44,.13,water,lit)
+      m.cyl(2.49,1.48,-1.88,.892,2.32,0x149ab9,{glow:1.12,seg})
+      m.box(-.55,1.18,1.076,1.92,1.15,.082,hot,{glow:1.64,tile:tile.window})
     })
     stacks.push([-.55,6.4,-.81])
   }
-  if(store||blast){
+  if(store||blast||shop||salvage){
     const x=blast?2.89:-2.96
-    g.cyl(x,base,2.26,.21,3.62,iron,{seg})
+    g.cyl(x,base,2.26,.21,4-base,iron,{seg})
+    for(const y of [base+.21,3.54])g.cyl(x,y,2.26,.29,.22,brass,{seg})
+    g.box(x,base,2.26,.55,.79,.56,iron,{tile:tile.vent})
     pivot('jib_boom',x,4,2.26,()=>{
       const sign=Math.sign(-x)
       m.box(sign*1.21,0,0,3.31,.29,.31,ochre)
       m.box(sign*1.04,-.46,0,2.15,.18,.2,brass,{rz:sign*.51})
       m.box(sign*2.62,-1.44,0,.12,1.45,.13,iron)
-      m.box(sign*2.62,-1.68,0,.35,.32,.29,ochre)
+      m.box(sign*2.62,-1.68,0,.35,.32,.29,ochre,{tile:tile.stripe})
+      m.box(sign*1.21,.29,0,3.38,.088,.33,iron)
+      m.box(sign*1.21,-.058,0,3.38,.077,.33,iron)
+      for(const dx of [0,2.62])m.box(sign*dx,-.123,0,.31,.51,.36,iron)
     })
   }
   if(saw||salvage||blast)for(let i=0;i<4;i++){
@@ -270,7 +414,9 @@ export function animateIndustry(body,model,mat,b){
   let previous=''
   return (S,t)=>{
     const type=b.type,r=recipes[type],stock=b.bins||{}
-    const on=type==='shade'?S.heat>.12&&misting(S,b):type==='hunter'?S.people.some(p=>p.drop===b.id&&p.pack?.cooking&&p.pack.game):
+    const on=type==='workshop'?!!(b.output&&!b.isolated&&b.steam!==false):
+      type==='fabrication'?!!(b.here&&S.frame&&!b.isolated&&b.steam!==false&&b.grid!==false&&S.res.coal&&S.res.water):
+      type==='shade'?S.heat>.12&&misting(S,b):type==='hunter'?S.people.some(p=>p.drop===b.id&&p.pack?.cooking&&p.pack.game):
       type==='warehouse'?!b.draining&&b.grid!==false&&Object.values(stock).some(n=>n>0):!!b.active
     body.userData.working=on&&!b.manual
     const input=(b.inBay?.[r?.raw]||0)/r?.size,output=(b.outBay||0)/r?.cap
@@ -291,7 +437,7 @@ export function animateIndustry(body,model,mat,b){
       else if(name==='crucible_arm')angles.x=.47*(1-Math.cos(phase))
       else if(name==='blower_piston')pos.y+=.37*Math.sin(phase*3)
       else if(name==='jib_boom')angles.y=.35*Math.sin(phase)
-      else if(name.startsWith('sliding'))pos.x*=on?1.95:1
+      else if(name.startsWith('sliding'))pos.x*=on?1.91:1
       else if(name==='hoist_pulley')angles.z=.17*Math.sin(phase*2)
       else if(name==='steam_flywheel')angles.z=0
       else if(name.startsWith('meat'))show=on||b.cooked>0&&Number(name.at(-1))===0
