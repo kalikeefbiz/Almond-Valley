@@ -1,3 +1,4 @@
+import {pumpOnline} from './supply.js'
 import {names,goods} from './book.js'
 import {roadDistance,plots,door} from './land.js'
 
@@ -53,6 +54,7 @@ function adjustBins(sim,k,delta,destination){
   for(let i=0;i<stores.length;i++){
     const b=stores[delta>0&&k!=='water'?stores.length-1-i:i]
     if(b?.bins?.[k]==null||!capacity(S,b,k)||(delta>0&&b.draining))continue
+    if(remaining>0&&b.type==='watertower'&&destination==null&&!pumpOnline(S,b))continue
     const amount=remaining>0?Math.min(remaining,available(S,b,k)):Math.max(remaining,-b.bins[k])
     b.bins[k]+=amount
     remaining-=amount
@@ -98,7 +100,7 @@ export function townCapacity(sim,k){
 export function drain(sim,id){
   const b=sim.byId(id)
   if(!id||!b||!isStore(b))return 'The main shed stays open'
-  if(!b.draining&&Object.values(b.yard||{}).some(n=>n>0))return 'Wait for processing to finish'
+  if(!b.draining&&Object.values({...b.legacyRaw,...b.rawDock}).some(n=>n>0))return 'Wait for processing to finish'
   if(!b.draining&&!isRelay(b))for(const k in b.bins){
     const cap=townCapacity(sim,k)-capacity(sim.S,b,k)
     if(sim.S.res[k]+(sim.inTransit[k]||0)>cap+1e-6)return 'Need more room elsewhere for '+goods[k].toLowerCase()

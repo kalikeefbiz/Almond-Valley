@@ -69,7 +69,7 @@ export function effects(scene,u) {
   const celebrate=lanterns(scene)
   const motes=Array.from({length:320},()=>[rnd()*110-55,rnd()*18,rnd()*110-55,rnd()])
   const trails=Array.from({length:28},()=>[rnd(),rnd()*6.28,rnd()])
-  return function animate(time,S,props,body,height){
+  return function animate(time,S,props,body,height,paths=[]){
     const day=u.day.value,noon=u.noon.value
     const lamp=(x,y,z,power=1)=>{
       const f=(1.13-noon*.95)*power
@@ -86,19 +86,49 @@ export function effects(scene,u) {
           w,grey,grey*.92,grey*.86,(.79-t*.79)*(swift?.91:.68))
       }
     }
+    for(const {id,tower,curve} of paths){
+      const b=S.buildings.find(b=>b.id===id)
+      if(!b||!(tower?b.filling:S.heat>.12&&misting(S,b)))continue
+      const n=Math.min(12,Math.ceil(curve.getLength()/6))
+      for(let i=0;i<n;i++){
+        const p=curve.getPoint((i/n+time*2.4/curve.getLength())%1)
+        light.put(p.x,p.y,p.z,.82,.16,.86,1,1.65)
+      }
+    }
     for(const p of props.lamps)lamp(p.x,p.y,p.z)
     for(const [id,b] of body){
       const p=plots[id]
       const x=p.x-Math.sin(p.a)*3.73,z=p.z-Math.cos(p.a)*3.73
-      lamp(x,2.33,z,.82)
+      if(b.userData.working!==false)lamp(x,2.33,z,.82)
+      if(b.userData.working){
+        const foundry=b.userData.type==='foundry'
+        for(const stack of b.userData.stacks)smoke(...stack,.64,foundry)
+        if(foundry||b.userData.type==='lumber')for(let i=0;i<8;i++){
+          const [seed,a]=trails[i],t=(time+seed)%1
+          const x=p.x-Math.sin(p.a)*2+t*Math.cos(a),z=p.z-Math.cos(p.a)*2+t*Math.sin(a)
+          if(foundry)light.put(x,1.3+t*2,z,.21,1,.31,.05,1-t)
+          else gas.put(x,1.55+t-t*t*1.9,z,.35,.94,.67,.24,.75*(1-t))
+        }
+      }
       if(b.userData.smoke)smoke(...b.userData.smoke,.64)
     }
     if(S.heat>.12&&wet(S))for(const arbor of S.buildings)if(arbor.progress==null&&misting(S,arbor)){
       const p=plots[arbor.id]
-      for(const [f,a,d] of trails){
-        const t=(time*.53+f)%1,r=2.+t*(2.+d)
-        gas.put(p.x+Math.sin(a)*r+t,2.38-1.9*t,p.z+Math.cos(a)*r,1.+t*2.3,.45,.89,1.,.43*(1.-t))
+      for(let i=0;i<8;i++)for(let j=0;j<3;j++){
+        const a=p.rot+i*Math.PI/4,t=(time*.53+j/3+trails[i][0])%1,r=2.96+t*.32
+        gas.put(p.x+Math.sin(a)*r+t*.28,2.78-2.35*t,p.z+Math.cos(a)*r,.63+t*1.84,.45,.89,1.,.55*(1.-t))
       }
+    }
+    for(const r of S.clickers)if(r.rig==='hauling'){
+      const x=Math.sin(r.face),z=Math.cos(r.face)
+      if(r.broken){
+        light.put(r.x+2*x,3,r.z+2*z,1.5,1,.1,.035,.9+.58*Math.sin(6*time))
+        continue
+      }
+      if(r.moving||r.acting)for(const s of [-1,1]){
+        smoke(r.x+s*1.12*z-2.44*x,4.14,r.z-s*1.12*x-2.44*z,r.pack?.32:.18)
+      }
+      if(day<.65)for(const d of [3.5,4.3,5.1])light.put(r.x+d*x,.33,r.z+d*z,d*.58,1,.62,.17,(1-day)*.34)
     }
     smoke(props.train.position.x+1.6,16.8,-62,1.1,true)
     if(S.machine.fuel!==0)smoke(-5.11,11.18,-4,.94)

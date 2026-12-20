@@ -1,6 +1,7 @@
+import {receiver,recipes} from './facilities.js'
 import {supply,cooling,pairing,sourceOptions,linked,served} from './siting.js'
 import {reach,haulTo,operations,lineStaffed} from './fields.js'
-import {basins,plots,sourceId,radial,TAU,route,door} from './land.js'
+import {basins,plots,sourceId,radial,TAU,route,door,dock} from './land.js'
 import {btn,icon,fmt,pc} from './widgets.js'
 import {shelterBeds} from './people.js'
 
@@ -40,13 +41,16 @@ export class Atlas {
     return action
   }
   draw(app){
-    const {camera,S,layer,c,place}=app,mode=app.page||app.modal()||app.clean?null:place?'plan':layer
+    const {camera,S,layer,c,place,page}=app
+    const focus=['field','building','bins'].includes(page?.name)?c.byId(page.id):null
+    const inspect=focus&&(focus.kind||focus.bins||recipes[focus.type]||['hunter','farm','workshop'].includes(focus.type))
+    const mode=app.modal()||app.clean?null:inspect?'inspect':page?null:place?'plan':layer
     const canvas=this.canvas,g=this.g,w=camera.w,h=camera.h
     if(!mode){
       canvas.hidden=true;this.hits=[];this.key=null
       return
     }
-    const key=[mode,S.time,S.revision,place?.id,place?.type,place?.chosen,w,h,...Object.values(camera.now).map(v=>v.toFixed(4)),camera.shift.toFixed(3)].join('/')
+    const key=[mode,focus?.id,focus?.store,S.time,S.revision,place?.id,place?.type,place?.chosen,w,h,...Object.values(camera.now).map(v=>v.toFixed(4)),camera.shift.toFixed(3)].join('/')
     if(this.key===key)return
     this.key=key
     canvas.hidden=false
@@ -65,7 +69,7 @@ export class Atlas {
         const pt=xy(points[i]);if(!i)g.moveTo(pt.x,pt.y);else g.lineTo(pt.x,pt.y)
       }
       if(fill){g.closePath();g.fillStyle=fill;g.fill()}
-      g.setLineDash(dash);g.strokeStyle=color;g.lineWidth=size;g.stroke();g.setLineDash([])
+      g.lineDashOffset=dash.length?-S.time*8:0;g.setLineDash(dash);g.strokeStyle=color;g.lineWidth=size;g.stroke();g.setLineDash([])
     }
     const zone=(p,r,color,fill)=>{
       const points=[]
@@ -126,8 +130,10 @@ export class Atlas {
       }
       return
     }
-    g.fillStyle=mode==='land'?'#22141720':'#100d18'+(S.hour<6||S.hour>19?'26':'74')
-    g.fillRect(0,0,w,h)
+    if(!inspect){
+      g.fillStyle=mode==='land'?'#22141720':'#100d18'+(S.hour<6||S.hour>19?'26':'74')
+      g.fillRect(0,0,w,h)
+    }
     if(mode==='trails'){
       // Nationwide view uses the very same camera and road survey, with
       // a heavy ink outline so traffic remains readable at phone scale.
@@ -169,18 +175,45 @@ export class Atlas {
         }
       }
     }
-    if(mode==='sites'){
-      for(const f of S.fields){
-        const to=haulTo(c,f),from=door(f.id)
-        const path=[from,...route(from,door(to))]
-        poly(path,'#110e11a8',5)
-        poly(path,brass,1.5,[5,4])
+    if(mode==='sites'||inspect){
+      const connected=new Set()
+      const freight=(from,to,color)=>{
+        if(!to||inspect&&from!==focus&&to!==focus)return
+        if(color===brass)connected.add(from.id)
+        const start=door(from.id),end=door(to.id)
+        const path=[dock(from,true),start,...route(start,end),dock(to)]
+        poly(path,'#110e11a8',5);poly(path,color,2,[5,4])
+        if(inspect){
+          const a=xy(path.at(-1)),b=xy(path.at(-2))
+          disk(a,5,color,'#271812',2)
+          const dir=Math.atan2(a.y-b.y,a.x-b.x)
+          g.beginPath()
+          for(const d of [-.6,.6]){
+            g.moveTo(a.x,a.y);g.lineTo(a.x-12*Math.cos(dir+d),a.y-12*Math.sin(dir+d))
+          }
+          g.strokeStyle=color;g.lineWidth=3;g.stroke()
+        }
       }
-      for(const b of c.relays){const w=b.wagon;if(w.path.length)poly([w,...w.path],mint,2.5,[4,3]);tag(w,'W',brass,'wagon:'+b.id,12)}
-      for(const store of [...c.stores,...c.relays])tag(plots[store.id],store.id?'S'+store.id:'H',mint,'bins:'+store.id,Math.max(dot,13))
+      for(const f of S.fields)freight(f,f.kind==='herd'?S.buildings.find(b=>b.fieldId===f.id):receiver(c,f.id,f.kind),brass)
+      for(const b of S.buildings){
+        if(b.type==='farm'&&b.progress==null)freight(b,receiver(c,b.id,'crops'),brass)
+        const key=recipes[b.type]?.key||(b.type==='hunter'?'food':b.type==='workshop'?'parts':null)
+        if(!key||!b.id||b.progress!=null)continue
+        freight(b,c.byId(haulTo(c,b,key)),mint)
+      }
+      for(const b of c.relays)if(!inspect||b===focus||b.wagon.drop===focus.id){
+        const w=b.wagon
+        if(w.path.length)poly([w,...w.path],w.pack?.raw?brass:mint,2.5,[4,3])
+        tag(w,'W',brass,'wagon:'+b.id,12)
+      }
+      if(!inspect)for(const store of [...c.stores,...c.relays])tag(plots[store.id],store.id?'S'+store.id:'H',mint,'bins:'+store.id,Math.max(dot,13))
       for(const a of [...S.people,...S.clickers])if(a.pack){
+        if(inspect&&![a.pack.site,a.pack.to,a.pack.lodge,a.pack.tank,a.drop].includes(focus.id)&&
+           a.task!=='unload'+focus.id&&!connected.has(a.pack.site))continue
         const q=xy(a,1)
-        disk(q,a.rig?6:4,a.pack.ready?mint:brass,'#271812')
+        const ink=a.pack.raw||a.pack.game?brass:mint
+        if(inspect&&a.path?.length)poly([a,...a.path],ink,2.5,[4,3])
+        disk(q,a.rig?6:4,ink,'#271812')
         this.hits.push({...q,r:14,action:(a.rig?'clicker:':'person:')+a.id})
       }
     }

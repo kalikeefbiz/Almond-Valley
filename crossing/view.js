@@ -1,3 +1,4 @@
+import {industrial,industrialModel,animateIndustry} from './industrialModels.js'
 import {GatheringProps} from './gatherings.js'
 import {wagonFleet} from './wagons.js'
 import {outerWorld} from './outlands.js'
@@ -6,6 +7,7 @@ import {routes,mistLines} from './landmarks.js'
 import {gestures,laborPose,equipment,distantCrew} from './crew.js'
 import {yard,worksites,canvasTent,wheelDesk,gameFence,scaffold,extras,lodge,headworks} from './structures.js'
 import {attachments,dress,operate} from './fleet.js'
+import {freightChassis,cargoBeds,attachBed} from './hauler.js'
 import {effects} from './air.js'
 import * as T from 'three'
 import {createHeartwell} from './heartwell/machine.js'
@@ -70,9 +72,9 @@ export class View {
     this.t=0;this.lastShadow=-1
   }
   reset(S){
-    for(const obj of this.buildings.values())obj.removeFromParent()
+    for(const obj of this.buildings.values()){obj.userData.release?.();obj.removeFromParent()}
     this.buildings.clear()
-    for(const f of this.fleet)f.root.removeFromParent()
+    for(const f of this.fleet){f.release?.();f.root.removeFromParent()}
     this.motion=new WeakMap()
     this.fleet=[]
     this.sync(S)
@@ -110,6 +112,8 @@ export class View {
     this.farPeople=distantCrew(this.scene,this.mat)
     this.network=routes(this.scene,this.mat)
     this.gear=attachments()
+    this.hauler=freightChassis()
+    this.beds=cargoBeds()
     this.tents=new T.InstancedMesh(canvasTent(),this.mat,44)
     this.tents.castShadow=this.tents.receiveShadow=true
     this.tents.frustumCulled=false;this.tents.count=0
@@ -126,10 +130,11 @@ export class View {
     this.sync(S)
   }
   asset(type,lv=1,id=1,cloth=null) {
-    const slug=type==='frontier'?type+lv+'-'+id%3+'-'+(cloth?.color??'plain'):type
+    const slug=industrial.includes(type)?type+lv+this.lite:type==='frontier'?type+lv+'-'+id%3+'-'+(cloth?.color??'plain'):type
     if(!this.models.has(slug)){
       let result
-      if(type==='intake')result={geo:this.plans?.sources[3]||headworks(3),material:this.mat,scale:1}
+      if(industrial.includes(type))result={...industrialModel(type,this.lite,lv),material:this.mat,scale:1}
+      else if(type==='intake')result={geo:this.plans?.sources[3]||headworks(3),material:this.mat,scale:1}
       else if(type==='frontier')result={geo:lodge(lv,id%3,cloth),material:this.mat,scale:1}
       else result=loadBuildingModel(type).then(m=>{
         const bb=m.geo.boundingBox.getSize(new T.Vector3())
@@ -147,6 +152,7 @@ export class View {
     for(const [id,body] of this.buildings){
       const b=S.buildings.find(b=>b.id===id)
       if(!b||body.userData.key!==this.signature(b,S)){
+        body.userData.release?.()
         body.removeFromParent()
         this.buildings.delete(id)
       }
@@ -169,13 +175,17 @@ export class View {
       if(b.progress!=null||S.jobs.some(j=>j.id===b.id&&j.kind==='upgrade')){
         const shore=body.userData.shore=new T.Mesh(this.plans.shore,this.mat);body.add(shore)
       }
-      this.asset(b.type,b.lv,b.id,b.suncloth).then(({geo,material,scale})=>{
+      this.asset(b.type,b.lv,b.id,b.suncloth).then(model=>{
+        const {geo,material,scale}=model
         if(!body.parent)return
         const m=new T.Mesh(geo,material)
         m.scale.setScalar(scale)
         m.receiveShadow=m.castShadow=true
         body.add(m)
-        if(b.progress==null&&!['intake','frontier','shade','watertower'].includes(b.type)){
+        if(industrial.includes(b.type)&&b.progress==null){
+          body.userData.animate=animateIndustry(body,model,this.mat,b)
+          body.userData.stacks=geo.userData.smoke.map(v=>body.localToWorld(new T.Vector3(...v)).toArray())
+        }else if(b.progress==null&&!['intake','frontier','shade','watertower'].includes(b.type)){
           if(!this.yards.has(b.type))this.yards.set(b.type,yard(b.type))
           const apron=new T.Mesh(this.yards.get(b.type),this.mat)
           apron.castShadow=apron.receiveShadow=true
@@ -186,11 +196,11 @@ export class View {
           fence.castShadow=fence.receiveShadow=true
           body.add(fence)
         }
-        if(b.lv>1&&b.type!=='frontier')body.add(new T.Mesh(this.plans.extra,this.mat))
+        if(b.lv>1&&b.type!=='frontier'&&!industrial.includes(b.type))body.add(new T.Mesh(this.plans.extra,this.mat))
         body.userData.built=m
         body.userData.scale=scale
         if(b.progress!=null)m.visible=b.progress>.86
-        else if(!['warehouse','farm','shade','intake','watertower'].includes(b.type)){
+        else if(!industrial.includes(b.type)&&!['warehouse','farm','shade','intake','watertower'].includes(b.type)){
           const v=geo.userData.smoke?.[0]||[0,geo.boundingBox.max.y*.97,0]
           body.userData.smoke=body.localToWorld(new T.Vector3(...v).multiplyScalar(scale)).toArray()
         }
@@ -309,9 +319,13 @@ export class View {
       h.frame.needsUpdate=true;h.lamp.needsUpdate=true
     }
     for (const [i,c] of S.clickers.entries()){
-      if(!this.fleet[i]){
-        const rig=this.fleet[i]=this.clicker.instantiate()
-        dress(rig,this.gear,this.mat)
+      const hauling=c.rig==='hauling',previous=this.fleet[i]
+      if(!previous||!!previous.hauler!==hauling){
+        previous?.release?.()
+        previous?.root.removeFromParent()
+        const rig=this.fleet[i]=hauling?this.hauler.instantiate(this.mat):this.clicker.instantiate()
+        if(!hauling)dress(rig,this.gear,this.mat)
+        attachBed(rig,this.beds,this.mat)
         rig.root.scale.setScalar(1.49)
         this.scene.add(rig.root)
       }
@@ -319,7 +333,7 @@ export class View {
       const pose=this.pose(c,dt,alpha,true)
       inst.root.visible=cam.inView(pose,5.5)
       if(!inst.root.visible)continue
-      operate(inst,c,this.t)
+      operate(inst,c,this.t,S.time+alpha*.25)
       this.kit.rig(pose)
       inst.root.position.set(pose.x,0,pose.z)
       inst.root.rotation.y=pose.face
@@ -384,6 +398,7 @@ export class View {
     train.visible=Math.abs(train.position.x)<148
     this.dressing.grove.count=Math.max(2,Math.floor(this.dressing.grove.instanceMatrix.count*Math.min(1,S.stocks.wood/310)))
     this.t+=dt
+    for(const body of this.buildings.values())body.userData.animate?.(S,this.t,dt)
     if(this.camera.follow)this.camera.tracking=this.motion.get(this.camera.follow)
     this.camera.update(dt)
     // A front-row roof can obscure most of the south apron. Only the
@@ -402,7 +417,7 @@ export class View {
     this.well.update(dt,S.machine)
     this.actors(S,dt,alpha)
     this.wagons.draw(this,S,dt,alpha)
-    this.effects(this.t,S,this.dressing,this.buildings,this.canvas.height)
+    this.effects(this.t,S,this.dressing,this.buildings,this.canvas.height,this.mist?.geometry.userData.paths)
     if(!this.lite&&this.t-this.lastShadow>(this.camera.now.r>95?.98:.32)){
       this.gpu.shadowMap.needsUpdate=true
       this.lastShadow=this.t

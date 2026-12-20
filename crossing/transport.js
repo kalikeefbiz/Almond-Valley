@@ -1,8 +1,9 @@
 import {door,move,plots,route,terrain} from './land.js'
 import {available,loadSize,chooseStore,storeName} from './stores.js'
-import {goods} from './book.js'
+import {receiver,receive,rawSlot,room} from './facilities.js'
+import {goods,types} from './book.js'
 
-export const wagonLimit=r=>r.paved?56:28
+export const wagonLimit=r=>r.grid&&r.integrity>0?56:28
 const located=(id,i)=>plots[id]?.far&&plots[id].zone===i
 const worksHere=(sim,p,i)=>located(sim.byId(p.post)?.fieldId??p.post,i)
 export function census(sim,i){
@@ -64,11 +65,24 @@ function travel(sim,w,id,dt){
 }
 function dispatch(sim,b,w,r){
   const S=sim.S,limit=wagonLimit(r)
+  for(const [raw,n] of Object.entries(b.rawDock||{})){
+    if(!n||raw==='wood'&&!r.grid)continue
+    const to=receiver(sim,b.id,raw,true)
+    if(!to)continue
+    const k=rawSlot(raw,to.id),size=Math.min(limit,n,room(to,raw)-(sim.inTransit[k]||0))
+    if(size<.0001)continue
+    w.pack={raw,key:raw==='scrap'?'metal':raw==='crops'?'food':raw,site:b.id,to:to.id,ready:true,n:size}
+    b.rawDock[raw]-=size
+    sim.inTransit[k]=(sim.inTransit[k]||0)+size
+    return
+  }
   // Rotate materials so a working mine cannot starve the other suppliers.
   const keys=Object.keys(b.bins)
+  const boiler=S.buildings.some(a=>a.type==='generator'&&plots[a.id].zone===plots[b.id].zone)
   for(let j=0;j<keys.length;j++){
     const index=(j+(w.next||0))%keys.length,key=keys[index]
-    const size=Math.min(limit,b.bins[key],sim.cap(key)-S.res[key]-(sim.inTransit[key]||0))
+    const reserve=boiler&&(key==='coal'||key==='wood'&&b.bins.coal<1)?24:0
+    const size=Math.min(limit,b.bins[key]-(b.draining?0:reserve),sim.cap(key)-S.res[key]-(sim.inTransit[key]||0))
     if(size<.0001)continue
     if(size<9&&!b.draining&&S.hour<17&&S.hour>=6&&S.res[key]>12)continue
     b.bins[key]-=size
@@ -95,14 +109,20 @@ export function transport(sim,dt){
       if(!w.pack){w.note=loadSize(b)>.01?'Waiting for a load or town space':'Waiting for cargo';continue}
     }
     const {key,n}=w.pack
-    const dest=chooseStore(sim,b,key),drop=sim.byId(dest)
-    w.note=Number(n.toFixed(1))+' '+goods[key].toLowerCase()+' to '+storeName(drop)
+    const raw=w.pack.raw
+    let dest=raw?w.pack.to:chooseStore(sim,b,key)
+    if(raw&&(!sim.byId(dest)||!room(sim.byId(dest),raw)))dest=w.pack.to=receiver(sim,b.id,raw,true)?.id
+    if(dest==null){w.note='Waiting for processor';continue}
+    const drop=sim.byId(dest)
+    if(raw==='wood'&&!r.grid){w.note='Waiting for Tow Rails';continue}
+    w.note=Number(n.toFixed(1))+' '+(raw?'raw '+raw+' to '+types[drop.type].name:goods[key].toLowerCase()+' to '+storeName(drop))
     if(!travel(sim,w,dest,dt))continue
-    if(available(S,drop,key)<.00001){w.note='Waiting for space at '+storeName(drop);continue}
-    const moved=sim.flow(key,n,dest)
+    if(!raw&&available(S,drop,key)<.00001){w.note='Waiting for space at '+storeName(drop);continue}
+    const moved=raw?receive(drop,raw,n):sim.flow(key,n,dest)
     w.shipped+=moved
     r.shipped=(r.shipped||0)+moved
-    sim.inTransit[key]-=moved
+    const ledger=raw?rawSlot(raw,dest):key
+    sim.inTransit[ledger]=Math.max(0,(sim.inTransit[ledger]||0)-moved)
     w.pack.n-=moved
     if(w.pack.n<.00001){
       if(!r.firstWagon){

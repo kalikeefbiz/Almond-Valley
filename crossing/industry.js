@@ -1,6 +1,6 @@
-import {running,stopReason} from './supply.js'
+import {running,stopReason,pumpOnline} from './supply.js'
 import {available} from './stores.js'
-import {operations,workFieldRig,bayCapacity,pipeFeeds} from './fields.js'
+import {workFieldRig,bayCapacity,pipeFeeds} from './fields.js'
 import {unload,depot,maintain,supplyLabel,lineEfficiency,jobFront,progressPoint} from './frontier.js'
 import {springId,clamp,route,door,move,radial,regions} from './land.js'
 import {parts,clicker,partLabel} from './projects.js'
@@ -115,6 +115,7 @@ export function works(sim,dt){
 
 export function utility(sim,dt) {
   const S=sim.S,hw=S.hw,lv=hw.lv
+  S.waterUse={}
   const well=sim.byId(0)
   const shuttered=S.policy.storm&&S.dust>.08
   const old=hw.clog||0
@@ -179,17 +180,31 @@ export function utility(sim,dt) {
   }
   // Always take renewable sources first, and leave the oldest reservoir alone
   // when full. The measured flows also drive the actual BHLab animation.
-  const want=Math.max(0,waterCap-S.res.water)*24/dt
-  const surface=Math.min(want,filtering,edge)
+  const queued=well.inBay?.spring||0
+  const want=well.steam===false?0:Math.max(0,Math.min(available(S,well,'water'),waterCap-S.res.water))/.95*24/dt
+  const hauled=Math.min(want,filtering,queued*24/dt)
+  if(hauled){
+    well.inBay.spring=Math.max(0,queued-hauled*dt/24)
+    hw.clog=Math.min(100,hw.clog+hauled*dt/24*.05)
+  }
+  const surface=Math.min(want-hauled,filtering-hauled,edge)
   for(const b of S.buildings)if(b.type==='intake'){
     b.delivery=edge?surface*b.flow/edge:0
     b.tank=Math.max(0,b.tank-b.delivery*dt/24)
   }
-  const drawn=Math.min(want-surface,filtering-surface,raw,hw.aq*24/dt)
+  const drawn=Math.min(want-hauled-surface,filtering-hauled-surface,raw,hw.aq*24/dt)
   hw.aq=Math.max(0,hw.aq-drawn*dt/24)
-  sim.flow('water',(drawn+surface)*dt/24)
+  sim.flow('water',.95*(drawn+surface+hauled)*dt/24,0)
+  for(const t of sim.stores)if(t.type==='watertower'){
+    t.filling=false
+    if(!pumpOnline(S,t)||t.draining)continue
+    const n=Math.min(available(S,t,'water'),Math.max(0,well.bins.water-S.people.length*.5),(t.steam?6:3)*dt)
+    t.filling=n>0
+    well.bins.water-=n;t.bins.water+=n
+  }
+  S.waterUse.Aquifer=drawn*.95;S.waterUse.Springs=(surface+hauled)*.95
   hw.drawn=drawn;hw.edge=surface;hw.recharge=recharge;hw.capacity=raw;hw.filter=filtering
-  well.output=(drawn+surface)/24
+  well.output=.95*(drawn+surface+hauled)/24
   S.machine={turA:turA*(.36+.64*load),turB:turB*(.36+.64*load),broken:hw.broken,cond:hw.cond,
     ext:drawn/52,pur:(drawn+surface)/72,pump:S.res.water>0?Math.min(1.5,pressure+.3):0,
     reserve:S.res.water/waterCap,fuel:feed,aquifer:hw.aq/hw.size,heat:S.heat,overdrive:over,lv,
@@ -203,26 +218,6 @@ function craft(sim,b,dt) {
   b.output=amount/dt
 }
 
-// Separate receiving aprons and powered lines. Raw inventory is reserved
-// against capacity but never enters a bin until its line finishes work.
-export function processYards(sim,dt){
-  const S=sim.S
-  for(const b of [...sim.stores,...sim.relays]){
-    if(!b.yard)continue
-    for(const [kind,n] of Object.entries(b.yard)){
-      const key=operations[kind]?.key||'food'
-      // Hand screens and a hand saw allow a cold boiler to be restarted.
-      const rate=running(S,b)?(kind==='crops'?14:9)*b.lv:kind==='wood'||kind==='coal'?1:0
-      const amount=Math.min(n,rate*dt)
-      if(!amount)continue
-      const done=b.wagon?Math.min(amount,available(S,b,key)):sim.flow(key,amount,b.id)
-      if(b.wagon)b.bins[key]+=done
-      b.yard[kind]-=done
-      sim.inTransit[key]-=done
-      if(b.yard[kind]<1e-8)delete b.yard[kind]
-    }
-  }
-}
 export function industry(sim,dt){
   const S=sim.S
   const studying=S.study
@@ -233,11 +228,13 @@ export function industry(sim,dt){
     const shift=dt*b.labor*(b.lv===1?1:1.4)
     b.output=0
     if(!shift||b.progress!=null)continue
-    if(b.type==='utility')service(sim,shift*.38)
+    if(b.type==='utility'&&!b.isolated)service(sim,shift*.38*(running(S,b)?1:.3))
     if(b.type==='school')school+=shift
-    if(b.type==='workshop'&&studying){science+=shift;continue}
-    if((b.type==='fabrication'||b.type==='workshop')&&stopReason(sim,b))continue
+    if(b.type==='workshop'&&studying){if(!stopReason(sim,b))science+=shift;continue}
+    if(b.type==='fabrication'&&stopReason(sim,b))continue
     if(b.type==='fabrication'&&S.frame){
+      if(S.res.water<.5*dt||S.res.coal<.2*dt)continue
+      sim.flow('water',-.5*dt);sim.flow('coal',-.2*dt)
       S.frame.done+=shift
       if(S.frame.done>=89){
         const p=door(b.id)
@@ -250,6 +247,11 @@ export function industry(sim,dt){
     let amount=Math.min(shift*def.rate/(def.crew*12),Math.max(0,bayCapacity(b)-(b.bay||0)))
     if(b.type==='workshop'){
       if(S.policy.fuel&&S.res.wood<=12)continue
+      const fault=stopReason(sim,b)
+      if(fault){
+        if(b.isolated||b.lv>1&&S.temp>=43&&!sim.shaded(b))continue
+        amount*=.3
+      }
       b.output=amount/dt
       craft(sim,b,dt)
       continue
@@ -262,6 +264,7 @@ export function industry(sim,dt){
       const floor=S.people.length*(S.policy.ration?.82:.18)
       amount=Math.min(amount,Math.max(0,S.res.water-floor)/wet)
       sim.flow('water',-amount*wet)
+      if(S.waterUse)S.waterUse.Farms=(S.waterUse.Farms||0)-amount*wet*24/dt
       if(sim.active('market'))S.gleanings=Math.min(Math.ceil(S.people.length*.5),(S.gleanings||0)+amount*.09)
       b.bay=(b.bay||0)+amount
     }
@@ -296,7 +299,9 @@ export function consume(sim,dt){
   const publicFood=-sim.flow('food',-eat)
   const meal=Math.min(1,(publicFood+sim.society.compact.feed(eat-publicFood))/eat)
   sim.flow('water',-wet*drink)
-  if(heat>.12&&S.res.water>n)sim.flow('water',-sim.arbors.length*3*step)
+  const beforeMist=S.res.water
+  if(heat>.12&&S.res.water>n)for(const a of sim.arbors)sim.flow('water',-Math.min(3*step,Math.max(0,S.res.water-n)),a.tower)
+  if(S.waterUse){S.waterUse.Drinking=-wet*drink/step;S.waterUse.Mist=(S.res.water-beforeMist)/step}
   if(drink<.99||meal<.99)S.lastShortage=S.time
   return {drink,meal}
 }

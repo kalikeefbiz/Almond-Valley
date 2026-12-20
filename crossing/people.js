@@ -1,6 +1,7 @@
 import {citizen,customs} from './society.js'
 import {outdoors,shiftCrew,restHour} from './compact.js'
 import {collectBin,loadSize,storeName} from './stores.js'
+import {recipes} from './facilities.js'
 import {operations,fieldOf,workSpot,shiftOpen,haulDue,destination,harvest,deliver,hasRoom,pickUp} from './fields.js'
 import {households} from '../src/bhweCommunity.js'
 import {evening,companionship,carried,loss,tablePosition} from './life.js'
@@ -10,7 +11,7 @@ import {sourceId,campSpot,door,radial,move,route,plots,range,clamp} from './land
 import {types,firstNames,lastNames} from './book.js'
 
 const origin='heart'
-const occupations={heartwell:'Well keeper',farm:'Grower',medical:'Medic',hunter:'Hunter',lumber:'Sawyer',mine:'Miner',
+const occupations={generator:'Tender',kitchen:'Cook',foundry:'Smelter',salvage:'Tinker',heartwell:'Well keeper',farm:'Grower',medical:'Medic',hunter:'Hunter',lumber:'Sawyer',mine:'Miner',
   utility:'Fitter',office:'Steward',market:'Cook',school:'Teacher',intake:'Pump tender',station:'Porter',
   workshop:'Engineer',fabrication:'Machinist',reclaim:'Filter worker'}
 export const role=p=>p.post==null?'Builder':p.role
@@ -36,15 +37,17 @@ export function arrive(sim,count,founders=false){
     }
     citizen(p)
     S.people.push(p)
+    sim.byPerson.set(p.id,p)
   }
 }
 
 export function initPeople(sim) {
+  sim.byPerson=new Map()
   sim.engine=new ValleyWorldEngine(100,4207)
   sim.roster=sim.engine.residents
   // BHWE uses truthy building IDs. Keep the Heartwell at plot zero in saved games.
   sim.world={
-    S:{},byId:id=>{const b=sim.byId(id===origin?0:id);return b?.type==='field'?{...b,type:operations[b.kind].works||'mine'}:b?.type==='intake'?{...b,type:'reclaim',name:'Intake'}:b},
+    S:{},byId:id=>{const b=sim.byId(id===origin?0:id);return b?.type==='field'?{...b,type:operations[b.kind].works||'mine'}:['foundry','salvage','generator','kitchen'].includes(b?.type)?{...b,type:b.type==='kitchen'?'market':'workshop'}:b?.type==='intake'?{...b,type:'reclaim',name:'Intake'}:b},
     bname:b=>b.name||nameOf(b),hour:()=>sim.S.hour,seasonName:()=>sim.S.season,
     sites:[]
   }
@@ -148,6 +151,11 @@ export function schedule(sim) {
   const crewNumber={}
   const work=S.jobs.slice(0,2)
   const closing=sim.stores.find(b=>b.draining&&loadSize(b)>.0001)
+  const millHands=new Set()
+  for(const b of S.buildings)if(recipes[b.type]&&b.id&&b.fieldId!=null&&(b.inBay?.[recipes[b.type].raw]||b.outBay)){
+    const crew=S.people.find(p=>p.post===b.id&&!p.sick&&!p.pack)
+    if(crew)millHands.add(crew.id)
+  }
   let porters=0,labor=0,campNumber=0
   for(const p of S.people){
     const bed=p.homeId==null?campNumber++:-1
@@ -192,6 +200,8 @@ export function schedule(sim) {
              (p.index+S.day)%3===0&&!plots[p.homeId]?.far&&S.dust<.2){
       target=c.quiet?p.homeId:0;activity='gathering';p.praying=true
       note=c.quiet?'Keeping the watch at home':'A quiet cup before the first whistle'
+    }else if(millHands.has(p.id)&&shiftOpen(S)){
+      target=p.post;activity='working';note='Processing at '+nameOf(sim.byId(target))
     }else if(field&&shiftOpen(S)){
       p.dig=field.id
       target=field.id
@@ -258,7 +268,7 @@ export function schedule(sim) {
 
 export function walk(sim,dt){
   const S=sim.S
-  for(const b of S.buildings){b.here=0;b.labor=0}
+  for(const b of S.buildings){b.here=0;b.labor=0;b.operators=0}
   for(const j of S.jobs){j.crew=0;j.rate=0}
   for(const p of S.people){
     const pace=(p.sick?11:21)*(1-S.dust*.46)
@@ -283,7 +293,9 @@ export function walk(sim,dt){
       p.face=plots[p.fence].a
     }else if(p.activity==='working'){
       const b=sim.byId(p.post)
-      if(!b||p.post!==p.targetId||fieldOf(sim,p.post))continue
+      if(!b||p.post!==p.targetId||b.type==='field')continue
+      b.operators++
+      if(recipes[b.type]&&b.id)pickUp(sim,p,b)
       if(b.type==='farm'||b.type==='workshop')pickUp(sim,p,b)
       p.face=plots[b.id].a
       if(!b.id)p.face=Math.atan2(-p.x,-p.z)
@@ -306,14 +318,14 @@ export function walk(sim,dt){
 
 export function needs(sim,dt,drink,meal){
   companionship(sim,dt)
-  const S=sim.S,h=S.heat
+  const S=sim.S,h=S.heat,arbors=sim.arbors
   const community=sim.online('market'),hour=S.hour
   const med=sim.active('medical')
   const relief=S.policy.rest&&h>.22
   for(const p of S.people){
     const home=sim.byId(p.homeId)
     const outside=!!p.task||p.activity==='hauling'||(p.activity==='working'&&outdoor.includes(sim.byId(p.post)?.type))
-    const shaded=sim.arbors.some(b=>range(plots[b.id],p)<=17)
+    const shaded=arbors.some(b=>range(plots[b.id],p)<=17)
     const risk=(1.23-.45*p.traits.heatCaution)*(p.index%7===0?1.25:1)
     let heat=h*(outside?20:10)*(shaded?.28:1)*(p.activity==='sheltering'?.22:1)
     heat*=(home?.lv===3?.28:home?.lv===2?.51:home?1:1.55)
@@ -344,6 +356,7 @@ export function needs(sim,dt,drink,meal){
     sim.log(p.name+' died. '+(drink<1?'The taps ran dry.':meal<1?'The pantry was empty.':'We couldn’t bring the fever down.'),'bad')
     loss(sim,p)
     S.people.splice(S.people.indexOf(p),1)
+    sim.byPerson.delete(p.id)
     sim.trust(-6)
     sim.dirty=true
   }

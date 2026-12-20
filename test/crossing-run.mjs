@@ -1,3 +1,4 @@
+import {types} from '../crossing/book.js'
 // An ordinary sequence of player orders. No writes to the economy or the clock.
 import {Crossing} from '../crossing/game.js'
 import {pathToFileURL} from 'node:url'
@@ -5,24 +6,24 @@ import {pathToFileURL} from 'node:url'
 export function play(until=110,trace=false,ridge=false) {
   const c=new Crossing(),s=c.S
   const orders=[
-    [1,'repair','turA'],[1,'slots',54,2],[2,'slots',53,1],[1,'build','farm',6],[1,'build','frontier',11],
-    [3,'build','medical',10],[5,'upgrade',2],[6,'upgrade',4],[7,'build','mine',8],
+    [1,'repair','turA'],[1,'build','foundry',25],[1,'slots',54,3],[1,'build','mine',20,53],[2,'build','kitchen',22],[2,'build','farm',6],[4,'build','frontier',11],
+    [3,'build','medical',10],[5,'upgrade',2],[6,'upgrade',4],[7,'build','station',28],[10,'build','salvage',23],
     [9,'upgrade',5],[10,'voyage',3],[11,'voyage',3],[12,'upgrade',6],
-    [14,'upgrade',11],[15,'build','utility',9],[16,'build','farm',1],
+    [14,'upgrade',11],[16,'build','kitchen',17],[15,'build','utility',9],[16,'build','farm',1],
     [18,'voyage',3],[18,'build','watertower',16],[19,'voyage',1],[20,'voyage',1],
     [22,'voyage',1],[22,'upgrade',15],[23,'build','school',24],
     [24,'upgrade',12],[25,'build','market',26],[27,'build','fabrication',29],
-    [29,'queueFrame'],[32,'build','station',28],[32,'upgrade',50],
+    [29,'queueFrame'],[32,'upgrade',50],
     [33,'build','reclaim',27],[35,'upgrade',44],[37,'build','office',33],
     [39,'upgrade',10],[42,'build','shade',40],[43,'upgrade',1],
     [45,'build','warehouse',34],[46,'build','watertower',30]
   ]
-  const research=['irrigation','insulation','service','survey','pipes','forestry','commons','rail','rigs','governor','reclaim','charter']
+  const research=['irrigation','insulation','winch','forestry','rail','service','survey','pipes','commons','rigs','governor','reclaim','charter']
   if(ridge){
     orders.splice(orders.findIndex(a=>a[0]===33),0,[32,'road',1,'cut'])
     orders.splice(orders.findIndex(a=>a[0]===37),0,[36,'road',1,'trail'])
     orders.splice(orders.findIndex(a=>a[0]===39),0,[38,'build','warehouse',81],[39,'build','frontier',82])
-    research.splice(research.indexOf('charter'),0,'winch')
+
     research.push('borer','mill','haulways','pumps')
   }
   const act=(k,...args)=>c[k](...args)
@@ -37,33 +38,45 @@ export function play(until=110,trace=false,ridge=false) {
       s.regions.map(r=>r.stage).join(''),s.council?'Council':'',orders[0]?.slice(1).join(' ')||'')
     lastDay=d
     if(!s.council){
-      if(d>=7&&s.stocks.herd<35)c.slots(14,0)
-      if(d>=6&&c.byId(54).slots)c.slots(54,0)
-      if(d>=8&&s.res.metal<60&&s.scrap>0)c.slots(57,2)
-      if(d>=9&&s.res.metal>170)c.slots(8,1)
-      if(d>=9&&s.res.metal<50&&c.byId(8))c.slots(8,3)
+      if(d>=3)c.slots(14,d<12&&s.stocks.herd>15?2:0)
+      if(d>=3&&d<10){c.slots(13,3);c.slots(54,2);c.slots(20,2)}
+      if(s.res.parts>=(d>70?24:12)&&!s.study)c.slots(3,0)
+      if(s.study||s.res.parts<(d>70?16:6))c.slots(3,3)
+      if(d>=10&&s.stocks.coal>0)c.slots(20,3)
+      if(s.scrap<=0)c.slots(23,0)
+      if(s.stocks.coal<=0){c.slots(25,0);c.slots(54,0)}
+      if(s.res.water<55&&d>15)c.policy('ration',true)
+      if(d>=10&&s.stocks.metal>0&&s.stocks.coal>0)c.slots(54,s.res.coal>6?3:1)
+
+      if(c.online('salvage')&&s.scrap>0)c.slots(57,2)
+
+
       if(s.res.wood>245)c.slots(13,2)
-      if(s.res.wood<110)c.slots(13,4)
+      if(d>=10&&s.res.wood<110)c.slots(13,4)
       if(s.clickers.length===3&&c.byId(29).slots)c.slots(29,0)
       if(s.clickers[2]?.rig==='master')act('fit',2,'agriculture',6)
       if(s.res.water<24&&d>2)c.policy('ration',true)
       if(s.res.water>60)c.policy('ration',false)
-      if(c.online('station'))c.contract(s.res.food>240&&s.res.metal<110?'iron':'scrap')
-      c.policy('gates',s.people.length>=(d<23?30:42))
-      if(s.unfilled>0&&s.res.metal>100)c.slots(8,0)
+      if(c.online('station'))c.contract(s.res.food>175&&s.res.metal<110?'iron':'scrap')
+      c.policy('gates',s.people.length>=(d<28?30:42))
       if(s.unfilled>0&&c.byId(24)?.slots)c.slots(24,0)
-      if(research.length&&!s.study&&(!s.jobs.length||d<2||d>9)){
+      if((s.res.parts>=9||d<9)&&(!s.tech.rail||c.byId(28))&&research.length&&!s.study&&(!s.jobs.length||d<2||d>9)){
         if(!act('study',research[0]))research.shift()
       }
       for(const a of [...orders]){
+        if(d>=11&&!c.byId(28)&&s.tech.rail&&a[1]!=='slots'&&a[3]!==28&&a[3]!==10)continue
+        if(d>17&&s.regions[3].stage<3&&!['voyage'].includes(a[1])&&![9,10,1,17,28].includes(a[3]))continue
         if(a[0]>d||s.jobs.length>=3)break
+        if(ridge&&d>31&&s.res.wood<24+(a[1]==='build'?types[a[2]].cost.wood||0:35))continue
         const issue=act(...a.slice(1))
         if(!issue)orders.splice(orders.indexOf(a),1)
       }
       if(ridge){
-        if(c.byId(81)?.wagon&&c.byId(89)&&c.byId(89).slots!==2)c.slots(89,2)
+        if(c.byId(81)?.wagon&&!c.byId(20).slots)c.slots(20,2)
+        if(d<94&&c.byId(81)?.wagon&&c.byId(89)&&c.byId(89).slots!==2)c.slots(89,2)
+        if(d>=94&&c.byId(89)?.slots)c.slots(89,0)
         if(c.byId(82)?.progress===null&&!s.regions[1].satellite)c.settle(1)
-        if(s.time>=48*24-2)break
+        if(s.time>=105*24-2)break
       }else if(c.online('office')&&s.people.length>=40&&s.day>50)c.delegate()
     }
     c.advance(6)

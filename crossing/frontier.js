@@ -1,4 +1,5 @@
 import {settlement} from './transport.js'
+import {receive,receiver} from './facilities.js'
 import {basins,terrain,regions,sourceId,clamp} from './land.js'
 
 // Materials beyond the rim are inaccessible to town industry until a real
@@ -56,11 +57,14 @@ export function freight(sim,thresh=104){
   return best
 }
 export function depot(sim,kind){
-  const open=type=>sim.S.buildings.find(b=>b.type===type&&b.progress==null)
-  return (open(kind==='metal'?'mine':'lumber')||open('warehouse'))?.id||0
+  // Legacy loads can wait at the Heartwell, but only a matching processor
+  // can receive them. Never put delivered ore or logs back into a deposit.
+  return receiver(sim,0,kind,true)?.id??0
 }
 export function collect(sim,actor,job,size){
   const r=sim.S.regions[job.zone]
+  if(actor.load||actor.pack||!(size>0))return
+  if(job.key==='wood'&&!['master','hauling'].includes(actor.rig))return
   if(!r.integrity||!r.cache[job.key])return
   const n=Math.min(r.cache[job.key],size)
   r.cache[job.key]-=n
@@ -68,13 +72,16 @@ export function collect(sim,actor,job,size){
 }
 export function unload(sim,actor){
   const {key,n,zone}=actor.load,r=sim.S.regions[zone]
-  sim.S.stocks[key]+=n
-  r.delivered=(r.delivered||0)+n
+  if(key==='wood'&&!['master','hauling'].includes(actor.rig))return
+  const amount=receive(sim.byId(depot(sim,key)),key,n)
+  if(!amount)return
+  r.delivered=(r.delivered||0)+amount
+  actor.load.n-=amount
   if(!r.firstLoad){
     r.firstLoad=true
     sim.log('First load from '+regions[zone].name+' reached town.','good',sourceId(zone))
   }
-  actor.load=null
+  if(actor.load.n<1e-7)actor.load=null
 }
 export function supplyLabel(cargo) {
   return cargo.n+' '+(cargo.key==='wood'?'logs':'ore')+' from '+regions[cargo.zone].name

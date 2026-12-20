@@ -194,15 +194,22 @@ function condenser(f, id) {
   for (let y of [0.161, 1.159, 1.339]) flange(a.at(0, y, 0), 0.251);
   a.around(5, 0.261, (g) => g.can("brass", 0, 0.688, 0, 0.018, 1.016), 0.5);
 }
+// Shared geometry of the paired steam vessels. Plot-scale renderers can
+// supply a single-buffer builder to omit the catwalk's individual fittings.
 export function boilers(f, solo) {
-  const deckY = 1.944;
+  const deckY = 1.944, offset = 1.475, radius = 1.27, shell = 2.444, cap = 1.004;
+  if (f.compact) {
+    f.deck(8.08, 3.896, deckY);
+    for (const side of [-1, 1]) f.boiler(side * offset, deckY, -0.162, radius, shell, cap);
+    return;
+  }
   platform(f, 8.08, 3.896, deckY, solo);
   let cat = f.at(0, deckY, 0);
   rail(cat.at(0, 0, -1.869, PI), 7.904);
   rail(cat.at(0, 0, 1.898), 4.065, 0.461);
   for (let s of [-1, 1]) {
-    let g = cat.at(s * 1.475, 0, -0.162);
-    vessel(g, 1.27, 2.444, 1.004);
+    let g = cat.at(s * offset, 0, -0.162);
+    vessel(g, radius, shell, cap);
     stack(g);
     firebox(g);
     g.pipe("copper", 0.084, [

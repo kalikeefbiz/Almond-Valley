@@ -1,3 +1,4 @@
+import {industrial} from './industrialModels.js'
 import {defineConfig} from 'vite'
 import {resolve} from 'node:path'
 import {cpSync} from 'node:fs'
@@ -24,7 +25,7 @@ export default defineConfig({
       })
     },
     writeBundle() {
-      const used=Object.keys(types).filter(k=>types[k].group&&k!=='frontier')
+      const used=Object.keys(types).filter(k=>types[k].group&&k!=='frontier'&&!industrial.includes(k))
       for(const k of [...used,'master_clicker'])cpSync('public/models/'+k+'.glb','crossing/dist/models/'+k+'.glb')
       cpSync('public/models/settlers','crossing/dist/models/settlers',{recursive:true})
     }

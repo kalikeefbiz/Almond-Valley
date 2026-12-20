@@ -21,6 +21,8 @@ function runTo(c,day,hour){
 function longShift(day=2,hour=7){
   const c=new Crossing()
   c.repair('turA');c.build('farm',6);c.build('frontier',11)
+  // Supply these labor disputes independently of the new kitchen shift.
+  c.grant('food',120)
   c.policy('long',true)
   runTo(c,day,hour)
   return c
@@ -47,22 +49,34 @@ test('Devotion grows out of real exposure. Only those who reached the apron keep
 })
 
 test('Prosperity creates a circle, an actual supper bill, a new friendship network and permanent shade',()=>{
-  const c=play(2),q=c.S.society
-  runTo(c,3,21)
+  const c=play(4),q=c.S.society
+  runTo(c,5,21)
   const m=q.meeting
   assert.equal(m.kind,'dance')
   assert.equal(new Set(m.seats.map(p=>p.x+','+p.z)).size,m.seats.length)
-  runTo(c,3,22.5)
-  assert.equal(q.customs.dance.first,3)
+  runTo(c,5,22.5)
+  assert.equal(q.customs.dance.first,5)
   const leader=c.person(m.lead)
   assert(leader.led&&Object.keys(leader.bonds).length>=3)
-  const d=play(4)
-  runTo(d,5,22.25)
+  // Hold a surplus through the next cool evenings, with room for guests.
+  const d=resume(c)
+  d.grant('food',180);d.grant('water',120)
+  d.policy('gates',true)
+  for(let day=6;day<=24;day++){
+    runTo(d,day,22.25)
+    if(d.S.society.meeting?.kind==='supper')break
+  }
+  assert.equal(d.S.society.meeting?.kind,'supper')
   const food=d.S.res.food
   d.step()
   near(food-d.S.res.food,Math.ceil(d.S.society.customs.supper.guests/2)+d.S.people.length/96)
   near(bins(d),d.S.res.food)
-  const mature=play(16)
+  const mature=resume(d)
+  mature.grant('wood',200)
+  for(let day=mature.S.day+1;day<=36&&!mature.S.society.customs.sewing;day++){
+    mature.grant('food',40);mature.grant('water',40)
+    runTo(mature,day,23)
+  }
   const home=mature.S.buildings.find(b=>b.suncloth)
   assert(home&&mature.S.society.customs.sewing)
   assert.deepEqual(resume(mature).byId(home.id).suncloth,home.suncloth)
@@ -164,7 +178,7 @@ test('Prevention and reconciliation leave room for a valley without independent 
   assert(!c.S.society.table&&!c.S.society.issue)
   assert(!c.S.people.some(p=>p.assemblies))
   const d=longShift(6,9)
-  d.policy('long',false)
+  d.policy('long',false);d.policy('rest',true)
   runTo(d,12,12)
   assert(!d.S.society.table)
   near(d.S.res.food,bins(d))
@@ -208,7 +222,12 @@ test('A pre-society Crossing save keeps every resident, freight assignment, reso
 
 test('Paid Commons guests use separate places and never pay for the same food twice',()=>{
   const c=play(35),s=c.S
-  runTo(c,36,21.25)
+  s.tech.commons=true
+  c.grant('wood',54);c.grant('parts',3);c.grant('metal',12)
+  assert.equal(c.build('market',26),'')
+  runTo(c,38,10)
+  if(s.supper<s.time||s.supper==null)assert.equal(c.supper(),'')
+  runTo(c,38,21.25)
   const m=s.society.meeting
   assert(m?.paid&&m.kind==='supper'&&m.seats.length>20)
   assert.equal(new Set(m.seats.map(a=>a.id)).size,m.seats.length)
@@ -222,8 +241,8 @@ test('Paid Commons guests use separate places and never pay for the same food tw
 })
 
 test('Keepers pay from parts above the repair reserve. The Open Cup has to reach a patient',()=>{
-  const c=play(5),s=c.S
-  runTo(c,6,22.25)
+  const c=play(35),s=c.S
+  runTo(c,36,22.25)
   const m=s.society.meeting
   const patient=s.people.find(p=>p.homeId!=null&&!m.seats.some(a=>a.id===p.id))
   patient.health=42;patient.sick=true;c.dirty=true
@@ -240,7 +259,7 @@ test('Keepers pay from parts above the repair reserve. The Open Cup has to reach
   assert(courier&&courier.cup.patient===patient.id&&courier.activity==='visiting')
   assert(water>s.res.water&&patient.health<43)
   const copy=resume(c)
-  for(const sim of [c,copy])runTo(sim,7,2.75)
+  for(const sim of [c,copy])runTo(sim,37,2.75)
   assert(patient.health>43)
   assert(!courier.cup&&courier.bonds[patient.id])
   assert.deepEqual(copy.S.people,s.people)

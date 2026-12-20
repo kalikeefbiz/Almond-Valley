@@ -37,7 +37,7 @@ export class HUD{
        ${tile('in','plus','Zoom in','zoom')}${tile('out','minus','Zoom out','zoom')}
       </div>
       <div id="dispatch"></div>
-      <nav id="controls" class="plate">${modes.map(([key,label])=>btn(key,(key==='well'?'<span class="badge">'+icon(key)+'</span>':icon(key))+'<span>'+label+'</span>','command')).join('')}</nav>
+      <nav id="controls" class="plate">${modes.map(([key,label])=>btn(key,(key==='well'?'<span class="badge">'+icon(key)+'<small id="torque"></small></span>':icon(key))+'<span>'+label+'</span>','command')).join('')}</nav>
       <aside id="panel" hidden></aside>
       <aside id="placement" hidden></aside>
       <div id="veil" hidden><div id="dialog" role="dialog" aria-modal="true"></div></div>
@@ -87,6 +87,10 @@ export class HUD{
     put('weather','<span class="narrowClock">'+time(S.hour)+' &nbsp;·</span>'+icon(S.dust>.08||dustIn<=24?'dust':'sun')+'<strong class="'+(S.temp>39?'hot':'')+'">'+Math.round(S.temp)+'°C</strong>'+
       (S.dust>.08?(S.hw.shuttered?'Shutters closed':'Dust storm'):dustIn<=24?'Dust in '+dustIn+'h':hot?'Double Noon · '+Math.ceil(30-c.doy())+'d left':'Double Noon in '+until+'d'))
     put('fleetCount',String(S.clickers.length))
+    const power=S.power
+    put('torque',power.used+'/'+power.cap+' <b class="'+(power.gridOk?'gold':'bad')+'">⚡</b>')
+    el('torque').classList.toggle('bad',power.demand>power.cap)
+    el('torque').closest('button').setAttribute('aria-label','Heartwell. Steam '+power.used+' of '+power.cap+'. Grid '+power.gridUsed+' of '+power.gridCap)
     const tracked=!p&&app.camera.follow
     const o=tracked?(tracked.home!=null?
       {act:'bins:'+tracked.home,key:'case',title:'Wagon · Store '+tracked.home,note:tracked.note,label:fmt(tracked.shipped)+' delivered'}:tracked.name?
@@ -145,7 +149,7 @@ export class HUD{
     if(place){
       for(const p of plots){
         if(!openPlot(S,p)||c.byId(p.id)||(place.area!=null?(!p.far||p.zone!==place.area):p.far))continue
-        const issue=pairing(S,place.type,p.id,place.chosen).issue||p.far&&place.type==='watertower'&&S.regions[p.zone].stage<3
+        const issue=pairing(S,place.type,p.id,place.chosen).issue||place.type==='generator'&&!p.far
         if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,issue?'close':'plus','',issue?'unsuited':'build')
       }
     }else if(!page&&this.app.layer){
@@ -158,7 +162,26 @@ export class HUD{
             r.stage?terrain[i].name:regions[i].name,r.integrity<=0?'danger':r.pass>=2?'source':'deposit')
         }
       }
-      if(this.app.layer==='sites')sites()
+      if(this.app.layer==='sites'){
+        sites()
+        const pinsByReason={'Bay full':'case','No input':'wood','No crew':'people','No torque':'wrench','No grid':'rail','No water':'water','No fuel':'coal'}
+        for(const b of S.buildings){
+          const p=plots[b.id],r=p.far&&S.regions[p.zone]
+          const reason=r&&r.integrity<=0?'Bridge out':b.reason
+          const ico=reason==='Bridge out'?'alert':pinsByReason[reason]
+          if(!ico||b.progress!=null)continue
+          let fix='building:'+b.id
+          if(reason==='Bridge out')fix='region:'+p.zone
+          if(reason==='No torque'||reason==='No grid')fix=r?'basin:'+p.zone:'well:Supply'
+          if(reason==='Bay full')fix='frontier:Stores'
+          if(reason==='No input'){
+            const src=S.fields.find(f=>f.id===b.fieldId||b.type==='foundry'&&f.kind==='metal'||b.type==='salvage'&&f.kind==='scrap')
+            if(src)fix='field:'+src.id
+            else if(b.type==='kitchen'||b.type==='market')fix='plan:farm'
+          }
+          add('fault'+b.id,p,6.4,fix,ico,reason,reason==='Bridge out'?'danger':'work')
+        }
+      }
       if(water||this.app.layer==='land'){
         for(const [i,r] of S.regions.entries()){
           const id=sourceId(i),j=S.jobs.find(j=>j.id===id),b=c.byId(id)

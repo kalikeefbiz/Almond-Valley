@@ -20,9 +20,13 @@ export function connectArbors(S){
   }
 }
 export const wet=S=>S.res.water>S.people.length
-export const misting=(S,b)=>wet(S)&&running(S,b)&&b.tower!=null&&!S.buildings.find(t=>t.id===b.tower)?.isolated
+export const misting=(S,b)=>wet(S)&&running(S,b)&&b.tower!=null&&S.buildings.some(t=>t.id===b.tower&&!t.isolated&&t.bins?.water>0)
 export function served(S,id){
-  return [...S.buildings,...S.fields].filter(b=>b.id!==id&&b.fieldId==null&&(types[b.type].crew||b.type==='frontier')&&gap(id,b.id)<=cooling)
+  return [...S.buildings,...S.fields].filter(b=>b.id!==id&&b.progress==null&&(types[b.type].crew||b.type==='frontier')&&gap(id,b.id)<=cooling)
+}
+export function servedCount(S,id){
+  const sites=served(S,id),homes=sites.filter(b=>b.type==='frontier').length
+  return {homes,work:sites.length-homes,sites}
 }
 export const siteNames={mine:'coal or iron',hunter:'game',lumber:'timber'}
 export const linked=type=>type==='shade'||worksAt(type)

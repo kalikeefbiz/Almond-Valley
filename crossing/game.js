@@ -10,7 +10,9 @@ import {plots,regions,starting,range,clamp} from './land.js'
 import {types,names,studies} from './book.js'
 import {campaigns,structure,clicker} from './projects.js'
 import {arrive,initPeople,schedule,walk,needs,staff} from './people.js'
-import {processYards,utility,industry,consume,works} from './industry.js'
+import {distribute} from './supply.js'
+import {processFacilities,migrate,recipes} from './facilities.js'
+import {utility,industry,consume,works} from './industry.js'
 import {weather} from './weather.js'
 import {train,daybreak,checks,verdict} from './seasons.js'
 
@@ -28,7 +30,7 @@ export class Crossing {
       schema:1,time:6.25,...weather(6.25/24),serial:0,order:0,revision:0,
       people:[],buildings:starting.map(([type,id])=>structure(type,id)),jobs:[],
       clickers:[clicker(0,4,15)],history:[],memorial:[],log:[],
-      res:{water:18,food:78,wood:106,metal:40,parts:10},net:{},yesterday:{},
+      res:{water:18,food:78,wood:106,metal:40,parts:14},net:{},yesterday:{},
       stocks:{wood:325,metal:386,herd:143},scrap:74,
       hw:{aq:1960,size:2090,steam:1.25,cond:{turA:0,turB:69},broken:{turA:true},
         lv:{pool:1,ext:1,tur:1,pur:1},overdrive:false},
@@ -49,9 +51,13 @@ export class Crossing {
         fleet.push({...clicker(fleet.length,-5,16),rig:'hauling',note:'Waiting for logs'})
       this.S.freightVersion=1
     }
+    for(const p of this.S.people)this.byPerson.set(p.id,p)
     initFields(this.S)
     this.index()
     const S=this.S
+    migrate(this)
+    if(!saved)this.byId(13).inBay={wood:12}
+    distribute(this)
     for(const r of S.regions)if(r.stage>=2)r.integrity??=100
     const lines=S.buildings.filter(b=>b.type==='intake')
     const supply=lines.reduce((v,b)=>v+(b.flow||0),0)
@@ -73,13 +79,14 @@ export class Crossing {
   index(){
     linkCamps(this.S)
     this.posts=[...this.S.buildings,...this.S.fields]
+    this.receivers=this.S.buildings.filter(b=>recipes[b.type]||b.type==='warehouse')
     this.byPlot=new Map(this.posts.map(b=>[b.id,b]))
     indexStores(this)
     connectArbors(this.S)
     this.connected=this.S.buildings.filter(b=>b.type==='shade'&&b.progress==null&&b.tower!=null)
   }
   byId(id){return this.byPlot.get(id)}
-  person(id){return this.S.people.find(p=>p.id===id)}
+  person(id){return this.byPerson.get(id)}
   plot(id){return plots[id]}
   doy(){return (this.S.time/24+15)%YEAR}
   count(type){return this.S.buildings.filter(b=>b.type===type&&b.progress==null).length}
@@ -87,7 +94,7 @@ export class Crossing {
   active(type){return this.S.buildings.some(b=>b.type===type&&b.here>0)}
   onDuty(type){return this.S.buildings.reduce((a,b)=>b.type===type?a+b.labor/(types[type].crew||1):a,0)}
   get arbors(){return this.connected.filter(b=>misting(this.S,b))}
-  shaded(b){return this.arbors.some(a=>range(plots[a.id],plots[b.id])<=cooling)}
+  shaded(b){return this.connected.some(a=>range(plots[a.id],plots[b.id])<=cooling&&misting(this.S,a))}
   cap(k){return townCapacity(this,k)}
   settle(zone){
     const issue=settle(this,zone)
@@ -183,12 +190,13 @@ export class Crossing {
     this.society.before()
     if(this.dirty||hour%.5===0){schedule(this);this.dirty=false}
     beginHarvest(this)
-    stepMachines(this,STEP)
-    processYards(this,STEP)
     walk(this,STEP)
     transport(this,STEP)
     works(this,STEP)
+    distribute(this,STEP)
+    stepMachines(this,STEP)
     utility(this,STEP)
+    processFacilities(this,STEP)
     const {drink,meal}=consume(this,STEP)
     industry(this,STEP)
     if(hour===7||hour===16)initiatives(this)

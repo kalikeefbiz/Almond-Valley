@@ -6,12 +6,12 @@ import {Crossing} from '../crossing/game.js'
 import {arrive,schedule} from '../crossing/people.js'
 import {play} from '../test/crossing-run.mjs'
 
-const c=play(43,false,true)
+const c=play(35,false,true)
 while(c.S.hour<21.5){
   assert(!c.stopped())
   c.step()
 }
-assert.equal(c.S.day,44)
+assert.equal(c.S.day,36)
 assert.equal(c.S.society.meeting?.kind,'vigil')
 const original=c.serialize()
 const percentile=(values,p)=>+values.sort((a,b)=>a-b)[Math.floor((values.length-1)*p)].toFixed(3)

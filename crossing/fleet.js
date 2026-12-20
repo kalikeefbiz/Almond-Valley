@@ -7,13 +7,6 @@ import {G,PAL as P} from '../src/models.js'
 export function attachments(){
   const result={}
   let g=new G()
-  for(let i=0;i<3;i++){
-    g.cyl(.0,1.37+i*.24,-.27,.142,1.76,P.timber,{rx:Math.PI/2})
-    for(const x of [-.28,.28])g.cyl(x,1.34+i*.24,-.26,.143,1.71,P.timberD,{rx:Math.PI/2})
-  }
-  for(const z of [-.77,.24])g.hazard(0,1.4,z,1,.086,.09)
-  result.logs=g.done()
-  g=new G()
   g.box(0,1.43,-.17,1.2,.79,1.57,P.alloy)
   for(const x of [-.61,.61])for(const z of [-.61,.41])g.box(x,1.48,z,.09,.81,.1,P.yellow)
   g.hazard(0,1.73,.68,1.22,.2,.07)
@@ -81,13 +74,6 @@ export function attachments(){
   g.cyl(0,0,0,.18,.062,P.alloy,{rx:Math.PI*.5,seg:14})
   for(let i=0;i<4;i++)g.box(0,-.03,.045,.36,.064,.054,P.yellow,{rz:i*Math.PI/4})
   result.spool=g.done()
-  g=new G()
-  for(const x of [-.66,.66])for(const z of [-.84,.55]){
-    g.box(x,1.31,z,.08,.94,.081,P.yellow)
-    g.box(x,2.21,z,.094,.067,.094,P.iron)
-  }
-  g.box(0,1.32,-.116,1.35,.147,1.71,P.timber)
-  result.hauling=g.done()
   return result
 }
 export function dress(inst,geo,material) {
@@ -101,18 +87,20 @@ export function dress(inst,geo,material) {
     inst.fittings[k]=m
   }
 }
-export function operate(inst,c,t) {
+export function operate(inst,c,t,now) {
+  inst.bed(c,now)
+  if(inst.hauler)return
   const load=c.pack?.ready?c.pack:c.load
   const active=load?.ready?'hauling':operations[plots[c.fieldId]?.kind]?.tool||c.rig,working=c.acting&&!c.broken
+  inst.crane.visible=active!=='hauling'
   const spin=working?t:0
   const parts={auger:'excavation',tines:'agriculture',left:'harvesting',right:'harvesting',spool:'maintenance'}
   for(const [k,m] of Object.entries(inst.fittings)){
-    m.visible=(parts[k]||k)===active||(k==='cargo'&&(!!c.cargo||load&&load.key!=='wood'))||(k==='logs'&&(active==='harvesting'&&working||load?.key==='wood'))
+    m.visible=(parts[k]||k)===active||(k==='cargo'&&!!c.cargo)
     if(!m.visible)continue
     if(k==='auger')m.rotation.set(1.929,spin*6,0,'XYZ')
     if(k==='tines')m.rotation.x=spin*3.21
     if(k==='left'||k==='right')m.rotation.z=(k==='left'?1:-1)*(.073+.25*Math.sin(spin*2.41))
     if(k==='spool')m.rotation.z=spin*1.7
-    if(k==='logs')m.position.y=Math.sin(spin*2.41)*.077
   }
 }

@@ -36,6 +36,10 @@ export function basinSheet(app){
   if(r.stage<2)return actions(action('region:'+i,'Secure '+regions[i].name,true))
   if(p.tab==='Route'||r.pass!==2){
     let out=small(area.note)+stats(['Coal',fmt(r.cache?.coal??area.coal)],['Iron',fmt(r.cache?.metal??regions[i].metal)],['Timber',fmt(r.cache?.wood??regions[i].wood)])
+    if(r.pass===2){
+      out+=stats(['Local steam',r.steamUsed+' / '+r.steamCap],['⚡ Tow Rails',r.grid?'Online':r.paved?'Offline':'Unbuilt'])
+      out+=option('basinPlan:'+i+':generator','Mini Coal Generator','50 local torque. Keep water and processed fuel here for washouts.','coal')
+    }
     out+=h(area.pass+' · '+routeName(r))
     if(!r.integrity)out+=small('Traffic stopped. Repair the bridge to release the waiting loads.')+bridge
     if(job)out+=row('jobs','<b>'+roadPlans[job.road].title+'</b>'+meter(job.done/job.work),icon('build'),pc(job.done/job.work))+

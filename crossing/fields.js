@@ -1,4 +1,5 @@
-import {powered} from './supply.js'
+import {receiver,receive,recipes,room,slot,rawSlot} from './facilities.js'
+import {running,towerPiped} from './supply.js'
 import {chooseStore,storeName,localRelays,available,isRelay} from './stores.js'
 import {plots,localFields,basins,springId,sourceId,regions,door,range} from './land.js'
 import {goods} from './book.js'
@@ -86,7 +87,7 @@ export function rigField(sim,r){
   if(r.fieldId!=null)return sim.byId(r.fieldId)
   if(r.rig==='hauling'){
     if(r.pack)return sim.byId(r.pack.site)
-    const fields=sim.S.fields.filter(f=>f.kind==='wood'&&f.bay>0&&hasRoom(sim,f)>.001)
+    const fields=sim.S.fields.filter(f=>['wood','metal','coal'].includes(f.kind)&&f.bay>0&&hasRoom(sim,f)>.001)
     return fields.find(f=>r.task==='face'+f.id)||fields.sort((a,b)=>b.bay-a.bay)[0]
   }
   if(r.rig==='excavation'||r.rig==='harvesting')return fieldOf(sim,r.target)
@@ -110,11 +111,26 @@ export function haulTo(sim,post,key=operations[post.kind]?.key){
 }
 export function destination(sim,actor){
   const pack=actor.pack
+  if(actor.legacyDrop!=null){
+    if(actor.path.length&&sim.byId(actor.legacyDrop))return {target:actor.legacyDrop,note:'Finishing freight route'}
+    delete actor.legacyDrop
+  }
+  if(pack.tank!=null){
+    const tank=sim.byId(pack.tank)
+    const target=tank&&!tank.draining&&available(sim.S,tank,'water')>0?tank.id:0
+    return {target,note:target?'Refilling tower '+target:'Returning clean water'}
+  }
   if(pack.game){
     const lodge=campAt(sim,sim.byId(pack.site))
     return {target:lodge?.id??pack.site,note:!lodge?'Waiting for a hunting lodge':pack.cooking?'Cooking game at the lodge':'Returning game to the lodge'}
   }
-  const target=haulTo(sim,sim.byId(pack.site)||sim.byId(0),pack.key)
+  if(pack.raw){
+    let b=sim.byId(pack.to)
+    if(!b||!room(b,pack.raw))b=receiver(sim,pack.site,pack.raw)
+    pack.to=b?.id
+    return {target:b?.id??pack.site,note:b?'Taking '+manifest(actor)+' to plot '+b.id:'Awaiting a processor · '+manifest(actor)}
+  }
+  const target=haulTo(sim,sim.byId(pack.lodge) || sim.byId(pack.site)||sim.byId(0),pack.key)
   return {target,note:'Taking '+manifest(actor)+' to '+storeName(sim.byId(target))}
 }
 export function roomFor(sim,key,site){
@@ -122,21 +138,17 @@ export function roomFor(sim,key,site){
   return Math.max(0,sim.cap(key)-sim.S.res[key]+staging-(sim.inTransit?.[key]||0))
 }
 export function hasRoom(sim,f){
-  return roomFor(sim,operations[f.kind].key,f.id)
+  if(f.kind==='herd')return Math.min(16-(sim.inTransit?.['raw:game']||0),roomFor(sim,'food',f.id)/1.15)
+  const b=receiver(sim,f.id,f.kind)
+  return b?room(b,f.kind)-(sim.inTransit?.[rawSlot(f.kind,b.id)]||0):0
 }
 export function beginHarvest(sim){
   const S=sim.S
   sim.inTransit={}
-  for(const list of [S.people,S.clickers])for(const a of list){
-    if(a.pack)sim.inTransit[a.pack.key]=(sim.inTransit[a.pack.key]||0)+a.pack.n
-  }
-  for(const b of [...sim.stores,...sim.relays])for(const [kind,n] of Object.entries(b.yard||{})){
-    const key=operations[kind]?.key||'food'
-    sim.inTransit[key]=(sim.inTransit[key]||0)+n
-  }
-  for(const b of sim.relays){
-    const pack=b.wagon.pack
-    if(pack)sim.inTransit[pack.key]=(sim.inTransit[pack.key]||0)+pack.n
+  for(const list of [S.people,S.clickers,sim.relays.map(b=>b.wagon)])for(const a of list){
+    if(!a.pack)continue
+    const k=slot(a.pack)
+    sim.inTransit[k]=(sim.inTransit[k]||0)+a.pack.n
   }
   for(const f of S.fields)f.here=f.labor=0
   for(const b of S.buildings)if(b.fieldId!=null)b.output=0
@@ -209,7 +221,7 @@ export function stepMachines(sim,dt){
     const max=buffer(f)
     // Aether drives run from either turbine. The motor cuts out on back
     // pressure, so leaving a machine unattended cannot waste a whole seam.
-    const power=powered(S)
+    const power=running(S,f)
     const n=Math.max(0,Math.min(remaining(S,f),max-f.bay,machineRate(sim,f)*dt/24))
     f.motor=f.paused?'Stopped':!power?'No steam':f.bay>=max-.001?'Bay full':n<=0?(f.kind==='spring'?'Recharging':'Exhausted'):'Running'
     if(f.motor!=='Running')continue
@@ -220,7 +232,8 @@ export function stepMachines(sim,dt){
 export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   const S=sim.S,op=operations[f.kind]
   if(!shiftOpen(S))return 0
-  if(f.kind==='wood'){
+  const heavy=['metal','coal'].includes(f.kind)&&S.clickers.filter(a=>a.rig==='hauling'&&!a.broken).length>=2
+  if(f.kind==='wood'||heavy){
     // Logs never go into a settler pack. A posted Master can both cut
     // and load. An automatic Hauler only lifts what already exists.
     const driver=a.rig==='master'||a.rig==='hauling'
@@ -228,7 +241,7 @@ export function harvest(sim,a,f,dt,hands=1,efficiency=1){
     if(driver&&pile&&(hasRoom(sim,f)<=pile||pile>=16||remaining(S,f)<.001||S.hour>=(S.policy.long?19:16))){
       const n=Math.min(pile,40*loadFactor(S),hasRoom(sim,f))
       if(n>.00001){
-        stow(sim,a,f,'wood',n)
+        stow(sim,a,f,op.key,n)
         releaseSpent(sim,f)
         return n
       }
@@ -263,10 +276,10 @@ export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   if(f.kind==='herd'&&!campAt(sim,f))return 0
   const pack=a.pack??={site:f.id,key:op.key,n:0}
   if(f.kind==='herd')pack.game=true
-  else pack.raw=f.kind
+  else {pack.raw=f.kind;pack.to??=receiver(sim,f.id,f.kind)?.id}
   deduct(S,f,amount)
   pack.n+=amount
-  sim.inTransit[op.key]=(sim.inTransit[op.key]||0)+amount
+  sim.inTransit[slot(pack)]=(sim.inTransit[slot(pack)]||0)+amount
   f.labor+=hands
   const camp=campAt(sim,f)
   if(camp)camp.output+=amount/dt
@@ -279,22 +292,41 @@ export function harvest(sim,a,f,dt,hands=1,efficiency=1){
 }
 export const bayCapacity=b=>b.type==='farm'?52:16
 export function stow(sim,a,b,key,amount){
-  if(amount<1e-7||a.pack)return
+  amount=Math.min(amount,b.bay||0)
+  if(!(amount>=1e-7)||a.pack)return
+  if(b.kind==='wood'&&a.rig!=='hauling'&&a.rig!=='master')return
   b.bay=Math.max(0,b.bay-amount)
   a.pack={key,site:b.id,n:amount,ready:true}
   if(b.kind||b.type==='farm')a.pack.raw=b.kind||'crops'
-  sim.inTransit[key]=(sim.inTransit[key]||0)+amount
+  if(a.pack.raw)a.pack.to=receiver(sim,b.id,a.pack.raw)?.id
+  if(a.rig)a.maxLoad=40*loadFactor(sim.S)
+  if(a.rig)a.bed=b.kind==='wood'?'logs':b.kind==='spring'?'cistern':b.kind?'hopper':'crates'
+  const k=slot(a.pack)
+  sim.inTransit[k]=(sim.inTransit[k]||0)+amount
   sim.dirty=true
 }
 // Each producing crew takes its own loads off site, so a long walk or
 // a full store really does cost time. Empty the last bins before dusk.
 export function pickUp(sim,p,b){
-  if(!b.bay||p.pack)return
+  if(p.pack)return
+  const recipe=recipes[b.type]
+  if(recipe&&b.id){
+    const spare=b.spares>=1,key=spare?'parts':recipe.key
+    const n=Math.min(spare?Math.floor(b.spares):b.outBay||0,12*loadFactor(sim.S),roomFor(sim,key,b.id))
+    if(n<.00001||!spare&&n<8&&b.inBay?.[recipe.raw]&&sim.S.hour<17)return
+    if(spare)b.spares-=n
+    else b.outBay-=n
+    p.pack={key,n,site:b.id,ready:true}
+    sim.inTransit[key]=(sim.inTransit[key]||0)+n
+    sim.dirty=true
+    return
+  }
+  if(!b.bay)return
   const farm=b.type==='farm',key=farm?'food':'parts'
   const full=(farm?12:4)*loadFactor(sim.S)
   const close=sim.S.hour>=(sim.S.policy.long?20:17)
   if(!close&&b.bay<full)return
-  stow(sim,p,b,key,Math.min(full,b.bay,roomFor(sim,key,b.id)))
+  stow(sim,p,b,key,Math.min(full,b.bay,farm?hasRoom(sim,{id:b.id,kind:'crops'}):roomFor(sim,key,b.id)))
 }
 export function deliver(sim,a,target){
   const {key,n,site}=a.pack
@@ -303,24 +335,40 @@ export function deliver(sim,a,target){
   // its cook until it is ready, then walk the meals to a real bin.
   if(a.pack.game){
     if(drop?.type!=='hunter'||drop.fieldId!==site)return
+    if(!a.pack.cooking){
+      const S=sim.S
+      if(S.people.filter(p=>p.drop===target&&p.pack?.game&&p.pack.cooking).length>=2)return
+      const fuel=S.res.wood>=.15?'wood':'coal'
+      if(S.res[fuel]<.15||S.res.water<.2)return
+      sim.flow(fuel,-.15);sim.flow('water',-.2)
+    }
     a.pack.cooking=(a.pack.cooking||0)+.25
     a.role='Lodge cook'
     a.note=a.observedNote='Cooking game at the lodge'
-    if(a.pack.cooking*6>=n){
+    if(a.pack.cooking*(drop.lv>1?9:6)>=n*1.15){
+      a.pack.n*=1.15
       delete a.pack.game
+      a.pack.lodge=drop.id
+      sim.inTransit['raw:game']=Math.max(0,(sim.inTransit['raw:game']||0)-n)
+      sim.inTransit.food=(sim.inTransit.food||0)+a.pack.n
       drop.cooked=(drop.cooked||0)+n
       sim.dirty=true
     }
     return
   }
   if(a.pack.raw){
-    const amount=Math.min(n,available(sim.S,drop,key))
+    if(a.legacyDrop!=null){delete a.legacyDrop;sim.dirty=true;return}
+    if(!drop||a.pack.raw==='wood'&&!['master','hauling'].includes(a.rig))return
+    const amount=receive(drop,a.pack.raw,n)
     if(amount>0){
-      const yard=drop.yard??={}
-      yard[a.pack.raw]=(yard[a.pack.raw]||0)+amount
+      const k=slot(a.pack)
+      sim.inTransit[k]=Math.max(0,(sim.inTransit[k]||0)-amount)
       a.pack.n-=amount
       if(f)f.delivered=(f.delivered||0)+amount
-      if(a.pack.n<1e-7)a.pack=null
+      if(a.pack.n<1e-7){
+        if(a.bed==='hopper')a.unloadUntil=sim.S.time+.5
+        a.pack=null
+      }
       sim.dirty=true
     }
     return
@@ -329,7 +377,7 @@ export function deliver(sim,a,target){
   const amount=staged?Math.min(n,available(sim.S,drop,key)):sim.flow(key,n,target)
   if(staged)drop.bins[key]+=amount
   if(f&&!a.pack.transfer)f.delivered=(f.delivered||0)+amount
-  sim.inTransit[key]-=amount
+  sim.inTransit[key]=Math.max(0,(sim.inTransit[key]||0)-amount)
   a.pack.n-=amount
   if(a.pack.n<1e-6)a.pack=null
   else a.pack.ready=true
@@ -360,8 +408,38 @@ export function assignFrame(sim,id,site){
 // waiting for space, at night or once a seam runs out.
 export function workFieldRig(sim,r,dt,drive){
   const S=sim.S,f=rigField(sim,r)
+  if(!r.pack&&r.rig==='hauling'&&(!f||r.task==='fillCistern')){
+    const well=sim.byId(0)
+    const tank=sim.stores.find(b=>b.type==='watertower'&&!towerPiped(S,b)&&!b.draining&&!b.isolated&&
+      S.regions[plots[b.id].zone].integrity>0&&b.bins.water<60&&!S.clickers.some(a=>a.pack?.tank===b.id))
+    if(tank&&well.bins.water>S.people.length+8){
+      r.note='Collecting clean water';r.bed='cistern'
+      if(drive(sim,r,'fillCistern',door(0),dt)){
+        const n=-sim.flow('water',-Math.min(40*loadFactor(S),well.bins.water-S.people.length),0)
+        r.pack={key:'water',site:0,tank:tank.id,n,transfer:true,ready:true}
+        sim.inTransit.water=(sim.inTransit.water||0)+n
+      }
+      return true
+    }
+  }
   if(!f&&!r.pack){
     if(r.rig!=='hauling')return null
+    const pickup=S.buildings.filter(b=>b.outBay>.001&&roomFor(sim,recipes[b.type].key,b.id)>.001&&
+      (b.outBay>=6||!b.active||b.outBay>=recipes[b.type].cap-.01))
+      .sort((a,b)=>b.outBay-a.outBay)
+    const source=pickup.find(b=>r.task==='collect'+b.id)||pickup[0]
+    if(source){
+      const key=recipes[source.type].key
+      r.bed='crates'
+      r.note='Loading '+goods[key]+' · '+source.id
+      if(drive(sim,r,'collect'+source.id,door(source.id),dt)){
+        const n=Math.min(source.outBay,roomFor(sim,key,source.id))
+        source.outBay-=n
+        r.pack={site:source.id,n,key,ready:true}
+        sim.inTransit[key]=(sim.inTransit[key]||0)+n
+      }
+      return true
+    }
     r.acting=r.moving=false
     r.note='Standing by · automatic log freight'
     return false
@@ -376,14 +454,14 @@ export function workFieldRig(sim,r,dt,drive){
   }
   const off=!shiftOpen(S)
   if(r.rig==='hauling'){
-    r.note='Collecting logs · '+f.name
+    r.note='Collecting '+rawNames[f.kind]+' · '+f.name
     if(!drive(sim,r,'face'+f.id,workSpot(f,-1-r.id%2),dt))return true
     const n=Math.min(f.bay,40*loadFactor(S),hasRoom(sim,f))
-    if(n<.001||n<16&&remaining(S,f)>.001&&S.hour<16&&hasRoom(sim,f)>n){
-      r.acting=false;r.note='Waiting for logs · '+f.name
+    if(n<.001||n<Math.min(16,buffer(f)/2)&&remaining(S,f)>.001&&S.hour<16&&hasRoom(sim,f)>n){
+      r.acting=false;r.note='Waiting for '+rawNames[f.kind]+' · '+f.name
       return false
     }
-    stow(sim,r,f,'wood',n)
+    stow(sim,r,f,op.key,n)
     releaseSpent(sim,f)
     return true
   }

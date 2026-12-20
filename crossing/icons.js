@@ -45,7 +45,7 @@ export function icon(key){
   return '<svg class="icon '+key+'" aria-hidden="true" viewBox="0 0 32 32" fill="currentColor">'+(stamp[key]||'<path d="'+(line[key]||line.focus)+'" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" fill="none"/>')+'</svg>'
 }
 export const portrait=i=>'<span class="portrait" style="background-position:'+(i%5)*25+'% '+(i>=5?100:0)+'%"></span>'
-export const symbol={
+export const symbol={generator:'coal',kitchen:'food',foundry:'metal',salvage:'wrench',
   frontier:'home',medical:'medical',shade:'sun',market:'food',office:'book',lumber:'wood',hunter:'food',farm:'leaf',
   mine:'metal',warehouse:'case',workshop:'wrench',school:'research',reclaim:'water',intake:'water',
   utility:'parts',station:'rail',heartwell:'well',watertower:'water',fabrication:'fleet'

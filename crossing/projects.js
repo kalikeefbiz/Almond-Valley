@@ -49,8 +49,8 @@ export const campaigns={
     const p=plots[id],def=types[type]
     if(!def?.group)return 'Use the water map for sources.'
     if(!p||p.field||p.source||p.gate||this.byId(id))return 'Site occupied'
+    if(type==='generator'&&!p.far)return 'Choose a satellite basin plot.'
     if(p.far&&!(this.S.regions[p.zone].pass>=2))return 'Build a road through the pass first.'
-    if(p.far&&type==='watertower'&&this.S.regions[p.zone].stage<3)return 'Connect a spring main to supply this basin.'
     if(p.outpost&&this.S.regions[p.zone].stage<2)return 'Secure this district first.'
     if(def.tech&&!this.S.tech[def.tech])return 'Research '+studies[def.tech].name
     if(['station','office','fabrication'].includes(type)&&this.S.buildings.some(b=>b.type===type))return 'Already placed'
@@ -76,7 +76,7 @@ export const campaigns={
     if(b.type==='warehouse'&&b.lv===1)return {tech:'winch',name:'Freight loft',text:'Double every bin in this storehouse.',cost:{wood:24,metal:9,parts:2},work:28}
     if(home&&b.lv===1)return {tech:'insulation',name:'Cooled home',text:'7 beds. Half the heat stress.',cost:{wood:20,metal:8,parts:2},work:22}
     if(home&&b.lv===2)return {tech:'commons',name:'Valley house',text:'9 beds. Strongest thermal protection.',cost:{wood:34,metal:14,parts:4},work:32}
-    if(b.lv===1&&['farm','mine','hunter','workshop','medical','lumber','intake'].includes(b.type)){
+    if(b.lv===1&&['farm','mine','hunter','workshop','medical','lumber','intake','foundry'].includes(b.type)){
       return {name:b.type==='medical'?'Clinic':'Reinforced works',tech:'service',text:b.type==='medical'?'Doubles available beds.':b.type==='workshop'?'+40% output. At 43°C forging needs a supplied arbor within 17 m.':'+40% capacity with the same crew.',cost:{wood:21,metal:12,parts:3},work:32}
     }
     return null
@@ -159,7 +159,7 @@ export const campaigns={
     if(b.type==='intake'&&count>0&&this.byId(springId(plots[id].zone))?.automated)return 'Automatic pump needs no tenders'
     const field=fieldOf(this,id)
     if(count>0&&field?.automated&&field.kind==='wood')return 'Mill automated. Send a Hauler or Master.'
-    if(count>0&&field&&spent(this.S,field))return 'Deposit exhausted'
+    if(count>0&&field&&spent(this.S,field)&&!['lumber','mine'].includes(b.type))return 'Deposit exhausted'
     b.slots=clamp(count,0,types[b.type].crew)
     this.dirty=true
     staff(this)
@@ -203,6 +203,8 @@ export const campaigns={
   fit(id,rig,target){
     const S=this.S,c=S.clickers[id]
     if(!c||!rigs[rig])return 'Frame unavailable'
+    if(c.pack?.raw==='wood'&&rig!==c.rig)return 'Unload logs before refitting'
+    if(rig==='hauling')c.bed??='logs'
     if(c.fieldId!=null)return 'Recall this Clicker from its deposit first'
     if(rigs[rig].type&&!S.tech.rigs)return 'Research Swappable rigs'
     if(rigs[rig].type&&this.byId(target)?.type!==rigs[rig].type)return 'Choose a workplace'
@@ -237,8 +239,8 @@ export const campaigns={
     for(const k in b.bins)if(!b.draining&&!isRelay(b)&&this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
     if(b.wagon?.pack||b.wagon?.returning)return 'Wait for the freight wagon to return'
     if(b.type==='hunter'&&this.S.people.some(p=>p.pack?.game&&p.pack.site===b.fieldId))return 'Finish the game at the lodge first'
-    if(Object.values(b.yard||{}).some(n=>n>0))return 'Finish processing the raw supplies first'
-    if(b.bay>.001)return 'Empty the loading bay first'
+    if(Object.values({...b.legacyRaw,...b.inBay}).some(n=>n>0))return 'Finish processing the raw supplies first'
+    if(b.outBay>0||b.bay>.001||Object.values(b.rawDock||{}).some(n=>n>0))return 'Empty the loading bay first'
     if(loadSize(b)>.001)return 'Empty this store before dismantling'
     this.S.buildings=this.S.buildings.filter(a=>a!==b)
     for(const [k,v] of Object.entries(types[b.type].cost))this.grant(k,Math.floor(v*.45))

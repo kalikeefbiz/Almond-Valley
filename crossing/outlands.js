@@ -21,6 +21,7 @@ function way(d,start,stop,paved){
         const vx=x+(paved?2.29:1.89)*dx,vz=z+(paved?2.29:1.89)*dz
         const height=paved?1.13:.67
         g.box(vx,0,vz,.19,height,.19,P.timberD,{ry:yaw})
+        if(paved)g.cyl(vx,height-.31,vz,.153,.16,P.brass,{seg:6})
         g.box(vx,height-.15,vz,.22,.18,.22,P.yellow,{ry:yaw})
         if(s===1&&j===0)g.lamp(vx,0,vz,2.15)
       }

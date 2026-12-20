@@ -1,18 +1,22 @@
 import * as T from 'three'
 import {G,PAL as P,setSeed} from '../src/models.js'
-import {TAU,plots,sourceId,route,door,range} from './land.js'
+import {TAU,plots,sourceId,route,door,range,radial} from './land.js'
 import {randomStream} from './heartwell/asset/finishes.js'
+import {towerPiped} from './supply.js'
 import {trunk} from './structures.js'
 
 // Feed the arbor along the curb. This is the same connection selected when
 // validating the site. The water map shows the maximum straight-line reach.
 export function mistLines(S){
   const g=new G()
-  let drawn=false
+  const paths=[]
   for(const b of S.buildings){
-    if(b.type!=='shade'||b.progress!=null||b.tower==null)continue
-    const src=plots[b.tower],end=plots[b.id],from=door(src.id),to=door(end.id)
-    const path=[src.id?src:from,from,...route(from,to,1.03),end]
+    const tower=b.type==='watertower'&&towerPiped(S,b)
+    if(b.progress!=null||!tower&&(b.type!=='shade'||b.tower==null))continue
+    const end=plots[b.id],src=plots[tower?(end.far?sourceId(end.zone):0):b.tower]
+    const from=door(src.id),to=door(end.id)
+    const inlet=tower?end:{x:end.x+Math.sin(end.rot)*3.6,z:end.z+Math.cos(end.rot)*3.6}
+    const path=[src.id?src:radial(src.a,10),from,...route(from,to,1.03),inlet]
     for(let j=1;j<path.length;j++){
       const a=path[j-1],p=path[j]
       if(range(a,p)<.04)continue
@@ -23,9 +27,16 @@ export function mistLines(S){
       g.cyl(p.x,.68,p.z,.207,.12,P.brass)
       g.cyl(p.x,.81,p.z,.119,.14,P.glow,{glow:1.6})
     }
-    drawn=true
+    paths.push({id:b.id,tower,curve:new T.CurvePath()})
+    for(let j=1;j<path.length;j++){
+      const a=path[j-1],p=path[j]
+      if(range(a,p)>.04)paths.at(-1).curve.add(new T.LineCurve3(new T.Vector3(a.x,.23,a.z),new T.Vector3(p.x,.23,p.z)))
+    }
   }
-  return drawn?g.done():null
+  if(!paths.length)return null
+  const geo=g.done()
+  geo.userData.paths=paths
+  return geo
 }
 
 // Geometry around each outpost is built in coordinates of its approach road,

@@ -109,6 +109,19 @@ export const door = (id,offset=0,advance=0) => {
   if(p.gate)return {x:p.x,z:p.z}
   return around(p.center,p.a+offset/r,r)
 }
+// The route network ends at the curb. This last segment runs to the
+// unloading cradle or dispatch steps, using the model's local +Z frontage.
+const docks={
+  lumber:[[-3.4,2],[3.2,1.8]],hunter:[[-3.2,1.5],[1.6,3.6]],
+  foundry:[[-3.4,.4],[3.2,1.8]],warehouse:[[-2.8,3.6],[2.6,3.5]],
+  salvage:[[-3.2,1.5],[3.2,1.8]],kitchen:[[-3.2,1.5],[1.6,3.6]]
+}
+export function dock(b,out=false){
+  const p=plots[b.id],anchor=docks[b.type]?.[+out]
+  if(!anchor)return door(b.id)
+  const [x,z]=anchor,s=Math.sin(p.rot),c=Math.cos(p.rot)
+  return {x:p.x+x*c+z*s,z:p.z-x*s+z*c}
+}
 // Two bedrolls per canvas shelter, off the tread of the south road.
 // Overflow households shelter on the verge of the outer track.
 export function campSpot(i){
@@ -155,7 +168,11 @@ for(const d of basins){
 }
 const nearest = p=>{
   let k=0,d=Infinity
-  for(let i=0;i<nodes.length;i++){let r=range(nodes[i],p);if(r<d){k=i;d=r}}
+  const x=p.x,z=p.z
+  for(let i=0;i<nodes.length;i++){
+    const dx=nodes[i].x-x,dz=nodes[i].z-z,r=dx*dx+dz*dz
+    if(r<d){k=i;d=r}
+  }
   return k
 }
 const paths = new Map()
@@ -197,7 +214,7 @@ export function move(person,meters,S) {
   if(S){
     const distance=axis(person)
     const district=S.regions[zoneAt(person)]
-    if(distance>59&&distance<168)meters*=district.paved?3.35:1.87
+    if(distance>59&&distance<168)meters*=district.grid&&district.integrity>0?3.35:1.87
     person.stranded=false
   }
   let walked=0

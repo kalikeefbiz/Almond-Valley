@@ -1,4 +1,5 @@
 import {valve} from './supply.js'
+import {recipes} from './facilities.js'
 import {jobFront} from './frontier.js'
 import {pairing} from './siting.js'
 import {adjustCrew,operations} from './fields.js'
@@ -260,7 +261,7 @@ class Game {
       case 'postFrame':order(c.postFrame(a,b==='free'?null:b),b==='free'?'Returning to construction':'Master assigned to '+c.byId(b).name,false);break
       case 'drain':order(drain(c,a),c.byId(a).draining?'Deliveries closed':'Deliveries open',false);break
       case 'destination':{
-        const site=c.byId(a),key=operations[site.kind]?.key||types[site.type].resource
+        const site=c.byId(a),key=recipes[site.type]?.key||operations[site.kind]?.key||types[site.type].resource
         order(setDestination(c,a,b==='auto'?null:b,key),'Delivery route set',false)
         break
       }

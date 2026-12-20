@@ -25,59 +25,63 @@ test('Game goes to the lodge, survives a reload during cooking and only feeds to
   assert.deepEqual(c.S.res,d.S.res)
 })
 
-test('A grove stops at capacity without freight. A refitted Hauler carries logs to a separate saw queue',()=>{
-  const c=new Crossing(),s=c.S,f=c.byId(55)
-  assert.equal(f.kind,'wood')
-  c.repair('turA')
-  c.slots(3,0)
-  c.fit(1,'maintenance')
-  const timber=s.res.wood,standing=s.stocks.wood
-  for(let i=0;i<230&&f.bay!==36;i++){
+test('A grove stops at capacity without freight. Only Clickers can lift raw logs',async()=>{
+  const {stow}=await import('../crossing/fields.js')
+  const c=new Crossing(),s=c.S,f=c.byId(55),mill=c.byId(13)
+  c.repair('turA');c.slots(3,0);c.fit(1,'maintenance')
+  assert.equal(mill.inBay.wood,12)
+  const standing=s.stocks.wood
+  for(let i=0;i<280&&f.bay!==36;i++){
     c.step()
-    assert(!s.people.some(p=>p.pack?.key==='wood'))
+    assert(!s.people.some(p=>p.pack?.raw==='wood'))
   }
+  stow(c,s.people[0],f,'wood',4)
   assert.equal(f.bay,36)
-  assert.equal(s.res.wood,timber)
   assert(Math.abs(standing-s.stocks.wood-36)<1e-6)
   c.fit(1,'hauling')
   const r=s.clickers[1]
-  for(let i=0;i<60&&!r.pack;i++)c.step()
+  for(let i=0;i<64&&!r.pack;i++)c.step()
   assert.equal(r.pack.raw,'wood')
-  assert.equal(r.pack.n,36)
+  assert.equal(r.pack.to,13)
+  assert.equal(r.bed,'logs')
+  assert.equal(r.pack.n,24)
+  assert.equal(c.inTransit['raw:wood:13'],24)
   const copy=new Crossing(JSON.parse(c.serialize()))
   for(const sim of [c,copy]){
-    for(let i=0;i<50&&sim.S.clickers[1].pack;i++)sim.step()
-    const b=sim.stores.find(b=>b.yard?.wood)
-    assert.equal(b.yard.wood,36)
-    assert.equal(sim.S.res.wood,timber)
-    sim.step()
-    assert(sim.S.res.wood>timber)
-    assert(Math.abs(sim.S.res.wood-timber+b.yard.wood-36)<1e-6)
+    for(let i=0;i<60&&sim.S.clickers[1].pack;i++)sim.step()
+    assert.equal(sim.byId(13).delivered>0,true)
+    assert(sim.byId(13).inBay.wood>0)
+    assert(!sim.stores.some(b=>b.yard))
   }
   assert.deepEqual(c.S.res,copy.S.res)
 })
 
-test('Receiving lines wait for power, preserve their raw batches and credit each finished unit once',async()=>{
-  const {processYards}=await import('../crossing/industry.js')
-  const {beginHarvest}=await import('../crossing/fields.js')
-  const {drain}=await import('../crossing/stores.js')
-  const c=new Crossing(),b=c.byId(7),s=c.S
-  b.yard={metal:3,scrap:1,crops:5,coal:1}
+test('Only staffed facilities transform raw inputs, with bounded outputs and hand recovery',async()=>{
+  const {processFacilities}=await import('../crossing/facilities.js')
+  const {structure}=await import('../crossing/projects.js')
+  const c=new Crossing(),s=c.S
+  const b=structure('foundry',21),mill=c.byId(13)
+  b.inBay={metal:5}
+  s.buildings.push(b);c.index()
   s.hw.broken.turB=true
-  beginHarvest(c)
-  assert(drain(c,7))
+  mill.here=1;b.here=2
   const before={...s.res}
-  processYards(c,.25)
+  processFacilities(c,1)
+  assert.equal(mill.outBay,1.5)
+  assert.equal(b.inBay.metal,5)
+  assert.deepEqual(s.res,before)
+  delete s.hw.broken.turB
+  b.here=1;processFacilities(c,1)
+  assert.equal(b.inBay.metal,5)
+  b.here=2;b.outBay=19
+  processFacilities(c,1)
+  assert.equal(b.outBay,20)
+  assert.equal(b.inBay.metal,3.75)
   assert.equal(s.res.metal,before.metal)
-  assert.equal(s.res.food,before.food)
-  assert.equal(s.res.coal,before.coal+.25)
-  const d=new Crossing(JSON.parse(c.serialize()))
-  delete d.S.hw.broken.turB
-  for(let i=0;i<8;i++)processYards(d,.25)
-  assert.deepEqual(d.byId(7).yard,{})
-  assert.equal(d.S.res.metal,before.metal+4)
-  assert.equal(d.S.res.food,before.food+5)
-  assert.equal(d.S.res.coal,before.coal+1)
+  assert.equal(s.res.water,before.water-.25)
+  assert.equal(s.res.coal,before.coal-.35)
+  processFacilities(c,1)
+  assert.equal(b.inBay.metal,3.75)
 })
 
 test('A hot upgraded forge needs a supplied arbor and a live steam branch',async()=>{
@@ -97,7 +101,7 @@ test('A hot upgraded forge needs a supplied arbor and a live steam branch',async
   assert(!b.bay)
   s.buildings.push(structure('watertower',tower),structure('shade',arbor))
   c.index()
-  c.grant('water',30)
+  c.flow('water',30,tower)
   assert.equal(stopReason(c,b),'')
   industry(c,.25)
   assert(b.bay>0)

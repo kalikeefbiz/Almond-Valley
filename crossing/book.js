@@ -10,14 +10,18 @@ export const types={
   frontier:{name:'Bunkhouse',group:'Shelter',cost:{wood:24,metal:3},work:22,beds:4,desc:'Four beds. A roof keeps the heat out and leaves space on the next train.'},
   medical:{name:'Infirmary',group:'Shelter',cost:{wood:32,metal:9,parts:2},work:34,crew:2,desc:'Two beds per medic. Treatment brings sick workers back to their feet.'},
   shade:{name:'Mist arbor',group:'Shelter',cost:{wood:18,metal:8},work:18,desc:'Needs a water tower within 26 m. Cools a 17 m radius for 3 water per hot day. Drinking water comes first.'},
-  market:{name:'Commons',group:'Shelter',tech:'commons',cost:{wood:54,metal:12,parts:3},work:52,crew:2,desc:'Evening meals, company and a voice in town. Lifts trust and attracts more settlers.'},
+  market:{name:'Commons',group:'Shelter',tech:'commons',cost:{wood:54,metal:12,parts:3},work:52,crew:2,desc:'Cooks farm crops with water and fuel. Evening meals, company and a voice in town. Lifts trust and attracts more settlers.'},
   office:{name:'Council hall',group:'Shelter',tech:'charter',cost:{wood:86,metal:38,parts:14},work:95,crew:2,desc:'Elected stewards can manage shifts, settle new families and keep the valley running.'},
   hunter:{name:'Hunting lodge',group:'Supply',crew:4,rate:27,resource:'food',work:29,cost:{wood:35,metal:4},desc:'Hunters bring game back here, cook it and deliver meals to storage. Equip a herd within 34 m.'},
-  farm:{name:'Terrace farm',group:'Supply',crew:4,rate:34,resource:'food',work:37,cost:{wood:38,metal:9,parts:2},desc:'Harvests crops for 34 meals per shift. Deliver to a storage kitchen. Draws 16 water, more in the heat. Irrigation cuts the bill.'},
-  lumber:{name:'Timber camp',group:'Supply',crew:4,rate:31,resource:'wood',work:33,cost:{wood:32,metal:5},desc:'Cutters stack logs at a grove within 34 m. Send a Hauler or Master to the storage saws. Coppicing can restore the local stand.'},
-  mine:{name:'Pithead',group:'Supply',crew:3,rate:16,resource:'metal',work:38,cost:{wood:34,parts:2},desc:'Equip iron or coal within 34 m for +25% yield. Any seam can also be worked by hand.'},
-  warehouse:{name:'Storehouse',group:'Supply',cost:{wood:33,metal:8},work:23,desc:'Powered processing yard and finished storage. Holds 200 meals, 160 timber, 120 iron, 100 coal and 50 parts. Shorter hauls mean more time working.'},
-  watertower:{name:'Water tower',group:'Supply',cost:{wood:34,metal:18,parts:3},work:41,desc:'Adds 180 water storage on its own. Supplies mist arbors within 26 m.'},
+  farm:{name:'Terrace farm',group:'Supply',crew:4,rate:34,resource:'food',work:37,cost:{wood:38,metal:9,parts:2},desc:'Harvests 34 crops per shift. Deliver to a Mess kitchen or Commons. Draws 16 water, more in the heat. Irrigation cuts the bill.'},
+  lumber:{name:'Lumber Camp',group:'Supply',crew:4,rate:31,resource:'wood',work:33,cost:{wood:32,metal:5},desc:'Cutters stack logs at a grove within 34 m. Send a Hauler or Master to this saw bay. Coppicing can restore the local stand.'},
+  mine:{name:'Pithead',group:'Supply',crew:3,rate:16,resource:'metal',work:38,cost:{wood:34,parts:2},desc:'Screen coal here by steam or hand. Equip iron or coal within 34 m for +25% yield. Any seam can also be worked by hand.'},
+  foundry:{name:'Iron Foundry',group:'Works',crew:2,work:44,cost:{wood:36,metal:14,parts:2},desc:'Two smelters turn 1.25 ore into iron. Needs 20 steam, coal and quench water. Mist at 43°C.'},
+  salvage:{name:'Reclamation Workshop',group:'Works',crew:2,work:30,cost:{wood:28,metal:8,parts:0},desc:'Two tinkers recover metal and spare parts from scrap. Cold hammers work without steam.'},
+  generator:{name:'Mini Coal Generator',group:'Works',crew:1,work:36,cost:{wood:28,metal:12,parts:2},desc:'Basin only. One tender burns local coal or timber with tower water for 50 steam even during washouts.'},
+  kitchen:{name:'Mess kitchen',group:'Supply',crew:1,work:16,cost:{wood:12,metal:2},desc:'Cook crops with water and fuel. Steam kettles serve 14 meals per hour, hearths serve six.'},
+  warehouse:{name:'Storehouse',group:'Supply',cost:{wood:33,metal:8},work:23,desc:'Finished storage and freight dock. Holds 200 meals, 160 timber, 120 iron, 100 coal and 50 parts. Shorter hauls mean more time working.'},
+  watertower:{name:'Water tower',group:'Supply',cost:{wood:34,metal:18,parts:3},work:41,desc:'Buffers 180 clean water. Needs a pump or Hauler cistern. Supplies mist arbors within 26 m.'},
   workshop:{name:'Workshop',group:'Works',crew:3,rate:6,resource:'parts',cost:{wood:50,metal:20},work:48,desc:'Forges 6 parts from 6 iron and 3 timber per full shift. Research takes priority.'},
   school:{name:'Field school',group:'Works',crew:2,cost:{wood:38,metal:10},work:40,desc:'Speeds research and trains all workers on shift. Learned hands do more with less time.'},
   utility:{name:'Service yard',group:'Works',crew:2,tech:'service',cost:{wood:45,metal:25,parts:5},work:54,desc:'Machinists service turbines and Clickers with spare parts. Repairs continue while you plan.'},
@@ -39,7 +43,7 @@ export const studies={
   borer:{name:'Rotary cutters',branch:'Industry',hours:85,needs:'winch',cost:{metal:12,parts:4},text:'Install a self-feeding mine on coal or iron. Only the haul needs a crew.'},
   rigs:{name:'Swappable rigs',branch:'Industry',hours:75,needs:'service',cost:{metal:14,parts:4},text:'Opens Clicker production and specialized tools for farms, mines and timber.'},
   rail:{name:'Rail contract',branch:'Industry',hours:66,cost:{wood:10,metal:8},text:'Build a depot. Exchange surplus and receive scrap from the High Noon Railway.'},
-  haulways:{name:'Tow rails',branch:'Industry',needs:'rail',also:['winch'],hours:68,cost:{metal:9,parts:3},text:'Build or upgrade freight roads beyond the ridge. Crews travel faster. Wagons carry 56 instead of 28.'},
+  haulways:{name:'Tow rails',branch:'Industry',needs:'rail',also:['winch'],hours:68,cost:{metal:9,parts:3},text:'Tow Rails supply the electrical grid and 56-unit traction. A washout leaves only local boiler steam.'},
   governor:{name:'Engine governor',branch:'Industry',hours:105,needs:'rigs',cost:{metal:20,parts:7},text:'Turbines and Clickers wear half as fast. Cuts boiler fuel use by a third.'},
   survey:{name:'Sounding rod',branch:'Water',hours:57,cost:{metal:6,parts:2},text:'Trace springs and scout routes across the ridge.'},
   pumps:{name:'Self-priming pumps',branch:'Water',hours:77,needs:'survey',also:['winch'],cost:{metal:12,parts:4},text:'Pump a secured spring all day. Carry water from the tank or connect a main to free the tenders.'},
@@ -54,7 +58,7 @@ export const rigs={
   excavation:{name:'Excavator',type:'mine',action:'Mines coal or iron for the linked pithead.'},
   harvesting:{name:'Harvester',type:'lumber',action:'Fells junipers. A Hauler or Master must lift the logs.'},
   maintenance:{name:'Fitter',action:'Repairs the turbines and other Clickers using spare parts.'},
-  hauling:{name:'Hauler',action:'Automatically collects logs from stocked groves and delivers to saws.'}
+  hauling:{name:'Hauler',action:'Collects logs, ore, screened goods and clean water for unpiped towers.'}
 }
 
 export const trades={

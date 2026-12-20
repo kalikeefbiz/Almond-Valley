@@ -42,7 +42,7 @@ test('Water is restored through repair, learning competes with making parts',()=
   c.advance(24)
   assert.ok(!c.S.hw.broken.turA)
   assert.ok(c.S.study.done>0)
-  assert.equal(c.S.res.parts,3)
+  assert.equal(c.S.res.parts,7)
   assert.ok(c.S.res.water>18)
   c.advance(36)
   assert.ok(c.S.tech.irrigation)
@@ -165,7 +165,12 @@ test('Rim stores only reach town via carriers and reinforced roads take less dam
   assert.equal(s.stocks.wood,stock)
   const d=new Crossing(JSON.parse(c.serialize()))
   unload(d,d.S.clickers[0])
-  assert.equal(d.S.stocks.wood,stock+36)
+  assert.equal(d.S.stocks.wood,stock)
+  assert.equal(d.byId(13).inBay.wood,24)
+  assert.equal(d.S.clickers[0].load.n,24)
+  assert.equal(d.S.regions[3].delivered,12)
+  unload(d,d.S.clickers[0])
+  assert.equal(d.S.clickers[0].load.n,24)
   d.S.dust=1
   maintain(d,24)
   assert(d.S.regions[3].integrity<d.S.regions[1].integrity)
@@ -231,7 +236,7 @@ test('Intake meters and the map report only water entering a reservoir with room
 })
 
 test('Independent government has elected stewards, paid repairs and a continuous six-day watch',()=>{
-  const c=play(65),s=c.S
+  const c=play(95),s=c.S
   assert(s.stable>0&&!s.won)
   assert.equal(new Set(Object.values(s.hall.members).map(m=>m.id)).size,3)
   const d=new Crossing(JSON.parse(c.serialize()))
@@ -254,11 +259,14 @@ test('Independent government has elected stewards, paid repairs and a continuous
   assert(d.S.res.parts<parts)
 })
 
-test('Blackstep crews compete with a Master on equal shifts and roads',()=>{
+test('Blackstep crews compete with a Master on equal shifts and roads',async()=>{
+  const {structure}=await import('../crossing/projects.js')
   const delivered=n=>{
     const c=new Crossing()
     c.repair('turA')
     c.slots(13,0)
+    for(const id of [20,21,22])c.S.buildings.push({...structure('mine',id),slots:0})
+    c.index()
     if(n)c.slots(53,n)
     else assert.equal(c.postFrame(0,53),'')
     c.advance(24)
@@ -293,6 +301,8 @@ test('Ore stays in the load until delivered, full bins hold up work and releases
   const {setDestination}=await import('../crossing/stores.js')
   const c=new Crossing(),s=c.S
   c.repair('turA');c.slots(3,0)
+  const {structure}=await import('../crossing/projects.js')
+  s.buildings.push({...structure('foundry',21),slots:0});c.index()
   s.stocks.metal=1
   c.slots(54,1);c.postFrame(0,54)
   setDestination(c,54,7,'metal')
@@ -305,8 +315,12 @@ test('Ore stays in the load until delivered, full bins hold up work and releases
   d.advance(12)
   assert.equal(d.byId(54).slots,0)
   assert.equal(d.S.clickers[0].fieldId,54)
-  assert(Math.abs(d.byId(7).bins.metal-original-1)<1e-7)
-  assert(Math.abs(d.S.res.metal-original-1)<1e-7)
+  assert.equal(d.byId(21).inBay.metal,1)
+  assert.equal(d.S.res.metal,original)
+  d.slots(21,2)
+  d.advance(26)
+  assert(Math.abs(d.S.res.metal-original-.8)<1e-7)
+  assert(Math.abs(d.byId(7).bins.metal-original-.8)<1e-7)
   assert(d.slots(54,1))
   d.grant('metal',300)
   d.postFrame(0,null);d.postFrame(0,57)
@@ -333,6 +347,9 @@ test('Industry branches require their parent, machine bays stop at capacity, and
   assert(Math.abs(s.stocks.coal-(186-f.bay))<1e-6)
   const loaded=new Crossing(JSON.parse(c.serialize()))
   assert.equal(loaded.byId(53).bay,f.bay)
+  const {structure}=await import('../crossing/projects.js')
+  s.buildings.push({...structure('mine',20),slots:0});c.index()
+  c.fit(1,'maintenance')
   assert.equal(c.postFrame(0,f.id),'')
   for(let i=0;i<100&&!r.pack;i++){
     if(s.incident)c.resolve(0)
@@ -457,7 +474,7 @@ test('Local shifts feed a satellite. A loaded wagon waits through a washout and 
   const c=new Crossing(),s=c.S,d=basins[2]
   const [store,home]=d.lots,face=d.fields[0]
   s.regions[2]={stage:2,integrity:100,pass:2,paved:false}
-  s.buildings.push(structure('warehouse',store),structure('frontier',home))
+  s.buildings.push(structure('warehouse',store),structure('frontier',home),structure('mine',20))
   c.index()
   c.repair('turA')
   assert.equal(c.cap('coal'),200)
@@ -481,7 +498,7 @@ test('Local shifts feed a satellite. A loaded wagon waits through a washout and 
   const cart=load.byId(store).wagon
   assert.equal(cart.pack.n,n)
   assert.equal(load.mend(2),'')
-  load.advance(14)
+  for(let tick=0;tick<96&&!cart.returning;tick++)load.step()
   assert.equal(cart.shipped,n)
   assert(load.S.regions[2].integrity>90)
   assert(cart.returning)
