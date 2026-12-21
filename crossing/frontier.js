@@ -1,6 +1,6 @@
 import {settlement} from './transport.js'
 import {receive,receiver} from './facilities.js'
-import {basins,terrain,regions,sourceId,clamp} from './land.js'
+import {basins,junction,terrain,regions,sourceId,clamp} from './land.js'
 
 // Materials beyond the rim are inaccessible to town industry until a real
 // carrier makes the round trip. Loads belong to the carrier while in transit.
@@ -20,10 +20,12 @@ export function roadOrder(sim,zone,key){
   return sim.createJob('road',d.gates[key==='cut'?0:1],spec.title+' · '+terrain[zone].name,spec.cost,spec.work,{zone,road:key})
 }
 export function progressPoint(j){
+  if(j.kind==='street')return Math.min(j.way.length-1,Math.floor(j.done/j.work*j.way.length))
   const at=j.road==='cut'?2:8
   return at+Math.min(3,Math.floor(j.done/j.work*4))*(j.road==='cut'?2:1)
 }
 export function jobFront(j,lane=0){
+  if(j.kind==='street')return junction(j.way[progressPoint(j)])
   const d=basins[j.zone],p=d.spine[progressPoint(j)]
   return {x:p.x+Math.cos(d.a)*lane,z:p.z-Math.sin(d.a)*lane}
 }

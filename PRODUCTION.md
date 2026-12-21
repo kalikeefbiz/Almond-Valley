@@ -29,7 +29,7 @@ Run `npm test`, `npm run balance`, `npm run build`, then `python3 tools/check_cr
 
 The model views use the game's Three.js meshes under inspection lighting. The production renderer shares the Heartwell's finish shader and one texture sheet across the new industrial sites and Clicker equipment. The generator switches from a compact silhouette to the Heartwell steam module within 85 m. The near module costs about 10,900 triangles. The Hauler has one skinned chassis and two cargo draws. Partially loaded bunks draw whole logs.
 
-For a street-level check on a fresh save, inspect the Workshop on plot 3, Warehouse on 7, Lumber Camp on 13 and Hunter Lodge on 14. Check frame pacing and memory on physical iPhone Safari separately from the desktop viewport tests.
+For a street-level check on an established v5 save, inspect the Workshop on plot 3, Warehouse on 7, Lumber Camp on 13 and Hunter Lodge on 14. Check frame pacing and memory on physical iPhone Safari separately from the desktop viewport tests.
 
 ## 5 · Physical production reliability
 
@@ -56,6 +56,66 @@ priorities and onboard fuel logistics are outside this repair.
 
 ### Playable build check
 
-After building, run `python3 tools/check_production_chain.py --evidence /tmp/valley-check`. This drives the mobile interface in Chromium using local build files, a fresh save and controlled quarter-hour steps. It checks the deposit, receiving bay, carrier loads, finished output and town inventory throughout the run. Also start a new game from the title screen and play through the same orders with the normal speed controls. Check that the warning about the stalled turbine opens the Heartwell, and that unpausing the Workshop shows its exact iron use in the ledger.
+After building, run `python3 tools/check_production_chain.py --evidence /tmp/valley-check`. This drives the mobile interface in Chromium using local build files, an established v5 fixture and controlled quarter-hour steps. It checks the deposit, receiving bay, carrier loads, finished output and town inventory throughout the run. Also start a new game from the title screen and play through the same orders with the normal speed controls. Check that the warning about the stalled turbine opens the Heartwell, and that unpausing the Workshop shows its exact iron use in the ledger.
 
 The revised campaign pilots reached independence on Day 82 in Regular and Day 125 in Ironstep. Ironstep was founded on Day 83 and shipped 344.48 units with 46 residents at independence. The pilots reserve timber for fuel and start coppicing earlier. The campaign victory conditions are unchanged.
+
+## 6 · Founding and roads checkpoint
+
+The Director's founding brief supersedes the v5 start for new games. Keep the
+Heartwell, five bunkhouses and the Workshop. The player chooses food, freight,
+industry and the streets beyond the first ring. Preserve v5 IDs, inventories,
+orders and routes on resume. Use the existing physical economy, jobs, research
+tree and walk graph. Show the consequences of research, staffing, hauling and
+depletion before asking for an investment. Advice follows the actual town.
+A new game starts with forging paused. Existing saves keep their preference.
+The reference is continuous map placement with a visible preview and a choice
+of routes. A new settlement must be able to recover iron without already
+having iron, and supply the boiler without first running a powered machine.
+
+
+### Starting conditions and player choices
+
+The title and restart paths use `Crossing.found()`. The original constructor
+without a save still creates the established layout for regression fixtures.
+Loading a save never converts its economy. New games put 24 residents in five
+four-bed bunkhouses and overflow tents. The Workshop and Heartwell stand.
+There is no storehouse, farm, kitchen, lodge, saw bay or mine yet. The Heartwell
+holds the expedition's stores. A kit pays for the first Lumber Camp and one
+Pithead. Both still require a crew, construction time and a suitable deposit.
+
+- Open Build → Founding guide. Food can start with terraces and a cook or with
+  a lodge at Longhorn flats. Tracking requires 30 hours on site, plus travel,
+  cooking and delivery. The lodge uses water and fuel.
+- Open Build → Build roads. The central apron is ready. Pick two junctions,
+  check the highlighted route and confirm the cost. Dirt remains walkable.
+  The existing work queue grades the road. On subsequent trips walkers and
+  Clickers cover completed sections at twice their normal pace.
+- The outer valley adds 127 lots and independent deposits. Use Outskirts or
+  pan the map. A spent coal face does not retire its Pithead. One operator can
+  still receive and screen loads from Ember shelf.
+- Farm irrigation stops at one unit of water per resident. Drip lines reduce
+  demand and unlock Coppicing. Block and tackle leads to Belt saws, which
+  automate felling. Freight still has to deliver the logs to a Lumber Camp.
+- A Reclamation Workshop costs 22 timber in a new game. Scrap comes from a
+  separate shift. The Workshop can hold 14 iron for a future Iron Foundry.
+  The player can explicitly release that reserve. It only limits auto-forging.
+
+### Verifying the founding start
+
+Run `npm test`, `npm run balance`, and `npm run build`. The added founding
+pilot plays to independence using normal orders, including extending the coal
+supply and managing Workshop staffing. Use the two production regression
+checks above for established saves.
+
+Run `python3 tools/check_founding.py --evidence /path/to/checks` to exercise
+new-game touch controls, save and reload during a hunt, then trace deliveries
+and Workshop consumption. It runs ordinary quarter-hour steps between actions
+and exports the Day 8 save. Also play from the main menu with the clock running.
+Choose a farm and kitchen, start Drip lines, use both kits, grade a road and
+check the actual deposits and ledger on Day 5.
+
+For a portable review file after the production build, run
+`node tools/pack_founding.mjs /path/to/Almond-Valley.html`. This bundles
+the game, fonts, art and 21 models into a file for a WebGL 2 browser. It
+does not start a server or publish anything. The Pages workflow is unchanged.

@@ -16,7 +16,7 @@ export function mistLines(S){
     const end=plots[b.id],src=plots[tower?(end.far?sourceId(end.zone):0):b.tower]
     const from=door(src.id),to=door(end.id)
     const inlet=tower?end:{x:end.x+Math.sin(end.rot)*3.6,z:end.z+Math.cos(end.rot)*3.6}
-    const path=[src.id?src:radial(src.a,10),from,...route(from,to,1.03),inlet]
+    const path=[src.id?src:radial(src.a,10),from,...route(from,to,1.03,S),inlet]
     for(let j=1;j<path.length;j++){
       const a=path[j-1],p=path[j]
       if(range(a,p)<.04)continue

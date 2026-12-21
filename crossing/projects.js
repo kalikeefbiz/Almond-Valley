@@ -2,7 +2,7 @@ import {pairing,towerFor} from './siting.js'
 import {capacity,loadSize,isRelay} from './stores.js'
 import {fieldOf,spent,pipeFeeds} from './fields.js'
 import {discovery,openRoad,frontierOffer,roadOrder,roadReady,reinforced} from './frontier.js'
-import {clamp,plots,springId,sourceId,regions} from './land.js'
+import {clamp,plots,streetPlan,finishStreet,springId,sourceId,regions} from './land.js'
 import {trades,types,goods,studies,patchCost,expeditionCost,claimCost,pipeCost,frameCost,jobNames,rigs} from './book.js'
 import {nameOf,staff,schedule} from './people.js'
 
@@ -45,24 +45,44 @@ export const campaigns={
     S.revision++
     return ''
   },
+  buildCost(type){
+    if(this.S.kits?.[type])return {}
+    if(this.S.founding&&type==='salvage')return {wood:22}
+    if(this.S.founding&&type==='lumber')return {wood:26}
+    if(this.S.founding&&type==='mine')return {wood:28}
+    return types[type].cost
+  },
+  street(from,to){
+    const plan=streetPlan(this.S,from,to)
+    if(!plan)return 'Choose two different junctions'
+    if(plan.issue)return plan.issue
+    const {way,edges,length,cost,work}=plan
+    return this.createJob('street',0,'Grade road · '+length+' m',cost,work,{way,edges})
+  },
   canBuild(type,id,chosen){
     const p=plots[id],def=types[type]
     if(!def?.group)return 'Use the water map for sources.'
-    if(!p||p.field||p.source||p.gate||this.byId(id))return 'Site occupied'
+    if(!p||p.extension&&!this.S.founding||p.field||p.source||p.gate||this.byId(id))return 'Site occupied'
     if(type==='generator'&&!p.far)return 'Choose a satellite basin plot.'
     if(p.far&&!(this.S.regions[p.zone].pass>=2))return 'Build a road through the pass first.'
     if(p.outpost&&this.S.regions[p.zone].stage<2)return 'Secure this district first.'
     if(def.tech&&!this.S.tech[def.tech])return 'Research '+studies[def.tech].name
     if(['station','office','fabrication'].includes(type)&&this.S.buildings.some(b=>b.type===type))return 'Already placed'
-    return pairing(this.S,type,id,chosen).issue||this.shortage(def.cost)
+    return pairing(this.S,type,id,chosen).issue||this.shortage(this.buildCost(type))
   },
   build(type,id,chosen){
     const reason=this.canBuild(type,id,chosen)
     if(reason)return reason
     const def=types[type]
-    const issue=this.createJob('build',id,'Build '+def.name,def.cost,def.work,{type})
+    const cost=this.buildCost(type),kit=!!this.S.kits?.[type]
+    const issue=this.createJob('build',id,'Build '+def.name,cost,def.work,{type,kit})
     if(issue)return issue
     const site=structure(type,id,false)
+    if(this.S.founding){
+      site.paid=cost
+      if(type==='workshop')site.forgePaused=true
+      if(kit)this.S.kits[type]--
+    }
     const {source}=pairing(this.S,type,id,chosen)
     if(source?.type==='field')site.fieldId=source.id
     this.S.buildings.push(site)
@@ -130,6 +150,12 @@ export const campaigns={
       return this.createJob('connect',id,'Pipe '+def.source,pipeCost,88,{zone})
     }
     return 'Already connected'
+  },
+  forging(id,on){
+    const b=this.byId(id)
+    if(b?.type!=='workshop'||b.progress!=null)return 'Choose a completed Workshop'
+    b.forgePaused=!on
+    return ''
   },
   techBlock(key){
     const S=this.S,tech=studies[key]
@@ -224,6 +250,7 @@ export const campaigns={
   cancel(uid){
     const S=this.S,j=S.jobs.find(j=>j.uid===uid)
     if(!j)return
+    if(j.kit)S.kits[j.type]++
     if(j.kind==='build')S.buildings=S.buildings.filter(b=>b.id!==j.id)
     if(j.kind==='salvage')delete S.heard.salvage
     for(const [k,v] of Object.entries(j.cost))this.grant(k,Math.floor(v*(1-j.done/j.work)))
@@ -244,7 +271,7 @@ export const campaigns={
     if(b.outBay>0||b.bay>.001||Object.values(b.rawDock||{}).some(n=>n>0))return 'Empty the loading bay first'
     if(loadSize(b)>.001)return 'Empty this store before dismantling'
     this.S.buildings=this.S.buildings.filter(a=>a!==b)
-    for(const [k,v] of Object.entries(types[b.type].cost))this.grant(k,Math.floor(v*.45))
+    for(const [k,v] of Object.entries(b.paid||types[b.type].cost))this.grant(k,Math.floor(v*.45))
     for(const c of this.S.clickers)if(c.target===id)this.fit(c.id,'master')
     this.index();this.dirty=true;this.S.revision++
     schedule(this)
@@ -253,7 +280,10 @@ export const campaigns={
   finish(j){
     const S=this.S,b=this.byId(j.id)
     let note=j.label+' complete.'
-    if(j.kind==='build'){
+    if(j.kind==='street'){
+      finishStreet(S,j)
+      note='Road open. Faster travel starts on the next trip.'
+    }else if(j.kind==='build'){
       b.progress=null
       note=nameOf(b)+' ready.'
     }else if(j.kind==='salvage'){

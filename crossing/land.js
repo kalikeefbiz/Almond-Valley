@@ -92,8 +92,32 @@ export const basins=terrain.map((def,zone)=>{
   })
   return {zone,center,spine,gates,lots,fields,a}
 })
+// More land between the well and the four passes. Append addresses so a
+// caravan, a job or a resident from an established save keeps its destination.
+export const wildFields=[]
+for(const [kind,name,spoke,r,limit] of [
+  ['wood','Saltbrush wash',5.5,95,224],
+  ['coal','Ember shelf',15.5,96,278],
+  ['metal','Copperwind lode',20.5,110,252],
+  ['wood','Rainshadow bend',32.5,80,172],
+  ['scrap','Abandoned trestle',28.5,80,54],
+  ['herd','Longhorn flats',41.5,128,143]
+]){
+  wildFields.push(plots.length)
+  plot(TAU*spoke/48,r,{field:true,wild:true,kind,name,limit,street:r-5,spoke})
+}
+export const outerLots=[]
+for(const [radius,count] of [[66,32],[81,48],[96,48],[111,48]]){
+  for(let i=0;i<count;i++){
+    const a=(i+.5)*TAU/count,q=radial(a,radius)
+    if(Math.min(Math.abs(q.x),Math.abs(q.z))<10||Math.abs(q.z+62)<7)continue
+    if(plots.some(p=>range(p,q)<10.3))continue
+    outerLots.push(plots.length)
+    plot(a,radius,{extension:true})
+  }
+}
 export function openPlot(S,p){
-  if(!p||p.source||p.gate||p.field||!p.id)return false
+  if(!p||p.extension&&!S.founding||p.source||p.gate||p.field||!p.id)return false
   const r=S.regions[p.zone]
   return p.far?r.pass>=2:!p.outpost||r.stage>=2
 }
@@ -166,38 +190,119 @@ for(const d of basins){
   join(ring[0],ring[19])
   for(const id of d.fields)addNode(door(id),ring[plots[id].spoke])
 }
-const nearest = p=>{
+const legacyCount=nodes.length
+// Unsurfaced junctions are walking routes. Only the apron is built at
+// founding. Paid segments change the cost used by the same pathfinder.
+const streets=new Set()
+export const junctions=[]
+export const streetEdges=[]
+export const junction=id=>nodes[id]
+export const edgeKey=(a,b)=>a<b?a+'-'+b:b+'-'+a
+function survey(a,b){
+  const id=edgeKey(a,b)
+  if(streets.has(id))return
+  streets.add(id)
+  streetEdges.push([a,b])
+}
+// Cross between the actual gaps in each row. Keep old saves on their
+// original four spokes even when calculating a new route after load.
+const crossings=new Set()
+for(const [ring,step] of [[0,3],[48,2]])for(let i=0;i<48;i+=step){
+  if(i%12===0)continue
+  join(ring+i,ring+i+48)
+  crossings.add(edgeKey(ring+i,ring+i+48))
+}
+for(let i=0;i<144;i++){
+  if(i<48?i%3===0:i%2===0||i<96&&i%3===0)junctions.push(i)
+  for(const [j] of links[i])if(j<144&&j>i)survey(i,j)
+}
+const rings=[edge[2]]
+for(const r of [60,75,90,105]){
+  const ring=nodes.length,prev=rings.at(-1)
+  rings.push(ring)
+  for(let i=0;i<48;i++){
+    const k=addNode(radial(i*TAU/48,r))
+    junctions.push(k)
+    // Gaps in the radial lots leave room for through traffic.
+    if((r!==75||i%3===0)&&i%12!==0&&
+      (r!==60||!plots.some(p=>(p.field||p.outpost)&&p.r<60&&range(p,radial(i*TAU/48,p.r))<5.3))){
+      join(k,prev+i);survey(k,prev+i)
+    }
+  }
+  for(let i=0;i<48;i++){
+    const a=ring+i,b=ring+(i+1)%48
+    join(a,b);survey(a,b)
+  }
+}
+for(const id of wildFields){
+  const p=plots[id],ring=rings.reduce((a,b)=>Math.abs(p.street-Math.hypot(nodes[b].x,nodes[b].z))<Math.abs(p.street-Math.hypot(nodes[a].x,nodes[a].z))?b:a)
+  addNode(door(id),ring+Math.floor(p.spoke))
+}
+const nearest=(p,S)=>{
   let k=0,d=Infinity
-  const x=p.x,z=p.z
-  for(let i=0;i<nodes.length;i++){
-    const dx=nodes[i].x-x,dz=nodes[i].z-z,r=dx*dx+dz*dz
+  const n=S?.founding?nodes.length:legacyCount
+  for(let i=0;i<n;i++){
+    const dx=nodes[i].x-p.x,dz=nodes[i].z-p.z,r=dx*dx+dz*dz
     if(r<d){k=i;d=r}
   }
   return k
 }
-const paths = new Map()
-export function route(from,end,side=0) {
-  const start=nearest(from),target=nearest(end)
-  const key=start*nodes.length+target
-  if (!paths.has(key)) {
-    const dist=nodes.map(()=>Infinity), prev=[],open=new Set([start])
-    dist[start]=0
-    while(open.size) {
-      let i
-      for(const k of open)if(i==null||dist[k]<dist[i])i=k
-      open.delete(i)
-      if(i===target)break
-      for(const [k,d] of links[i])if(dist[i]+d<dist[k]){
-        prev[k]=i;dist[k]=dist[i]+d;open.add(k)
+const legacyPaths=new Map(), networks=new WeakMap()
+function network(S){
+  if(!S?.founding)return legacyPaths
+  if(!networks.has(S))networks.set(S,new Map())
+  return networks.get(S)
+}
+export const streetFactor=(S,a,b)=>S?.streets?.[edgeKey(a,b)]?2:1
+function shortest(start,target,S,plan=false){
+  const cache=network(S),key=plan?'plan'+start+':'+target:start*nodes.length+target
+  if(cache.has(key))return cache.get(key)
+  const dist=[],prev=[],open=new Set([start])
+  dist[start]=0
+  while(open.size){
+    let i
+    for(const k of open)if(i==null||dist[k]<dist[i])i=k
+    open.delete(i)
+    if(i===target)break
+    for(const [k,d] of links[i]){
+      if(!S?.founding&&(k>=legacyCount||crossings.has(edgeKey(i,k))))continue
+      if(plan&&!streets.has(edgeKey(i,k)))continue
+      const value=dist[i]+d/(plan?1:streetFactor(S,i,k))
+      if(dist[k]==null||value<dist[k]){
+        prev[k]=i;dist[k]=value;open.add(k)
       }
     }
-    let path=[]
-    for(let k=target;k!=null;k=prev[k])path.unshift(nodes[k])
-    paths.set(key,path)
   }
-  const path=paths.get(key).map(p=>{
-    const l=Math.hypot(p.x,p.z)
-    return {x:p.x+p.x/l*side,z:p.z+p.z/l*side}
+  const path=[]
+  if(dist[target]!=null)for(let k=target;k!=null;k=prev[k])path.unshift(k)
+  cache.set(key,path)
+  return path
+}
+export function streetPlan(S,a,b){
+  if(!S.founding||!junctions.includes(a)||!junctions.includes(b)||a===b)return null
+  const way=shortest(a,b,S,true),edges=[]
+  let length=0
+  for(let i=1;i<way.length;i++){
+    const u=way[i-1],v=way[i],key=edgeKey(u,v)
+    if(u<48&&v<48||S.streets[key])continue
+    edges.push(key)
+    length+=range(nodes[u],nodes[v])
+  }
+  const overlap=S.jobs.some(j=>j.edges?.some(k=>edges.includes(k)))
+  return {way,edges,length:Math.ceil(length),work:Math.max(4,Math.ceil(length*.36)),
+    cost:{wood:Math.ceil(length/9)},issue:overlap?'Builders already working on this stretch':!edges.length?'Already connected by road':''}
+}
+export function finishStreet(S,j){
+  for(const key of j.edges)S.streets[key]=true
+  networks.delete(S)
+}
+export function route(from,end,side=0,S){
+  const ids=shortest(nearest(from,S),nearest(end,S),S)
+  const path=ids.map((id,i)=>{
+    const p=nodes[id],l=Math.hypot(p.x,p.z)
+    const point={x:p.x+p.x/l*side,z:p.z+p.z/l*side}
+    if(i&&streetFactor(S,ids[i-1],id)>1)point.road=true
+    return point
   })
   if(path.length>1&&range(from,path[1])<range(path[0],path[1]))path.shift()
   if(path.length && range(from,path[0])<.7)path.shift()
@@ -214,7 +319,7 @@ export function move(person,meters,S) {
   if(S){
     const distance=axis(person)
     const district=S.regions[zoneAt(person)]
-    if(distance>59&&distance<168)meters*=district.grid&&district.integrity>0?3.35:1.87
+    if(distance>59&&distance<168&&(!S.founding||Math.min(Math.abs(person.x),Math.abs(person.z))<6))meters*=district.grid&&district.integrity>0?3.35:1.87
     person.stranded=false
   }
   let walked=0
@@ -225,19 +330,20 @@ export function move(person,meters,S) {
       break
     }
     if (d>.02) person.face=Math.atan2(next.x-person.x,next.z-person.z)
-    if(d<=meters) {person.x=next.x;person.z=next.z;person.path.shift();meters-=d;walked+=d}
-    else {person.x+=(next.x-person.x)*meters/d;person.z+=(next.z-person.z)*meters/d;walked+=meters;break}
+    const factor=next.road?2:1
+    if(d<=meters*factor) {person.x=next.x;person.z=next.z;person.path.shift();meters-=d/factor;walked+=d}
+    else {person.x+=(next.x-person.x)*meters*factor/d;person.z+=(next.z-person.z)*meters*factor/d;walked+=meters*factor;break}
   }
   return walked
 }
 
-const trips=new Map()
-export function roadDistance(from,to){
-  const key=from*plots.length+to
+export function roadDistance(from,to,S,weighted=false){
+  const trips=network(S)
+  const key=(weighted?'time':'d')+from+':'+to
   if(!trips.has(key)){
     const start=door(from)
-    const points=[start,...route(start,door(to))]
-    trips.set(key,points.reduce((d,p,i)=>i?d+range(p,points[i-1]):0,0))
+    const points=[start,...route(start,door(to),0,S)]
+    trips.set(key,points.reduce((d,p,i)=>i?d+range(p,points[i-1])/(weighted&&p.road?2:1):0,0))
   }
   return trips.get(key)
 }

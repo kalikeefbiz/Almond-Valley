@@ -1,7 +1,7 @@
 import {receiver,recipes} from './facilities.js'
 import {supply,cooling,pairing,sourceOptions,linked,served} from './siting.js'
 import {reach,haulTo,operations,lineStaffed} from './fields.js'
-import {basins,plots,sourceId,radial,TAU,route,door,dock} from './land.js'
+import {junction,junctions,streetPlan,streetEdges,edgeKey,basins,plots,sourceId,radial,TAU,route,door,dock} from './land.js'
 import {btn,icon,fmt,pc} from './widgets.js'
 import {shelterBeds} from './people.js'
 
@@ -15,7 +15,7 @@ export function legend(app) {
   const lines=S.regions.filter(r=>r.stage===3&&r.integrity>0).length
   const note={
     land:['frontier',S.regions.filter(r=>r.stage>=2).length+' / 4 crossings · Tap a district to explore'],
-    trails:['frontier:Trails',S.regions.filter(r=>r.pass>=2).length+' / 4 roads open · Tap a basin'],
+    trails:['frontier:Trails',S.regions.filter(r=>r.pass>=2).length+' / 4 passes open · Tap a basin'],
     sites:['frontier',S.spare+' builders · Tap a deposit to set shifts'],
     water:['well','Aquifer '+pc(S.hw.aq/S.hw.size)+' · '+lines+' lines · '+fmt(S.hw.edge||0)+' spring water / day'],
     people:['people',S.unhoused+' outside · <b style="color:'+red+'">'+S.sick+' sick</b> · <b style="color:'+brass+'">'+injured+' tired</b> · Mist in blue'],
@@ -50,7 +50,7 @@ export class Atlas {
       canvas.hidden=true;this.hits=[];this.key=null
       return
     }
-    const key=[mode,focus?.id,focus?.store,S.time,S.revision,place?.id,place?.type,place?.chosen,w,h,...Object.values(camera.now).map(v=>v.toFixed(4)),camera.shift.toFixed(3)].join('/')
+    const key=[mode,focus?.id,focus?.store,S.time,S.revision,place?.from,place?.to,place?.id,place?.type,place?.chosen,w,h,...Object.values(camera.now).map(v=>v.toFixed(4)),camera.shift.toFixed(3)].join('/')
     if(this.key===key)return
     this.key=key
     canvas.hidden=false
@@ -96,6 +96,35 @@ export class Atlas {
       g.fillText(text,q.x,q.y+.3,2*r-3)
       this.hits.push({...q,r:Math.max(18,r+4),action})
     }
+    if(mode==='plan'&&place.type==='street'){
+      const plan=streetPlan(S,place.from,place.to)
+      const pending=new Set(S.jobs.flatMap(j=>j.edges||[]))
+      for(const [a,b] of streetEdges){
+        const key=edgeKey(a,b),built=S.streets[key]||a<48&&b<48
+        const line=[junction(a),junction(b)]
+        if(built)poly(line,brass,3)
+        else if(pending.has(key))poly(line,aqua,3,[4,3])
+        else poly(line,'#fff1c267',1.25,[3,3])
+      }
+      if(plan){
+        const trail=plan.way.map(junction)
+        poly(trail,'#130b09aa',7);poly(trail,plan.issue?red:mint,4)
+      }
+      for(const id of junctions){
+        const p=junction(id),q=xy(p)
+        if(!q.visible)continue
+        const selected=id===place.from||id===place.to
+        if(!selected&&id>=48&&id<96&&id%2&&Math.hypot(q.x-xy(junction(id-1)).x,q.y-xy(junction(id-1)).y)<10)continue
+        disk(q,selected?10:4.5,selected?mint:'#ffda95','#241911',1.8)
+        if(selected){
+          g.fillStyle='#171612';g.font='bold 14px sans-serif'
+          g.textBaseline='middle';g.textAlign='center'
+          g.fillText(id===place.from?'A':'B',q.x,q.y)
+        }
+        this.hits.push({...q,r:17,action:'junction:'+id})
+      }
+      return
+    }
     if(mode==='plan'){
       const mist=place.type==='shade',tower=place.type==='watertower'
       if(linked(place.type)){
@@ -133,6 +162,13 @@ export class Atlas {
     if(!inspect){
       g.fillStyle=mode==='land'?'#22141720':'#100d18'+(S.hour<6||S.hour>19?'26':'74')
       g.fillRect(0,0,w,h)
+    }
+    if(S.founding&&['trails','land','sites','works'].includes(mode)){
+      for(const key of Object.keys(S.streets)){
+        const pts=key.split('-').map(junction)
+        poly(pts,'#1c140de0',4);poly(pts,brass,2)
+      }
+      for(const j of S.jobs)if(j.kind==='street')poly(j.way.map(junction),aqua,2,[4,4])
     }
     if(mode==='trails'){
       // Nationwide view uses the very same camera and road survey, with
@@ -181,7 +217,7 @@ export class Atlas {
         if(!to||inspect&&from!==focus&&to!==focus)return
         if(color===brass)connected.add(from.id)
         const start=door(from.id),end=door(to.id)
-        const path=[dock(from,true),start,...route(start,end),dock(to)]
+        const path=[dock(from,true),start,...route(start,end,0,S),dock(to)]
         poly(path,'#110e11a8',5);poly(path,color,2,[5,4])
         if(inspect){
           const a=xy(path.at(-1)),b=xy(path.at(-2))

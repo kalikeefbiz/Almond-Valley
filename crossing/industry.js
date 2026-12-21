@@ -27,7 +27,7 @@ function service(sim,points) {
 
 function drive(sim,c,tag,end,dt){
   if(c.task!==tag){
-    c.path=route(c,end)
+    c.path=route(c,end,0,sim.S)
     c.task=tag
   }
   const distance=move(c,dt*19,sim.S)
@@ -85,7 +85,7 @@ function runRig(sim,c,dt) {
     if(drive(sim,c,'drop'+at,door(at),dt))unload(sim,c)
   }else if(job){
     c.note=job.label
-    const road=job.kind==='road'
+    const road=job.kind==='road'||job.kind==='street'
     const dest=road?jobFront(job):job.kind==='mend'?door(job.id,0,Math.hypot(c.x,c.z)>45.5?0:-6):job.id===0?radial(-.42,15.36):door(job.id)
     if(drive(sim,c,'job'+job.uid+(road?'-'+progressPoint(job):''),dest,dt)){
       c.face=Math.atan2(sim.plot(job.id).x-c.x,sim.plot(job.id).z-c.z)
@@ -243,6 +243,7 @@ export function forgeHold(sim,b){
   if(b.isolated)return 'Valve closed'
   if(b.bay>=bayCapacity(b))return 'Parts bay full'
   if(partsSupply(sim)>=partsTarget-1e-7)return 'Parts target reached'
+  if(S.founding&&!b.spendReserve&&S.res.metal<=14)return 'Holding 14 iron in reserve'
   if(!S.res.metal)return 'Needs finished iron'
   if(!S.res.wood)return 'Needs timber'
   if(S.policy.fuel&&S.res.wood<=12)return 'Timber reserved for fuel'
@@ -251,7 +252,7 @@ export function forgeHold(sim,b){
 }
 function craft(sim,b,dt) {
   const S=sim.S
-  const amount=Math.max(0,Math.min(b.output*dt,S.res.metal,S.res.wood*2,bayCapacity(b)-(b.bay||0),partsTarget-partsSupply(sim)))
+  const amount=Math.max(0,Math.min(b.output*dt,S.res.metal-(S.founding&&!b.spendReserve?14:0),S.res.wood*2,bayCapacity(b)-(b.bay||0),partsTarget-partsSupply(sim)))
   b.bay=(b.bay||0)+amount
   sim.flow('metal',-amount,null,'Workshop '+b.id)
   sim.flow('wood',-.5*amount,null,'Workshop '+b.id)
@@ -267,6 +268,7 @@ export function industry(sim,dt){
     const def=types[b.type]
     const shift=dt*b.labor*(b.lv===1?1:1.4)
     b.output=0
+    if(b.type==='farm')b.limited=false
     if(!shift||b.progress!=null)continue
     if(b.type==='utility'&&!b.isolated)service(sim,shift*.38*(running(S,b)?1:.3))
     if(b.type==='school')school+=shift
@@ -301,7 +303,8 @@ export function industry(sim,dt){
       const seeds=S.tech.terraces?1.22:1
       amount=Math.min(bayCapacity(b)-(b.bay||0),amount*seeds*(1-S.heat*(irrigated?.035:.18)))
       const wet=(irrigated?.234:.47)*(1+S.heat*.38)/seeds
-      const floor=S.people.length*(S.policy.ration?.82:.18)
+      const floor=S.people.length*(S.founding?1:S.policy.ration?.82:.18)
+      b.limited=amount*wet>Math.max(0,S.res.water-floor)
       amount=Math.min(amount,Math.max(0,S.res.water-floor)/wet)
       sim.flow('water',-amount*wet)
       if(S.waterUse)S.waterUse.Farms=(S.waterUse.Farms||0)-amount*wet*24/dt
@@ -322,7 +325,7 @@ export function industry(sim,dt){
   S.stocks.herd=Math.min(188,S.stocks.herd+(S.stocks.herd<18?.62:3.7)*dt/24)
   const grove=S.tech.forestry&&S.res.water>S.people.length
   if(grove) {
-    const regrow=Math.min(18*dt/24,Math.max(0,480-S.stocks.wood))
+    const regrow=Math.min(18*dt/24,Math.max(0,480-S.stocks.wood),S.founding?(S.res.water-S.people.length)*18/4:Infinity)
     S.stocks.wood+=regrow
     sim.flow('water',-regrow*4/18)
   }

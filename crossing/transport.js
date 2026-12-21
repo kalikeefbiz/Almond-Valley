@@ -56,7 +56,7 @@ export function settle(sim,i){
 function travel(sim,w,id,dt){
   if(w.drop!==id){
     w.drop=id
-    w.path=route(w,door(id),.36)
+    w.path=route(w,door(id),.36,sim.S)
   }
   const d=move(w,dt*22,sim.S)
   w.travel+=d

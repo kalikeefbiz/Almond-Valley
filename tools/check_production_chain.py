@@ -1,7 +1,9 @@
-"""Exercise the built game using fresh saves, real touch targets and accelerated ticks.
+"""Exercise the built game using established expedition saves, real touch targets and accelerated ticks.
 Run after npm run build. Pass --evidence DIR to capture the production screens.
 """
 import argparse
+import json
+import subprocess
 import shutil
 from pathlib import Path
 from playwright.sync_api import sync_playwright
@@ -12,6 +14,12 @@ def play(browser, evidence, scenario):
     page = browser.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
+    # This regression scenario starts with the original warehouse on plot 7.
+    # The current founding scenario is exercised in check_founding.py.
+    old = subprocess.check_output(["node", "--input-type=module", "-e",
+        "import {Crossing} from './crossing/game.js';process.stdout.write(new Crossing().serialize())"],
+        cwd=Path(__file__).resolve().parents[1], text=True)
+    page.add_init_script("localStorage.setItem('almond-valley.crossing.1',"+json.dumps(old)+")")
     page.route("**/*", serve)
     page.add_init_script("window.requestAnimationFrame=()=>0")
     page.goto("http://valley.local/")

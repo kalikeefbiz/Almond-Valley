@@ -1,3 +1,4 @@
+import {horizon} from './founding.js'
 import {goods,types,rigs,studies} from './book.js'
 import {plots,terrain,roadDistance,regions} from './land.js'
 import {capacity,available,loadSize,isRelay,storeName,storesNear} from './stores.js'
@@ -12,7 +13,7 @@ const badge=n=>n>0&&n<.005?'&lt;0.01':Number(n.toFixed(2))
 function freightStatus(c,f){
   const {type,b,blocked,reserved,label}=intakeState(c,f.id,f.kind)
   const next=receiver(c,f.id,f.kind)
-  const action=b?b.id?'building:'+b.id:'well':'plan:'+type+(type==='mine'?':'+f.id:'')
+  const action=b?b.id?'building:'+b.id:'well':'plan:'+type+(['mine','lumber'].includes(type)?':'+f.id:'')
   const details=[]
   const hold=reserved&&inboundHold(c,b)
   if(next?.wagon)details.push('Via '+storeName(next))
@@ -45,7 +46,8 @@ function freightStatus(c,f){
 export function fieldLink(c,f){
   const op=operations[f.kind]
   const left=remaining(c.S,f)
-  const detail=faceActivity(c,f)+(stockpiled(f)&&f.bay?' · '+badge(f.bay)+' / '+buffer(f):'')
+  const until=horizon(c.S,null,f)
+  const detail=faceActivity(c,f)+(until?' · ~'+until+' left':'')+(stockpiled(f)&&f.bay?' · '+badge(f.bay)+' / '+buffer(f):'')
   const intake=stockpiled(f)&&f.bay&&intakeState(c,f.id,f.kind)
   return row('field:'+f.id,'<b>'+f.name+'</b><small>'+(detail.startsWith(op.name)?'':op.name+' · ')+detail+(intake?.blocked?' · '+intake.label:'')+'</small>',icon(op.key),spent(c.S,f)?'Spent':badge(left))
 }
@@ -100,13 +102,13 @@ export function freightPicker(c,b,k){
   const dest=haulTo(c,b,k),stores=storesNear(c,b,k)
   const auto=b.store==null,at=storeName(c.byId(dest))
   let body=h('Deliver '+goods[k].toLowerCase()+' to')+
-    option('destination:'+b.id+':auto','Nearest open store',storageHold(c,k,b.id)||'Now serving '+at,auto?'check':'case',auto)
+    option('destination:'+b.id+':auto',c.S.founding?'Fastest open store':'Nearest open store',storageHold(c,k,b.id)||'Now serving '+at,auto?'check':'case',auto)
   for(const depot of stores){
     const id=depot.id,active=b.store===id
-    const distance=roadDistance(b.id,id)
-    body+=option('destination:'+b.id+':'+id,storeName(depot)+(isRelay(depot)?' · Wagon':' '),Math.round(distance)+' m by road · '+badge(available(c.S,depot,k))+' free',active?'check':'case',active)
+    const distance=roadDistance(b.id,id,c.S)
+    body+=option('destination:'+b.id+':'+id,storeName(depot)+(isRelay(depot)?' · Wagon':' '),Math.round(distance)+' m travel · '+badge(available(c.S,depot,k))+' free',active?'check':'case',active)
   }
-  body+=small('If a bin fills, carriers divert to the nearest open store.')+actions(action('bins:'+dest,'Inspect '+at,false,'focus'))
+  body+=small(c.S.founding?'Crews favor completed roads and divert to another open store if a bin fills.':'If a bin fills, carriers divert to the nearest open store.')+actions(action('bins:'+dest,'Inspect '+at,false,'focus'))
   const loads=carriers(c).filter(a=>(a.pack.lodge??a.pack.site)===b.id)
   if(loads.length)body+=h('On the road')+loads.map(passenger).join('')
   return body
@@ -151,6 +153,11 @@ export function deposit(app,f){
   const carried=carriers(c).reduce((n,a)=>a.pack.site===f.id?n+a.pack.n:n,0)
   const vacant=slots-crew.length,fit=crew.filter(p=>!p.sick).length
   let text=stats([f.kind==='spring'?'Spring':'Remaining',badge(left)],['In transit',badge(carried)],[f.kind==='herd'?'Meals stored':'Delivered',badge(f.delivered)])
+  const until=horizon(S,null,f)
+  if(until)text+=small('About '+until+' left at the recent draw rate.')
+  if(f.id===55)text+=S.tech.forestry?
+    small(S.res.water<=S.people.length?'Coppicing paused. Keep more than '+S.people.length+' water.':S.stocks.wood>=480?'Grove at capacity.':'Coppicing · up to 18 logs per day.'):
+    option('study:forestry','Renew this grove','Research Coppicing after Drip lines.','research')
   if(stockpiled(f)){
     const pile=f.bay||0,cap=buffer(f)
     text+=line('Stockpile · '+rawNames[f.kind],badge(pile)+' / '+cap)+meter(pile/cap,pile>=cap-1e-7?'warn':'')
@@ -167,10 +174,11 @@ export function deposit(app,f){
   if(f.automated&&f.kind==='wood')text+=small('The mill cuts without settlers. Only a Hauler or Master can move logs.')
   else if(spent(S,f))text+=small((crew.length?'Extraction finished. Processing crew retained.':'Exhausted. The shift is released.')+(copies.length?' Recall the Clicker below.':''))
   else{
-    text+='<div class="row"><span class="grow"><b>'+(f.automated?'Haulers':'Daily shift')+' · '+fit+' fit</b><small>'+S.spare+' free builders · '+f.here+' here</small></span>'+
+    text+='<div class="row"><span class="grow"><b>'+(f.automated?'Haulers':S.founding&&f.kind==='herd'?'Hunting party':'Daily shift')+' · '+fit+' fit</b><small>'+S.spare+' free builders · '+f.here+' here</small></span>'+
       tile('crew:'+f.id+':-1','minus','Remove worker from shift')+'<b>'+slots+'</b>'+tile('crew:'+f.id+':1','plus','Add worker to shift')+'</div>'
     if(vacant)text+=option('people:Shifts',vacant+' open posts','Release workers or reassign a resident.','people')
     else if(f.automated)text+=small(pipeFeeds(S,f)?'Main connected. Extra haulers are optional.':'Only hauling needs a crew. Choose settlers or a Master.')
+    else if(S.founding&&f.kind==='herd')text+=small('30 hours on the range, then a return to the lodge to cook.')
     else text+=small('Settlers '+(S.policy.long?'05–21':'06–18')+(op.tool?' · Clickers day and night':''))
   }
   for(const r of copies)text+=r.fieldId!=null?recall(r):option('clicker:'+r.id,rigs[r.rig].name+' '+(r.id+1),'Change rig in Fleet.','fleet')

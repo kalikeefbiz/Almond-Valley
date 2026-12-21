@@ -3,8 +3,8 @@ import {types} from '../crossing/book.js'
 import {Crossing} from '../crossing/game.js'
 import {pathToFileURL} from 'node:url'
 
-export function play(until=110,trace=false,ridge=false,{stopAtWatch=false,housingFirst=false}={}) {
-  const c=new Crossing(),s=c.S
+export function play(until=110,trace=false,ridge=false,{stopAtWatch=false,housingFirst=false,founding=false}={}) {
+  const c=founding?Crossing.found():new Crossing(),s=c.S
   const orders=[
     [1,'repair','turA'],[1,'build','foundry',25],[1,'slots',54,3],[1,'build','mine',20,53],[2,'build','kitchen',22],[2,'build','farm',6],[4,'build','frontier',11],
     [3,'build','medical',10],[5,'upgrade',2],[6,'upgrade',4],[7,'build','station',28],[10,'build','salvage',23],
@@ -18,6 +18,12 @@ export function play(until=110,trace=false,ridge=false,{stopAtWatch=false,housin
     [39,'upgrade',10],[42,'build','shade',40],[43,'upgrade',1],
     [45,'build','warehouse',34],[46,'build','watertower',30]
   ]
+  if(founding){
+    // A fresh settlement has to commission its own timber and cargo routes.
+    orders.splice(1,0,[1,'build','lumber',13,55],[1,'street',0,96])
+    orders.splice(orders.findIndex(a=>a[0]===5),0,[5,'build','warehouse',7])
+    orders.splice(orders.findIndex(a=>a[0]===9),0,[12,'street',12,404])
+  }
   const research=['irrigation','forestry','insulation','winch','rail','service','survey','pipes','commons','rigs','governor','reclaim','charter']
   // Keep the early housing path for the Copper Reel playthrough.
   if(housingFirst)research.splice(1,3,'insulation','winch','forestry')
@@ -43,11 +49,16 @@ export function play(until=110,trace=false,ridge=false,{stopAtWatch=false,housin
     if(!s.council){
       // Replant early and protect the boiler and freight fleet once coal runs low.
       if(d>=10)c.policy('fuel',true)
-      if(d>=3)c.slots(14,d<12&&s.stocks.herd>15?2:0)
+      if(founding&&d>=3)c.forging(3,true)
+      if(!founding&&d>=3)c.slots(14,d<12&&s.stocks.herd>15?2:0)
       if(d>=3&&d<10){c.slots(13,3);c.slots(54,2);c.slots(20,2)}
       if(s.res.parts>=(d>70?24:12)&&!s.study)c.slots(3,0)
-      if(s.study||s.res.parts<(d>70?16:6))c.slots(3,3)
+      if(s.study||s.res.parts<(d>70?16:founding?12:6))c.slots(3,3)
       if(d>=10&&s.stocks.coal>0)c.slots(20,3)
+      if(founding&&s.stocks.coal<54&&c.byId(123).reserve){
+        c.slots(123,s.res.coal<24?4:2)
+        if(s.stocks.coal<=0)c.slots(20,1)
+      }
       if(s.scrap<=0)c.slots(23,0)
       if(s.stocks.coal<=0){c.slots(25,0);c.slots(54,0)}
       if(s.res.water<55&&d>10)c.policy('ration',true)

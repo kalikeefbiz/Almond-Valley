@@ -18,7 +18,7 @@ const loadViewModule=()=>viewModulePromise||(viewModulePromise=import('./view.js
 
 const get=key=>{try{return localStorage.getItem(key)}catch{return null}}
 const write=(key,text)=>{try{localStorage.setItem(key,text);return true}catch{return false}}
-const found=()=>new Crossing(null,Math.floor(Math.random()*1e6))
+const found=()=>Crossing.found(Math.floor(Math.random()*1e6))
 const resume=()=>{
   try{
     const save=JSON.parse(get(SAVE))
@@ -27,7 +27,7 @@ const resume=()=>{
   return found()
 }
 const inspect=['basin','field','bins','building','person','well','region','clicker']
-const pages=['society','basin','field','bins','freight','build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
+const pages=['founding','society','basin','field','bins','freight','build','people','research','frontier','fleet','menu','plan','study','well','trade','ledger','memorial','forecast','person','building','region','clicker','jobs','council','resources']
 const tabbed=['build','people','well','research','frontier']
 const camLost=(p,S)=>p&&!S.people.includes(p)&&!S.clickers.includes(p)&&!S.buildings.some(b=>b.wagon===p)
 const parse=x=>/^-?\d+$/.test(x)?Number(x):x
@@ -111,6 +111,11 @@ class Game {
     if(this.clean||this.modal())return
     const overlay=!this.page&&this.layer&&this.hud.atlas.hit(x,y)
     if(overlay)return this.command(overlay)
+    if(this.place?.type==='street'){
+      const action=this.hud.atlas.hit(x,y)
+      if(action)this.command(action)
+      return
+    }
     if(this.place){
       if(hit?.kind==='plot')this.command('site:'+hit.id)
       else if(hit)this.hud.toast('That ground is already in use.')
@@ -255,6 +260,28 @@ class Game {
         return
       case 'clean':this.layer=null;this.clear();this.clean=true;break
       case 'restore':this.clean=false;break
+      case 'street':
+        this.layer=null;this.clear()
+        this.place={type:'street',from:null,to:null};this.plotMap()
+        break
+      case 'junction':{
+        const p=this.place
+        if(p?.type!=='street')break
+        if(p.from==null||a===p.from){p.from=a;p.to=null}
+        else p.to=a
+        break
+      }
+      case 'resetRoad':this.place.from=this.place.to=null;break
+      case 'layStreet':
+        order(c.street(this.place.from,this.place.to),'Road added to the work queue')
+        break
+      case 'rim':{
+        const p=this.place
+        if(p.sector===7){delete p.sector;this.plotMap();break}
+        p.sector=(p.sector??-1)+1
+        cam.focus(radial((p.sector+.5)*Math.PI/4,81),105,0,0,1.46)
+        break
+      }
       case 'place':{
         this.layer=null
         const {plot:id,chosen,area}=this.page
@@ -275,10 +302,16 @@ class Game {
       case 'wellUpgrade':order(c.wellUpgrade(a),'Heartwell upgrade ordered');break
       case 'bypass':order(c.bypass(),'Bypass engaged');break
       case 'repair':order(c.repair(a),'Repair crew dispatched');break
+      case 'ironReserve':{
+        const b=c.byId(a)
+        b.spendReserve=!b.spendReserve
+        order('',b.spendReserve?'Reserve released for parts':'14 iron set aside for construction',false)
+        break
+      }
       case 'forge':{
         const workshop=c.byId(a)
-        workshop.forgePaused=!workshop.forgePaused
-        order('',workshop.forgePaused?'Parts forging paused':'Automatic forging enabled',false);break
+        const issue=c.forging(a,workshop.forgePaused)
+        order(issue,workshop.forgePaused?'Parts forging paused':'Automatic forging enabled',false);break
       }
       case 'park':{
         const r=S.clickers[a]
@@ -374,7 +407,8 @@ class Game {
         if(a==='job'){
           const j=S.jobs.find(j=>j.uid===b)
           if(j){
-            if(j.kind==='road')cam.focus(jobFront(j),33,1,basins[j.zone].a,.8)
+            if(j.kind==='street')cam.focus(jobFront(j),44,1,0,1.05)
+            else if(j.kind==='road')cam.focus(jobFront(j),33,1,basins[j.zone].a,.8)
             else if(j.zone!=null)this.focus('region',j.zone)
             else this.focus(j.id?'building':'well',j.id)
           }
@@ -393,13 +427,20 @@ class Game {
     const cam=this.camera
     this.place.id=null;this.scene.select(null)
     if(this.place.area!=null)return cam.basin(this.place.area,true)
+    if(this.S.founding){
+      const f=this.c.byId(this.place.chosen)||this.place.type==='hunter'&&this.S.fields.find(f=>f.kind==='herd')
+      if(f&&plots[f.id].wild){
+        const p=plots[f.id]
+        return cam.focus(radial(p.a,Math.min(p.r,105)),102,0,0,1.45)
+      }
+    }
     const radius=this.S.regions.some(r=>r.stage>=2)?50:37
     const half=Math.max(86,Math.min(cam.w*.427,cam.h*.5-156))
     cam.focus({x:0,z:0},Math.min(298,radius*cam.h/(2*half*Math.tan(cam.cam.fov*Math.PI/360))),0,0,1.45)
   }
   choose(id){
     const {c,scene,place,camera}=this
-    if(!place||c.byId(id)||!openPlot(c.S,plots[id]))return
+    if(!place||place.type==='street'||c.byId(id)||!openPlot(c.S,plots[id]))return
     place.area=plots[id].far?plots[id].zone:null
     place.id=id
     const target=plots[id],issue=c.canBuild(place.type,id,place.chosen)

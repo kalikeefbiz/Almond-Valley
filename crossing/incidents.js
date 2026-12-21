@@ -155,7 +155,7 @@ export function seasonalEvents(sim){
   const workingLines=S.buildings.filter(b=>b.type==='intake'&&b.fit>=2&&S.regions[sim.plot(b.id).zone].integrity>=40)
   const opportunities=[
     ['crossing',S.dust>.24],
-    ['slip',S.dust>=.24&&S.hour<=15&&S.stocks.herd>=15&&sim.active('hunter')],
+    ['slip',!S.founding&&S.dust>=.24&&S.hour<=15&&S.stocks.herd>=15&&sim.active('hunter')],
     ['exhausted',S.policy.long&&S.hour>=9],
     ['fault',S.year>1&&hw.aq>35&&hw.aq<hw.size*.65&&hw.drawn>0&&workingLines.length<2],
     ['boiler',S.firstRepair&&!S.skip&&!sim.trainHere()&&['turA','turB'].some(k=>!hw.broken[k]&&hw.cond[k]<=38)],

@@ -28,43 +28,53 @@ function seam(g,kind,j,rnd){
     chunk(g,x+(rnd()-.5)*2.74,w*.32,1.27+rnd()*1.96,w,w*.92,w*.77,colors[k%5],rnd,6)
   }
 }
+// Low, wind-swept desert junipers. Each bank is a pair of trees,
+// so cutting changes the silhouette instead of shrinking a single mesh.
 function timber(g,j,rnd){
-  for(let k=0;k<3;k++){
-    const x=(j-1.5)*2.06+(k-1)*.7,z=-2+k*1.54
-    const size=.72+rnd()*.62
-    g.cyl(x,0,z,.23*size,3.92*size,P.timberD,{seg:7,rt:.092})
-    for(let q=0;q<7;q++){
-      const a=q*2.15,dx=Math.sin(a),dz=Math.cos(a)
-      g.pipe(x,1.57*size+q*.21,z,x+dx*.77,2.79*size+q*.24,z+dz*.83,.07,P.timberD)
-      chunk(g,x+dx*.74,2.92*size+q*.28,z+dz*.81,1.17*size,.89*size,1.23*size,[0x30482b,0x4c6031,0x767f3c,0x525e32][q%4],rnd,0)
+  for(let k=0;k<2;k++){
+    const x=(j-1.5)*2.68+rnd()*1.5-.75,z=(k-.5)*3.7+rnd()*2.2-1.1
+    const scale=.65+rnd()*.61,lean=(rnd()-.65)*.96,bark=0x674331
+    const elbow=[x+lean,1.24*scale,z+.19]
+    for(let i=0;i<4;i++){
+      const a=i*1.57+rnd()
+      g.pipe(x+Math.sin(a)*.64,.04,z+Math.cos(a)*.65,x,.47,z,.105,bark,{seg:5})
+    }
+    g.pipe(x,0,z,...elbow,.205*scale,bark,{seg:7})
+    for(let b=0;b<5;b++){
+      const a=b*2.4+j*1.45+k,dx=Math.sin(a),dz=Math.cos(a)
+      const fork=[x+lean+dx*.65,scale*(1.56+b*.18),z+dz*.66]
+      g.pipe(...elbow,...fork,.109*scale,bark,{seg:6})
+      const tip=[x+lean+dx*1.24-.34,scale*(2.14+b*.28),z+dz*1.07]
+      g.pipe(...fork,...tip,.068*scale,0x855637,{seg:5})
+      const [tx,ty,tz]=tip
+      for(let n=0;n<3;n++){
+        const w=(n===0?1.07:.74)*scale
+        const geo=new T.IcosahedronGeometry(1,0).scale(w,w*(.39+rnd()*.15),w*.77)
+        g._push(geo,[0x43533c,0x687b4d,0x899054][n],{ry:a+.31*n,rz:lean*.12,layer:0},
+          tx+n*.24*dz,ty+n*.225*scale,tz-n*.24*dx)
+      }
     }
   }
-  for(let i=0;i<5;i++){
-    const x=(j-1.5)*2.06+(i%3-1)*.47,y=.24+Math.floor(i/3)*.41
-    g.cyl(x,y,2.29,.235,2,P.timberD,{rx:1.57,seg:8})
-    g.cyl(x,y,3.3,.197,.027,P.plank,{rx:1.57,seg:8})
-    g.cyl(x,y,3.32,.102,.029,P.timber,{rx:1.57,seg:8})
-  }
 }
-function pronghorn(g,j,rnd){
+function longhorn(g,j,rnd){
   for(let i=0;i<2;i++){
-    const x=(j-1.5)*2.18,z=-1.52+i*2.71+(rnd()-.5)*1.34
-    const s=j%2?1:-1
-    const coat=i?0xb47847:0xa1643e
-    g._push(new T.IcosahedronGeometry(1,1).scale(.66,.31,.23),coat,{layer:7},x,.98,z)
-    g._push(new T.IcosahedronGeometry(.24).scale(1,.93,.87),P.tan,{},x-.43*s,.97,z)
-    g.pipe(x+.32*s,1,z,x+.64*s,1.52,z,.158,coat)
-    g.pipe(x+.51*s,1.17,z,x+.67*s,1.41,z,.075,P.white)
-    g.box(x+.71*s,1.46,z,.342,.19,.19,coat,{rz:-.28*s})
-    g.box(x+.874*s,1.433,z,.087,.103,.143,P.alloy)
+    const x=(j-1.5)*3.82+rnd()*1.4,z=-2.9+i*5.7+(rnd()-.5)*3.12
+    const s=rnd()>.5?1:-1,coat=[0x80402a,0xbb7043,0x643b2a,0x8b5b3a][(j+i)%4]
+    g._push(new T.IcosahedronGeometry(1,1).scale(.97,.52,.42),coat,{layer:7},x,1.09,z)
+    g._push(new T.IcosahedronGeometry(.38).scale(1.1,1.11,1),i?P.tan:coat,{},x-.62*s,1.09,z)
+    g.pipe(x-.81*s,1.28,z,x-1.08*s,.53,z+.17,.038,coat)
+    const y=i?1.51:1.04
+    g.pipe(x+.39*s,1.2,z,x+1.04*s,y,z,.283,coat)
+    g.box(x+1.05*s,y-.19,z,.47,.49,.39,i?coat:P.tan,{rz:-.35*s})
+    g.box(x+1.33*s,y-.2,z,.21,.21,.32,P.timberD)
     for(const u of [-1,1]){
-      g.box(x+.65*s,1.63,z+.08*u,.06,.196,.08,P.tan,{rx:u*.87})
-      g.cyl(x+.57*s,1.79,z+.053*u,.04,.395,P.alloy,{rz:.24*s,rt:.008,seg:4})
-      g.box(x+.738*s,1.57,z+.102*u,.046,.039,.039,P.alloy)
+      g.pipe(x+.96*s,y+.19,z+.12*u,x+1.07*s,y+.28,z+.75*u,.052,P.white)
+      g.pipe(x+1.07*s,y+.28,z+.75*u,x+1.17*s,y+.52,z+.95*u,.034,P.tan)
+      g.box(x+1.15*s,y+.075,z+.2*u,.05,.04,.04,P.alloy)
       for(const w of [-1,1]){
-        const a=x+u*.38,b=z+w*.121,d=a+.094*u*w
-        g.pipe(a,.97,b,d,.39,b,.058,coat)
-        g.pipe(d,.39,b,a+.12*w,.05,b,.036,P.timberD)
+        const a=x+u*.6,b=z+w*.207,d=a+.094*u*w
+        g.pipe(a,1.02,b,d,.39,b,.098,coat)
+        g.pipe(d,.39,b,a+.12*w,.035,b,.061,P.timberD)
       }
     }
   }
@@ -82,7 +92,21 @@ function wreck(g,j,rnd){
 }
 function yard(g,kind,rnd){
   const mine=kind==='coal'||kind==='metal'
-  const colors=mine?[0x674c40,0x564641,0x352e32]:kind==='herd'?[0x72682e,0x826d35]:[0x94643a,0x946242]
+  if(kind==='herd'||kind==='wood'){
+    // Clusters along a dry wash. Leave exposed sand between tufts.
+    for(let n=0;n<18;n++){
+      const x=(rnd()-.5)*(kind==='herd'?15:9),z=(rnd()-.5)*7+.23*x
+      const size=.22+rnd()*.54
+      for(let j=0;j<5;j++){
+        const a=rnd()*TAU
+        g.cone(x+.39*Math.cos(a),0,z+.39*Math.sin(a),.09,size*(.47+rnd()*.54),
+          [0xaba04f,0x697133,0x967637,0x937a38,0x858443][j],{seg:4,rz:.63*Math.cos(a)})
+      }
+      if(n%3===0)chunk(g,x,.045,z,size*.59,.14,size*.38,0x916341,rnd)
+    }
+    return
+  }
+  const colors=mine?[0x674c40,0x564641,0x352e32]:[0x94643a,0x946242]
   for(let i=0;i<12;i++){
     const r=1.9+1.11*rnd(),a=TAU*i/12
     g.cyl(2.69*Math.sin(a),.018,1.79*Math.cos(a),r,.018+.019*rnd(),colors[i%colors.length],{seg:7,ry:a,layer:5})
@@ -90,10 +114,7 @@ function yard(g,kind,rnd){
   for(let i=0;i<54;i++){
     const a=i*2.42,x=Math.sin(a)*(3.18+rnd()*2.52),z=Math.cos(a)*(2.6+rnd()*1.13)
     const w=.077+rnd()**3*.4
-    if(kind==='herd'||kind==='wood'){
-      g.cone(x,0,z,.145,.32+w,P.greenD,{seg:4,rz:.26})
-      g.cone(x+.21,0,z+.19,.117,.29+w,P.green,{seg:4,rz:-.57})
-    }else chunk(g,x,.03,z,w,w*.87,w*.8,i%4===0?P.stoneD:colors[0],rnd)
+    chunk(g,x,.03,z,w,w*.87,w*.8,i%4===0?P.stoneD:colors[0],rnd)
   }
   if(mine||kind==='scrap'){
     for(let i=0;i<11;i++)g.box(3.42,.048,3.76-i*.67,1.71,.12,.24,P.timber)
@@ -112,14 +133,6 @@ function yard(g,kind,rnd){
       g.box(-4.17+j*2.37,1.87,-2.49,.38,.16,.38,P.yellow)
     }
     g.box(-.64,1.52,-2.52,7.87,.36,.31,P.timber)
-  }else{
-    for(let j=0;j<4;j++)for(let k=0;k<3;k++)if(kind==='wood'){
-      const x=(j-1.5)*2.06+(k-1)*.7,z=-2+k*1.54
-      g.cyl(x,.0,z,.31,.29,P.timberD,{seg:7})
-      g.cyl(x,.29,z,.26,.022,P.plank,{seg:7})
-    }
-    for(let i=0;i<6;i++)g.box(-4.7+i*1.88,0,-3.7,.16,1.33,.17,P.timberD)
-    for(const y of [.46,1.01])g.box(0,y,-3.7,9.41,.13,.1,P.plank)
   }
   g.box(-4.31,0,2.1,.17,3.88,.17,P.timberD)
   g.box(-4.03,3.38,2.1,.93,.119,.14,P.plank)
@@ -129,7 +142,7 @@ function yard(g,kind,rnd){
   g.banner(-4.29,3.67,2.14,.79,1.48)
   g.barrel(-4.38,0,2.96)
 }
-const builders={herd:pronghorn,wood:timber,scrap:wreck}
+const builders={herd:longhorn,wood:timber,scrap:wreck}
 export function fieldModels(scene,mat){
   const logs=new G()
   for(let i=-1;i<=1;i++){
@@ -214,7 +227,12 @@ export function fieldModels(scene,mat){
       for(let i=1;i<=4;i++){
         const bank=root.children[i]
         bank.visible=level>(i-1)*.25
-        bank.position.z=f.automated?-2.55:0
+        if(f.kind==='herd'){
+          const phase=S.time*.14+i*1.69
+          bank.position.z=Math.sin(phase)*.67
+          bank.position.x=Math.cos(phase*.93)*.42
+          bank.rotation.y=Math.sin(phase*.69)*.16
+        }else bank.position.z=f.automated?-2.55:0
       }
     }
   }}

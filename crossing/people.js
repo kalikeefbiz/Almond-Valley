@@ -104,9 +104,9 @@ export function staff(sim){
   S.trust=S.people.reduce((a,p)=>a+p.trust,0)/Math.max(1,S.people.length)
 }
 
-function changeTarget(p,dest,end) {
+function changeTarget(p,dest,end,S) {
   if(dest!==p.dest){
-    p.path=route(p,end,(p.index*13%9-4)*.183)
+    p.path=route(p,end,(p.index*13%9-4)*.183,S)
     p.dest=dest
   }
 }
@@ -164,10 +164,16 @@ export function schedule(sim) {
     const drop=haulDue(sim,p,field)
     const plan=!drop&&plans.get(p.id)
     const free=!p.sick&&!p.load&&!p.pack&&!p.stranded&&!(p.fenceUntil>S.time)&&!(p.restUntil>S.time)
-    const seat=free&&seats.get(p.id)
+    const hunt=S.founding&&field?.kind==='herd'&&free&&p.huntId===field.id
+    if(!hunt){delete p.huntId;delete p.track}
+    const seat=free&&!hunt&&seats.get(p.id)
     const patient=free&&p.cup&&sim.person(p.cup.patient)
     p.dig=null;p.drop=null;p.restock=null;p.ceremony=null;p.praying=false
-    if(seat){
+    if(hunt){
+      p.dig=target=field.id
+      activity=shiftOpen(S)?'working':'resting'
+      note=shiftOpen(S)?'Tracking longhorns':'Camping on the flats'
+    }else if(seat){
       p.ceremony=m.kind;p.sessionId='street-'+m.start
       p.atSupper=m.paid
       target=m.place;activity='gathering';note=(p.id===m.lead?'Leading ':'Joining ')+m.name
@@ -203,6 +209,7 @@ export function schedule(sim) {
     }else if(millHands.has(p.id)&&shiftOpen(S)){
       target=p.post;activity='working';note='Processing at '+nameOf(sim.byId(target))
     }else if(field&&shiftOpen(S)){
+      if(S.founding&&field.kind==='herd')p.huntId=field.id
       p.dig=field.id
       target=field.id
       activity='working'
@@ -239,16 +246,16 @@ export function schedule(sim) {
       end=radial(lot.a+(p.fenceOffset||0)/16.7,lot.r-4.82)
     }
     const order=p.task&&work.find(j=>j.uid===p.task)
-    const section=order?.kind==='road'?'-'+progressPoint(order):''
+    const section=order?.kind==='road'||order?.kind==='street'?'-'+progressPoint(order):''
     if(section)end=jobFront(order,(p.index%7-3)*.4)
     if(order?.kind==='mend')end=door(target,0,Math.hypot(p.x,p.z)>45.5?0:-6)
-    if(p.task&&target===0)end=radial(-.65+(p.index%6)*.091,14.2)
+    if(p.task&&target===0&&!section)end=radial(-.65+(p.index%6)*.091,14.2)
     if(camp){
       const spot=campSpot(Math.floor(Math.max(0,bed)/2))
       end={x:spot.x+Math.sin(spot.a)*1.22+(bed%2?.33:-.33),z:spot.z+Math.cos(spot.a)*1.22}
     }
     const session=seat?'street'+m.start:m&&target===0&&activity==='gathering'?'edge':''
-    changeTarget(p,(camp?'camp'+bed:target)+':'+session+(p.task?p.task+section:(p.drop!=null?'drop':p.dig!=null?'face':p.fenceUntil>S.time?'fence':'')),end)
+    changeTarget(p,(camp?'camp'+bed:target)+':'+session+(p.task?p.task+section:(p.drop!=null?'drop':p.dig!=null?'face':p.fenceUntil>S.time?'fence':'')),end,S)
     p.activity=activity;p.targetId=target
     p.observedNote=p.path.length?'Walking · '+note:note
     p.note=note
@@ -288,7 +295,15 @@ export function walk(sim,dt){
       f.here++
       const productivity=(.94+.12*p.traits.diligence+Math.min(.1,p.practice*.003))*(p.health<65?.78:1)*(1-S.heat*(sim.shaded(f)?.025:.09))
       if(camp!==f){camp.here++;camp.labor+=productivity}
+      if(p.huntId===f.id){
+        p.track=Math.min(30,(p.track||0)+dt)
+        if(p.track<30){
+          p.observedNote=(shiftOpen(S)?'Tracking longhorns':'Camping overnight')+' · '+Math.ceil(30-p.track)+' h left'
+          continue
+        }
+      }
       const worked=harvest(sim,p,f,dt,1,productivity)
+      if(worked&&p.huntId===f.id){delete p.track;delete p.huntId}
       if(worked)p.practice+=dt/12*(sim.taught?1.8:1)
       p.observedNote=(p.pack?.ready?'Loaded '+manifest(p):f.automated?'Waiting to load '+operations[f.kind].name.toLowerCase():faceActivity(sim,f,!!worked))+' · '+f.name
     }else if(p.activity==='hauling'&&p.load&&p.targetId===depot(sim,p.load.key)){

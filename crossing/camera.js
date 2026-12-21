@@ -131,11 +131,12 @@ export class SurveyCamera {
     t.x+=(dx*c+dy*s)*zoom
     t.z+=(-dx*s+dy*c)*zoom
     const d=Math.hypot(t.x,t.z)
-    if(d>58){
+    const limit=this.town?.founding?135:58
+    if(d>limit){
       const i=zoneAt(t),r=this.town?.regions[i],pass=r?.pass||0
       const road=this.town?.jobs.find(j=>j.kind==='road'&&j.zone===i)
       if(!(r?.stage>=2)){
-        t.x*=58/d;t.z*=58/d
+        t.x*=limit/d;t.z*=limit/d
       }else{
         const reach=pass>=2?231:pass===1?(road?171:137):road?121:75
         const local=districtPoint((4-i)%4,t.x,t.z)
@@ -147,7 +148,7 @@ export class SurveyCamera {
   }
   zoom(amount) {
     const t=this.to,r=t.r
-    t.r=clamp(t.r*amount,5.2,Math.max(this.town?.regions.some(a=>a.pass)?360:182,r))
+    t.r=clamp(t.r*amount,5.2,Math.max(this.town?.founding||this.town?.regions.some(a=>a.pass)?395:182,r))
     t.pitch=clamp(t.pitch+(t.r-r)*.012,.14,1.47)
     t.y=clamp(t.y,0,Math.min(9,t.r*.175))
   }

@@ -498,7 +498,7 @@ export class View {
     }
     if (result)return result
     const ground=pointer.ray.intersectPlane(_groundPlane,vec)
-    const plot=ground&&plots.find(p=>range(p,ground)<4.1)
+    const plot=ground&&plots.find(p=>range(p,ground)<4.1&&(!p.extension&&!p.wild||this.S.founding)&&(!p.field||p.kind!=='herd'||this.S.fields.some(f=>f.id===p.id)))
     return plot&&{kind:'plot',id:plot.id}
   }
 }

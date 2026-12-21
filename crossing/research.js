@@ -7,13 +7,13 @@ const payoff={
   insulation:['home','7 beds per retrofit · half the heat'],
   commons:['people','Commons · trust & shared meals'],
   irrigation:['water','Half the irrigation water'],
-  forestry:['wood','Renew 18 timber per day'],
+  forestry:['wood','Up to 18 logs/day · needs water'],
   terraces:['food','+22% harvest · same water'],
   service:['wrench','Service yard & stronger works'],
-  rigs:['fleet','Foundry & specialist Clickers'],
+  rigs:['fleet','Clicker foundry & specialist rigs'],
   governor:['parts','Half the wear · save ⅓ fuel'],
   winch:['case','+40% carry · bigger stores'],
-  mill:['wood','Automate a grove · 18 timber/day'],
+  mill:['wood','Automate cutting · 18 logs/day'],
   borer:['coal','Automate coal & iron mines'],
   haulways:['rail','Faster routes · double wagon loads'],
   rail:['rail','Trade surplus every six days'],
@@ -28,12 +28,12 @@ const children=k=>Object.keys(studies).filter(key=>studies[key].needs===k)
 function branch(sim,key){
   const s=sim.S,t=studies[key],complete=s.tech[key],active=s.study?.key===key
   const missing=prerequisites(key).filter(id=>!s.tech[id])
-  const extra=missing.filter(id=>id!==t.needs)
+  const extra=missing
   const [glyph,gain]=payoff[key]
   const state=complete?'learned':active?'learning':missing.length?'locked':''
   const detail=complete?'Done':active?pc(s.study.done/t.hours):Math.ceil(t.hours/36*10)/10+' d'
   const info='<span class="techSeal">'+icon(complete?'check':glyph)+'</span><span class="grow"><b>'+t.name+'</b><small>'+gain+'</small>'+
-    (extra.length?'<small class="extra">+ '+extra.map(id=>studies[id].name).join(' · ')+'</small>':'')+
+    (extra.length?'<small class="extra">Needs '+extra.map(id=>studies[id].name).join(' · ')+'</small>':'')+
     (active?meter(s.study.done/t.hours):'')+'</span><span class="duration">'+detail+'</span>'
   const next=children(key).filter(k=>studies[k].branch===t.branch)
   return '<div class="limb '+state+'">'+btn('study:'+key,info,'techCard')+

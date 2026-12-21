@@ -408,3 +408,11 @@ h4:after{content:'';height:1px;flex:1;background:linear-gradient(90deg,var(--lin
 .guestlist .portrait{width:41px;height:44px;filter:grayscale(.8);opacity:.75}
 .guestlist .arrived{color:var(--pale)}
 .guestlist .arrived .portrait{filter:none;opacity:1;border-color:var(--gold)}
+.stockName{font:600 11px/1 var(--sign);color:var(--muted);display:block;text-transform:uppercase;letter-spacing:.03em}
+@media(max-width:890px),(max-height:610px){
+  .stockName{font-size:10px;letter-spacing:0}
+  .stock{font-size:16px;gap:2px}
+  .stock small{margin-top:0;font-size:11px}
+  .stock .icon{width:13px}
+}
+@media(max-width:370px){.stock .icon{display:none}}

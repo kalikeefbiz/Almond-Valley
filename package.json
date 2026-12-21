@@ -8,7 +8,7 @@
     "build": "vite build --config crossing/vite.config.js",
     "preview": "vite preview --config crossing/vite.config.js",
     "test": "node --test test/*.test.mjs",
-    "balance": "node test/crossing-run.mjs && node test/crossing-ridge.mjs",
+    "balance": "node test/crossing-run.mjs && node test/crossing-ridge.mjs && node test/founding-run.mjs",
     "crossing": "npm run dev --",
     "build:crossing": "npm run build",
     "test:crossing": "npm test"

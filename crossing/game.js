@@ -1,7 +1,7 @@
 import {Society} from './society.js'
 import {transport,settle} from './transport.js'
 import {connectArbors,misting,cooling} from './siting.js'
-import {initFields,linkCamps,beginHarvest,assignFrame,stepMachines,automate} from './fields.js'
+import {initFields,remaining,linkCamps,beginHarvest,assignFrame,stepMachines,automate} from './fields.js'
 import {indexStores,changeStock,townCapacity} from './stores.js'
 import {charterState,mandate,intervene} from './charter.js'
 import {nextEvening,initiatives} from './life.js'
@@ -24,7 +24,10 @@ export const STEP=.25
 export const SAVE='almond-valley.crossing.1'
 export const DAY_SECONDS=90
 export class Crossing {
-  constructor(saved=null,seed=4207) {
+  // Established games retain their original map and existing economy. The
+  // title screen and restart button both use this expedition start.
+  static found(seed=4207){return new Crossing(null,seed,true)}
+  constructor(saved=null,seed=4207,founding=false) {
     initPeople(this)
     this.S=saved||{
       schema:1,time:6.25,...weather(6.25/24),serial:0,order:0,revision:0,
@@ -39,6 +42,15 @@ export class Crossing {
       council:false,frame:null,skip:0,despair:0,summers:0,stable:0,
       incident:null,heard:{},lost:null,won:0,retired:false,ending:false,lastShortage:-888,
       machine:{broken:{turA:true},cond:{turA:0,turB:69},turB:.87,ext:.16,reserve:.13}
+    }
+    if(!saved&&founding){
+      const s=this.S
+      s.founding=1
+      s.streets={}
+      s.kits={lumber:1,mine:1}
+      s.buildings=s.buildings.filter(b=>['heartwell','frontier','workshop'].includes(b.type))
+      s.buildings.find(b=>b.type==='workshop').forgePaused=true
+      Object.assign(s.res,{water:36,food:144,wood:148})
     }
     // Before the siting rules, arbors were supplied directly. Preserve
     // that service on an existing save until a nearby tower takes over.
@@ -56,7 +68,7 @@ export class Crossing {
     this.index()
     const S=this.S
     migrate(this)
-    if(!saved)this.byId(13).inBay={wood:12}
+    if(!saved&&!founding)this.byId(13).inBay={wood:12}
     distribute(this)
     for(const r of S.regions)if(r.stage>=2)r.integrity??=100
     const lines=S.buildings.filter(b=>b.type==='intake')
@@ -190,6 +202,10 @@ export class Crossing {
     // refunds and railway deliveries in the rolling HUD balance.
     S.stockReadings??=[{...S.res}]
     if(S.time>6.25)S.stockReadings.push({...S.res})
+    const read=S.stockReadings.at(-1)
+    read.at=S.time
+    read.left={}
+    for(const f of S.fields)if(f.kind!=='spring')read.left[f.id]=remaining(S,f)
     if(S.stockReadings.length>96)S.stockReadings.shift()
     S.time+=STEP
     Object.assign(S,weather(S.time/24))

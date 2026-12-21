@@ -1,7 +1,7 @@
 import {rawNames,intakeState,receiver,receive,recipes,room,slot,rawSlot} from './facilities.js'
 import {running,towerPiped} from './supply.js'
 import {chooseStore,storeName,localRelays,available,isRelay} from './stores.js'
-import {plots,localFields,basins,springId,sourceId,regions,door,range} from './land.js'
+import {plots,wildFields,localFields,basins,springId,sourceId,regions,door,range} from './land.js'
 import {goods,types} from './book.js'
 
 // Production per worker-hour at the face. A Master works around the clock with the strength of six and a half hands.
@@ -26,7 +26,11 @@ export function initFields(S){
   S.res.coal??=32
   S.stocks.coal??=plots[localId('coal')].limit
   for(const read of S.stockReadings||[])read.coal??=S.res.coal
-  S.fields??=localFields.map(makeField)
+  S.fields??=S.founding?[...localFields.filter(id=>plots[id].kind!=='herd'),...wildFields].map(id=>{
+    const f=makeField(id),p=plots[id]
+    if(p.wild&&f.kind!=='herd')f.reserve=p.limit
+    return f
+  }):localFields.map(makeField)
   for(const f of S.fields)if(f.automated&&f.kind==='wood'){
     f.slots=0
     for(const b of S.buildings)if(b.fieldId===f.id)b.slots=0
@@ -34,6 +38,7 @@ export function initFields(S){
 }
 export function remaining(S,f){
   if(!f)return 0
+  if(f.reserve!=null)return f.reserve
   const p=plots[f.id]
   if(p.far)return S.regions[p.zone].cache[f.kind]
   if(f.kind==='spring')return S.regions[plots[f.id].zone].head
@@ -41,6 +46,7 @@ export function remaining(S,f){
   return S.stocks[f.kind]
 }
 function deduct(S,f,amount){
+  if(f.reserve!=null){f.reserve=Math.max(0,f.reserve-amount);return}
   const p=plots[f.id]
   if(p.far){
     const r=S.regions[p.zone]
@@ -149,16 +155,28 @@ export function storageHold(sim,key,site){
   return goods[key]+(open>.00001?' bin space reserved for incoming freight':' bins full')
 }
 export function hasRoom(sim,f){
-  if(f.kind==='herd')return Math.min(16-(sim.inTransit?.['raw:game']||0),roomFor(sim,'food',f.id)/1.15)
+  if(f.kind==='herd')return Math.min((sim.S.founding?48:16)-(sim.inTransit?.['raw:game']||0),roomFor(sim,'food',f.id)/1.15)
   const b=receiver(sim,f.id,f.kind)
   return b?room(b,f.kind)-(sim.inTransit?.[rawSlot(f.kind,b.id)]||0):0
 }
 export function faceActivity(sim,f,working=f.extracted>0){
   const S=sim.S
+  if(f.id===55&&S.tech.forestry&&S.res.water<=S.people.length&&!remaining(S,f))return 'Regrowth paused · needs water'
   if(spent(S,f))return 'Deposit exhausted'
   if(stockpiled(f)&&f.bay>=buffer(f)-1e-7)return operations[f.kind].name+' stockpile full'
   if(f.automated)return f.paused?'Motor stopped':f.motor==='Running'?'Machine running':f.motor
   if(f.kind==='herd'&&!campAt(sim,f))return 'Needs Hunting lodge'
+  if(f.kind==='herd'&&S.founding){
+    const party=crewAt(sim,f).filter(p=>p.track>0)
+    const first=Math.max(0,...party.map(p=>p.track))
+    if(first&&first<30)return (shiftOpen(S)?'Tracking herd':'Camping overnight')+' · '+Math.ceil(30-first)+' h left'
+    const cooking=S.people.filter(p=>p.pack?.site===f.id&&p.pack.game&&p.drop!=null&&!p.path.length)
+    if(cooking.length){
+      if(cooking.some(p=>p.pack.cooking))return 'Cooking at the lodge'
+      if(S.res.water<.2)return 'Lodge needs water'
+      if(S.res.wood<.15&&S.res.coal<.15)return 'Lodge needs timber or coal'
+    }
+  }
   if(!remaining(S,f))return f.kind==='spring'?'Spring recharging':f.bay?'Last loads waiting':'Waiting for regrowth'
   if(!stockpiled(f)&&hasRoom(sim,f)<.00001)return f.kind==='herd'?
     (roomFor(sim,'food',f.id)<.001?'Meal bins full':'Lodge batches reserved'):intakeState(sim,f.id,f.kind).label
@@ -194,7 +212,7 @@ export function haulDue(sim,a,f){
   return a.pack&&(a.pack.ready||f?.id!==a.pack.site||(!a.rig&&!shiftOpen(sim.S))||remaining(sim.S,f)<=0||hasRoom(sim,f)<.001)
 }
 export function spent(S,f){
-  if(f.kind==='wood'&&!plots[f.id].far&&S.tech.forestry&&S.res.water>S.people.length)return false
+  if(f.kind==='wood'&&f.reserve==null&&!plots[f.id].far&&S.tech.forestry&&(S.founding||S.res.water>S.people.length))return false
   return f.kind!=='spring'&&remaining(S,f)<1e-7&&!(f.bay>1e-7)
 }
 export function releaseSpent(sim,f){
@@ -284,7 +302,8 @@ function loadReady(sim,f,batch){
 }
 export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   const S=sim.S,op=operations[f.kind]
-  if(!a.rig&&!shiftOpen(S))return 0
+  const hunt=S.founding&&f.kind==='herd'
+  if(hunt?!(a.track>=30):!a.rig&&!shiftOpen(S))return 0
   if(stockpiled(f)){
     const driver=a.rig==='master'||a.rig==='hauling'
     const canCarry=driver||(!a.rig&&f.kind!=='wood')
@@ -327,7 +346,7 @@ export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   }
   if(!remaining(S,f))return 0
   const rate=op.rate*hands*faceBonus(sim,f)*(1-.36*S.dust)*efficiency
-  const amount=Math.min(remaining(S,f),rate*dt,hasRoom(sim,f))
+  const amount=Math.min(remaining(S,f),rate*(hunt?14:dt),hasRoom(sim,f))
   if(amount<1e-7)return 0
   if(f.kind==='herd'&&!campAt(sim,f))return 0
   const pack=a.pack??={site:f.id,key:op.key,n:0}
@@ -340,7 +359,7 @@ export function harvest(sim,a,f,dt,hands=1,efficiency=1){
   f.labor+=hands
   const camp=campAt(sim,f)
   if(camp)camp.output+=amount/dt
-  if(pack.n>=hands*op.rate*5.5*loadFactor(S)||!remaining(S,f)){
+  if(hunt||pack.n>=hands*op.rate*5.5*loadFactor(S)||!remaining(S,f)){
     pack.ready=true
     sim.dirty=true
   }
@@ -394,9 +413,14 @@ export function deliver(sim,a,target){
     if(drop?.type!=='hunter'||drop.fieldId!==site)return
     if(!a.pack.cooking){
       const S=sim.S
-      if(S.people.filter(p=>p.drop===target&&p.pack?.game&&p.pack.cooking).length>=2)return
+      if(S.people.filter(p=>p.drop===target&&p.pack?.game&&p.pack.cooking).length>=2){
+        a.observedNote='Both lodge ovens occupied';return
+      }
       const fuel=S.res.wood>=.15?'wood':'coal'
-      if(S.res[fuel]<.15||S.res.water<.2)return
+      if(S.res[fuel]<.15||S.res.water<.2){
+        a.observedNote=S.res.water<.2?'Lodge needs water':'Lodge needs timber or coal'
+        return
+      }
       sim.flow(fuel,-.15,null,'Hunting lodge');sim.flow('water',-.2)
     }
     a.pack.cooking=(a.pack.cooking||0)+.25

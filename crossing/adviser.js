@@ -1,3 +1,4 @@
+import {foundingTasks,supplyWarning} from './founding.js'
 import {activeRig} from './fields.js'
 import {pc,fmt} from './widgets.js'
 export function outlook(c) {
@@ -9,6 +10,13 @@ export function outlook(c) {
   if(fixes&&fail)return tip('jobs',fixes.label,pc(fixes.done/fixes.work)+' complete · '+fixes.crew+' workers'+(fixes.rig?' + Clicker':''),'wrench')
   if(fail)return tip('well',fail==='turA'?'West turbine stalled':'East turbine stalled',fmt(S.res.water)+' water left for '+n+' people.','alert',true,S.people.find(p=>p.post===0&&!p.sick)?.modelIndex)
   if(S.despair)return tip('people','Trust is breaking','Restore trust above 18 before the exodus.','heart',true,7)
+  if(S.founding&&!S.res.wood&&!S.res.coal){
+    const pit=S.buildings.find(b=>b.type==='mine'&&b.progress==null)
+    const f=S.fields.find(f=>f.kind==='coal'&&(f.bay||f.reserve||f.id===53&&S.stocks.coal))
+    if(pit&&pit.inBay?.coal)return tip('building:'+pit.id,'Boiler out of fuel','Staff the Pithead to screen coal by hand.','coal',true)
+    if(f&&pit)return tip('field:'+f.id,'Boiler out of fuel','Colliers can carry raw coal to Pithead '+pit.id+'.','coal',true)
+    if(f&&S.kits.mine)return tip('plan:mine:'+f.id,'Boiler out of fuel','Build a Pithead with the expedition kit.','coal',true)
+  }
   if(!S.res.wood&&!S.res.coal)return tip('resources:coal','Boiler out of fuel','Screen coal at a Pithead or saw logs at a Lumber Camp.','coal',true,9)
   const leak=S.regions.findIndex(r=>r.stage>=2&&r.integrity<40)
   if(leak>=0&&!S.jobs.some(j=>j.kind==='mend'&&j.zone===leak))return tip('region:'+leak,'Damaged crossing','Restore the road and pressure main.','wrench',true)
@@ -20,6 +28,14 @@ export function outlook(c) {
     return tip('fleet','Logs waiting at '+piled.name,fmt(piled.bay)+' logs. Fit a Hauler or post a Master.','fleet',true)
   const first=S.clickers.find(r=>r.pack?.raw==='wood'&&activeRig(r))
   if(first&&S.day<=2)return tip('clicker:'+first.id,'Follow the log run','Grove → Lumber Camp → finished timber.','fleet')
+  if(S.founding&&S.day>16&&!S.won&&S.res.food>=n*1.25){
+    const warning=supplyWarning(c)
+    if(warning)return warning
+  }
+  if(S.founding&&S.day<=16&&!S.won){
+    const next=foundingTasks(c)[0]
+    if(next&&(!S.sick||next.danger)&&S.res.food>=n*1.25)return next
+  }
   if(S.res.food<n*1.25)return tip('resources:food','Hunger at the gate','Less than two days of food in storage.','food',true,2)
   const isolated=S.buildings.find(b=>b.isolated&&(Object.values(b.inBay||{}).some(Boolean)||b.type==='workshop'||b.type==='fabrication'&&S.frame))
   if(isolated)return tip('building:'+isolated.id,'Steam valve closed','Plot '+isolated.id+' · Open the valve to restore production.','wrench')
@@ -35,10 +51,10 @@ export function outlook(c) {
   if(S.sick>0)return tip('people','Sick leave',S.sick+' recovering · inspect the roster.','medical')
   if(S.unhoused&&S.day<16&&!S.jobs.some(j=>j.kind==='upgrade'&&c.byId(j.id)?.type==='frontier'))return tip('plan:frontier',S.unhoused+' sleeping rough','Build shelter before the heat peaks.','home',false,3)
   if(c.count('farm')&&!c.online('farm'))return tip('people:Shifts','Farm unstaffed','Assign growers to bring in food.','leaf')
-  if(!c.online('farm'))return tip('plan:farm','Food for the crossing','Hunting is finite. Put a farm to work.','leaf',false,2)
-  if(c.count('farm')&&!c.count('kitchen')&&!c.count('market'))return tip('plan:kitchen','Crops need a cook','Build a Mess kitchen near the farm.','food')
+  if(!c.online('farm')&&!(S.founding&&c.online('hunter')&&S.res.food>n*3)&&!c.shortage(c.buildCost('farm')))return tip('plan:farm','Food for the crossing','Grow crops to supplement the hunt.','leaf',false,2)
+  if(c.count('farm')&&!c.count('kitchen')&&!c.count('market')&&!S.jobs.some(j=>['market','kitchen'].includes(j.type))&&!c.shortage(c.buildCost('kitchen')))return tip('plan:kitchen','Crops need a cook','Build a Mess kitchen near the farm.','food')
   if(S.res.coal<=15&&!c.count('mine'))return tip('plan:mine:53','Screen boiler fuel','Equip Blackstep seam with a Pithead.','coal')
-  if(S.res.metal<20&&!c.count('foundry')&&!c.count('salvage'))return tip('plan:salvage','Recover iron','Sort Broken Siding scrap with two tinkers.','metal')
+  if(S.res.metal<20&&!c.count('foundry')&&!c.count('salvage')&&!c.shortage(c.buildCost('salvage'))&&!S.jobs.some(j=>j.type==='salvage'))return tip('plan:salvage','Recover iron','Sort Broken Siding scrap with two tinkers.','metal')
   if(S.day>=12&&S.day<=18&&!c.count('watertower'))return tip('plan:watertower','Prepare for Double Noon','Supply mist near homes and hot works.','water')
   if(c.count('watertower')&&!c.count('shade'))return tip('plan:shade','Cool nearby shifts','Connect within 26 m. Cool 17 m.','water')
   if(!S.study&&!S.tech.irrigation)return tip('research:Life','Conserve the flow','Research drip lines at the workshop.','research')

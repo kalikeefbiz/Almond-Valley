@@ -34,7 +34,7 @@ export function receiver(c,site,kind,excludeRelay=false){
   for(const b of c.receivers){
     if(b.progress!=null||!reachable(c,site,b,kind,excludeRelay))continue
     if(room(b,kind)-(c.inTransit?.[rawSlot(kind,b.id)]||0)<.00001)continue
-    const d=roadDistance(site,b.id)+(b.wagon?50:0)
+    const d=roadDistance(site,b.id,c.S,true)+(b.wagon?50:0)
     if(d<score){score=d;best=b}
   }
   return best

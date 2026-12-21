@@ -82,7 +82,7 @@ export class HUD{
       const trend=net(S,key)
       let label=pop?fmt(S.trust)+'%':signed(trend)
       const status=pop?(S.trust<40?'bad':'gold'):trend>0.5?'good':trend<-.5?'bad':''
-      return btn(pop?'people':'resources:'+key,icon(key)+'<span>'+n+'<small class="'+status+'">'+label+'</small></span>','stock',pop?'People and trust':goods[key]+' and daily change')
+      return btn(pop?'people':'resources:'+key,icon(key)+'<span><em class="stockName">'+(pop?'People':goods[key])+'</em>'+n+'<small class="'+status+'">'+label+'</small></span>','stock',pop?'People and trust':goods[key]+' and daily change')
     }).join(''))
     const until=Math.ceil((20-c.doy()+48)%48),hot=S.season==='Double Noon',dustIn=stormIn(S)
     put('weather','<span class="narrowClock">'+time(S.hour)+' &nbsp;·</span>'+icon(S.dust>.08||dustIn<=24?'dust':'sun')+'<strong class="'+(S.temp>39?'hot':'')+'">'+Math.round(S.temp)+'°C</strong>'+
@@ -148,7 +148,7 @@ export class HUD{
       }
     }
     if(place){
-      for(const p of plots){
+      if(place.type!=='street')for(const p of plots){
         if(!openPlot(S,p)||c.byId(p.id)||(place.area!=null?(!p.far||p.zone!==place.area):p.far))continue
         const issue=pairing(S,place.type,p.id,place.chosen).issue||place.type==='generator'&&!p.far
         if(place.id!==p.id)add(p.id,p,.68,'site:'+p.id,issue?'close':'plus','',issue?'unsuited':'build')

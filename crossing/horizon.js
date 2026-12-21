@@ -88,6 +88,14 @@ function mesas(u, random) {
   function rock(x, z, w, h, depth, count, outer=false) {
     // Each mesa keeps its own side of the pass. Widen the cuts at their
     // mouths so all four satellite streets and their deposits are buildable.
+    // Move the mesa as a whole so its eroded silhouette survives the
+    // wider valley. Pushing every vertex to the rim made a sheer wall.
+    const distance=Math.hypot(x,z)
+    const clearance=143+Math.max(w,depth)*1.6
+    if(!outer&&distance&&distance<clearance){
+      x*=clearance/distance
+      z*=clearance/distance
+    }
     const horizontal=Math.abs(x)>Math.abs(z)
     const sign=Math.sign(horizontal?z:x)||1
     function bank(v,depth){

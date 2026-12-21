@@ -139,19 +139,19 @@ export function scenery(scene,mat,sky) {
     ;(isPlant?plants:chips).push([x,0,z,w*2,w*(isPlant?2.7:1),w*1.6,a,color])
   }
   for(let i=0;i<420;i++) {
-    const a=rnd()*TAU,r=63+rnd()*20
+    const a=rnd()*TAU,r=120+rnd()*18
     const {x,z}=radial(a,r)
     const w=.41+rnd()**2*4.6
-    if(Math.min(Math.abs(x),Math.abs(z))<w+6.4)continue
+    if(Math.min(Math.abs(x),Math.abs(z))<w+6.4||Math.abs(a/TAU-41.5/48)<.023)continue
     stones.push([x,0,z,w,w*(.5+rnd()),w*.91,a,[0x833d2a,0x713d2a,0x97543b][i%3]])
     if(z>-58&&i%7===0)woods.push([x,0,z,1.02,w*.13+.68,1,rnd()*6,0xefdbaf])
   }
   const forest=[]
-  for(let i=0;i<54;i++){
-    const a=TAU*(.708+rnd()*.124),r=43.5+rnd()*16
+  for(let i=0;i<48;i++){
+    const a=TAU*(.726+rnd()*.12),r=44.5+rnd()*12
     const {x,z}=radial(a,r)
     if(Math.abs(z)<3.5||x<-49&&Math.abs(z)<10||plots.some(p=>p.r>40&&Math.hypot(x-p.x,z-p.z)<4.5))continue
-    forest.push([x,0,z,.83+rnd()*.7,1+rnd()*1.59,.94+rnd(),rnd()*6,0xfff2bd])
+    forest.push([x,0,z,.73+rnd()*.53,.35+rnd()*.54,.74+rnd()*.54,rnd()*6,0xfff2bd])
   }
   const trees=juniper(rnd)
   const grove=groupOf(scene,trees,mat,forest,true)
@@ -169,10 +169,10 @@ export function scenery(scene,mat,sky) {
   }
   groupOf(scene,rock,cliffs,stones)
   const agaves=[],cacti=[]
-  for(let i=0;i<372;i++){
-    const a=rnd()*TAU,rr=18+rnd()*49
+  for(let i=0;i<710;i++){
+    const a=rnd()*TAU,rr=18+rnd()*107
     const {x,z}=radial(a,rr)
-    if(Math.min(Math.abs(x),Math.abs(z),Math.abs(rr-27.5),Math.abs(rr-41))<2)continue
+    if(Math.min(Math.abs(x),Math.abs(z),Math.abs(rr-27.5),Math.abs(rr-41),Math.abs(rr-60),Math.abs(rr-75),Math.abs(rr-90),Math.abs(rr-105))<2)continue
     if(plots.some(p=>Math.hypot(x-p.x,z-p.z)<3.85))continue
     const h=.4+rnd()*.96
     if(rr>46&&i%4===1)cacti.push([x,0,z,h,h,h,a,0xfff1d3])

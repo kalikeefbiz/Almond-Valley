@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {plots,basins,radial,TAU} from './land.js'
+import {junction,plots,basins,radial,TAU} from './land.js'
 import {randomStream} from './heartwell/asset/finishes.js'
 
 // The three independent channels of the ground mask store road wear,
@@ -65,25 +65,26 @@ export function ground(scene, u, lowRes = false) {
   const road=(ctx,width,power)=>{
     ctx.strokeStyle='rgba(255,0,0,'+power+')';ctx.lineWidth=width;ctx.stroke()
   }
-  let baseReady=false, lastKey=''
-  function buildBase(lamps){
+  let baseReady=false, founding, lastKey=''
+  function buildBase(lamps,S){
+    founding=S.founding
     const dice=randomStream(247)
     bg.resetTransform()
     bg.globalCompositeOperation='source-over';bg.fillStyle='#000';bg.fillRect(0,0,W,H)
     bg.translate(H/2,H/2);bg.scale(scale,-scale)
     bg.globalCompositeOperation='lighter'
-    for(const r of [15.5,27.5,41]){
+    for(const r of (founding?[15.5]:[15.5,27.5,41])){
       bg.beginPath();bg.arc(0,0,r,0,TAU)
       road(bg,4.7,.16);road(bg,3.8,.24);road(bg,3,.31)
       for(let d of [-.78,.78]){
         bg.beginPath();bg.arc(0,0,r+d,0,TAU);road(bg,.44,.38)
       }
     }
-    for(let i=0;i<4;i++){
+    if(!founding)for(let i=0;i<4;i++){
       bg.rotate(TAU/4);bg.beginPath();bg.moveTo(0,15);bg.lineTo(0,59)
       road(bg,4.6,.18);road(bg,3.8,.26);road(bg,3,.35)
     }
-    for(const p of plots)if(p.field&&!p.far){
+    for(const p of plots)if(!founding&&p.field&&!p.far&&!p.wild){
       const from=radial(p.a,41.1)
       bg.beginPath();bg.moveTo(from.x,from.z);bg.lineTo(p.x,p.z)
       road(bg,3.58,.36);road(bg,2.07,.32)
@@ -100,10 +101,10 @@ export function ground(scene, u, lowRes = false) {
   }
   return (S,lamps)=>{
     const {buildings}=S
-    const key=buildings.map(b=>b.id).join(',')+'|'+S.regions.map(r=>(r.pass||0)+(r.paved?4:0)).join(',')
+    const key=(S.founding||0)+Object.keys(S.streets||{}).join()+"/"+buildings.map(b=>b.id).join(',')+'|'+S.regions.map(r=>(r.pass||0)+(r.paved?4:0)).join(',')
     if(baseReady&&key===lastKey)return
     lastKey=key
-    if(!baseReady)buildBase(lamps)
+    if(!baseReady||founding!==S.founding)buildBase(lamps,S)
     const dice=randomStream(919)
     g.resetTransform()
     g.globalCompositeOperation='source-over'
@@ -117,6 +118,11 @@ export function ground(scene, u, lowRes = false) {
       g.translate(wide?H*1.5:H/2,H/2)
       const unit=wide?H/480:scale
       g.scale(unit,-unit)
+      for(const segment of Object.keys(S.streets||{})){
+        const [a,b]=segment.split('-').map(junction)
+        g.lineCap='round';g.beginPath();g.moveTo(a.x,a.z);g.lineTo(b.x,b.z)
+        road(g,4.7,.16);road(g,3.8,.24);road(g,3,.31)
+      }
       for(const d of basins){
         const r=S.regions[d.zone]
         if(!r.pass)continue
@@ -147,7 +153,7 @@ export function ground(scene, u, lowRes = false) {
         }
       }
       for(const b of buildings) {
-        if(!!plots[b.id].far!==wide)continue
+        if(!!plots[b.id].far!==wide&&!plots[b.id].extension)continue
         const p=plots[b.id]
         if (!b.id) {
           g.fillStyle='#00b000'

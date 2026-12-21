@@ -74,7 +74,7 @@ export function changeStock(sim,k,delta,destination,record=true){
 export function storesNear(sim,post,k){
   const S=sim.S
   return (isRelay(post)?sim.stores:[...sim.stores,...localRelays(sim,post.id)]).filter(b=>!b.draining&&capacity(S,b,k)>0)
-    .sort((a,b)=>roadDistance(post.id,a.id)-roadDistance(post.id,b.id))
+    .sort((a,b)=>roadDistance(post.id,a.id,sim.S,true)-roadDistance(post.id,b.id,sim.S,true))
 }
 export function chooseStore(sim,post,key){
   const all=storesNear(sim,post,key)
