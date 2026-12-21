@@ -136,7 +136,7 @@ export function incident(sim,key=sim.S.incident) {
       const lines=S.regions.filter(r=>r.stage===3&&r.integrity>0).length
       return report(operator,'The rock below the drill has cracked. Our '+whole(hw.aq)+' remaining groundwater is draining away. '+(lines?lines+' spring '+(lines===1?'line is':'lines are')+' connected.':'No spring line is open.'),[
         {label:'Seal a side channel',detail:'Spend 30 iron and 9 parts to save '+restore+' water underground. The main leak continues.',blocked:!restore?'Aquifer full':'',cost:{metal:30,parts:9},apply(){hw.aq+=restore;return 'The side channel holds. We bought a little time.'}},
-        {label:'Pull out the lower casing',detail:'Store '+iron+' iron and '+parts+' parts. Lose '+loss+' groundwater.',blocked:!parts&&!iron?'Stores full':'',apply(){
+        {label:'Pull out the lower casing',detail:'Store '+iron+' iron and '+parts+' parts. Lose '+loss+' groundwater.',blocked:!parts&&!iron?'No room for a whole unit of iron or parts':'',apply(){
           hw.aq-=loss;sim.grant('metal',iron);sim.grant('parts',parts)
           return 'The salvaged casing is ready for new pipes.'
         }},

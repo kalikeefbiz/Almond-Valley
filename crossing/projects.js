@@ -173,7 +173,7 @@ export const campaigns={
       if(b.type==='intake'&&this.byId(springId(plots[id].zone))?.automated)return 'Automatic pump needs no tenders'
       const f=fieldOf(this,id)
       if(f?.automated&&f.kind==='wood')return 'Mill automated. Send a Hauler or Master.'
-      if(f&&spent(this.S,f))return 'Deposit exhausted'
+      if(f&&spent(this.S,f)&&!['lumber','mine'].includes(b.type))return 'Deposit exhausted'
       if(b.assigned>=b.slots)b.slots++
     }
     const old=this.byId(p.post)
@@ -237,6 +237,7 @@ export const campaigns={
     if(['workshop','lumber'].includes(b.type)&&this.S.buildings.filter(a=>a.type===b.type&&a.progress==null).length===1)return 'Keep one in service'
     if(b.type==='watertower'&&this.S.buildings.some(a=>a.tower===id&&!towerFor(this.S,a.id,id)))return 'An arbor depends on this tower'
     for(const k in b.bins)if(!b.draining&&!isRelay(b)&&this.S.res[k]>this.cap(k)-capacity(this.S,b,k)+1e-6)return 'No room to relocate '+goods[k].toLowerCase()
+    if([...this.S.people,...this.S.clickers,...this.relays.map(a=>a.wagon)].some(a=>a.pack?.to===id))return 'Wait for incoming raw freight'
     if(b.wagon?.pack||b.wagon?.returning)return 'Wait for the freight wagon to return'
     if(b.type==='hunter'&&this.S.people.some(p=>p.pack?.game&&p.pack.site===b.fieldId))return 'Finish the game at the lodge first'
     if(Object.values({...b.legacyRaw,...b.inBay}).some(n=>n>0))return 'Finish processing the raw supplies first'

@@ -18,7 +18,7 @@ const TIPS = [
 const GUIDE_CARDS = [
   ['well', 'Heartwell & Steam Torque', 'Each healthy turbine generates 100 steam torque and feeds the electrical grid. Coal fires the boiler first, with timber as backup.'],
   ['water', 'Water Towers & 17 m Mist', 'Towers store 180 water and pipe mist arbors up to 26 m. Active arbors cool a 17 m radius, protecting homes and hot forges above 43°C.'],
-  ['fleet', 'Clicker-Exclusive Heavy Freight', 'Settlers never carry raw logs. Cutters stack logs at the grove while Clicker Haulers move heavy logs, ore and coal to staffed processors.'],
+  ['fleet', 'Stockpiles and freight', 'Mine before you build a processor. Workers, Masters and Haulers move ore, coal and scrap. Only a Master or Hauler can lift logs. Clickers use coal or timber while active, day and night.'],
   ['frontier', 'Satellites & Tandem Power', 'Cut ridge passes to found satellite towns. Local Mini Coal Generators supply 50 basin steam; Tow Rails carry electricity and 56-unit freight.']
 ]
 

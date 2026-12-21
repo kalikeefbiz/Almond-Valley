@@ -1,10 +1,11 @@
-import {recipes,receiver} from './facilities.js'
+import {partsTarget,partsSupply,forgeHold,rigFuel} from './industry.js'
+import {recipes,receiver,rawSlot,inboundHold,processLabel,intakeState} from './facilities.js'
 import {loads,steamUser,powered,hotWork,stopReason} from './supply.js'
 import {communityLink,communitySheet,residentLife} from './societySheets.js'
 import {basinSheet,allTrails,routeName} from './basinSheets.js'
 import {advice,pairing,towers,served,servedCount,misting} from './siting.js'
 import {tree,unlocks} from './research.js'
-import {rawNames,operations,rigField,fieldOf,bayCapacity} from './fields.js'
+import {rawNames,operations,rigField,fieldOf,bayCapacity,storageHold,manifest,shiftOpen,freeMaster,activeRig} from './fields.js'
 import {storeName} from './stores.js'
 import {deposit,fieldsList,storeBins,warehouses,freightPicker,fieldLink,recall} from './fieldSheets.js'
 import {offices} from './charter.js'
@@ -25,14 +26,32 @@ const strong=text=>'<b>'+text+'</b>'
 const sub=text=>'<small>'+text+'</small>'
 const task=(act,label,items,S,desc='',primary=false)=>btn(act,'<span class="grow"><strong>'+label+'</strong>'+cost(items,S)+(desc?sub(desc):'')+'</span>'+icon('next'),'option '+(primary?'primary':'linebtn'))
 const need=txt=>txt?'<p class="small gold">'+txt+'</p>':''
-const pending=(c,id)=>c.S.jobs.filter(j=>j.id===id).map(j=>row('jobs',strong(j.label)+meter(j.done/j.work),icon('build'),pc(j.done/j.work))).join('')
+const qty=n=>Math.abs(n)>0&&Math.abs(n)<.005?(n<0?'−':'')+'&lt;0.01':Number(n.toFixed(2))
+function buildStatus(S,j){
+  if(j.rate>0)return (j.crew?j.crew+(j.crew===1?' builder':' builders')+(j.rig?' + Master':''):'Master')+' · ~'+Math.ceil((j.work-j.done)/j.rate)+' h at this pace'
+  if(S.jobs.indexOf(j)>1)return 'Queued behind two active orders'
+  const walking=S.people.filter(p=>p.task===j.uid&&p.path.length)
+  if(walking.some(p=>p.stranded))return 'Builders stranded · repair the bridge'
+  if(walking.length)return walking.length+(walking.length===1?' builder':' builders')+' on the way'
+  const master=S.clickers.find(r=>r.task?.split('-')[0]==='job'+j.uid&&r.moving)
+  if(master)return 'Master on the way'
+  if(!S.spare&&!S.clickers.some(freeMaster)){
+    const master=S.clickers.find(r=>r.rig==='master')
+    const cause=master?.outOfFuel?'Master out of fuel':master?.parked?'Master parked':master?.broken?'Master needs repair':
+      master?.fieldId!=null?'Master posted to '+S.fields.find(f=>f.id===master.fieldId)?.name:master?.pack?'Master delivering freight':S.sick===S.people.length?'All workers sick':'All fit workers assigned'
+    return 'No free builders · '+cause
+  }
+  if(!shiftOpen(S)&&!S.clickers.some(freeMaster))return S.policy.rest&&S.temp>=35?'Heat rest':'Builders off shift'
+  return 'Awaiting builders · '+S.spare+' free'
+}
+const pending=(c,id)=>c.S.jobs.filter(j=>j.id===id).map(j=>row('jobs',strong(j.label)+meter(j.done/j.work)+sub(buildStatus(c.S,j)),icon('build'),pc(j.done/j.work))).join('')
 const face=(p,trace=true)=>row('person:'+p.id,strong((p.star?'★ ':'')+p.name)+sub(trace?p.observedNote:role(p)),portrait(p.modelIndex),p.sick?icon('medical'):'')
 const staffer=(b,c)=>{
   const max=types[b.type].crew
   if(b.type==='intake'&&c.byId(springId(plots[b.id].zone))?.automated)return small('Automatic pump · no tenders required.')
   if(!max)return ''
   const S=c.S
-  return '<div class="row"><span class="grow">'+strong('Shift · '+b.fit+' / '+max)+sub(b.here+' on site · '+S.spare+' free builders')+'</span>'+
+  return '<div class="row"><span class="grow">'+strong('Shift · '+b.fit+' / '+max)+sub((recipes[b.type]&&b.id?Math.min(b.fit,b.operators||0)+' at station':b.here+' on site')+' · '+S.spare+' free builders')+'</span>'+
     tile('slots:'+b.id+':-1','minus','Release worker')+strong(b.slots)+tile('slots:'+b.id+':1','plus','Assign worker')+'</div>'+
     (b.fit<b.slots?need(b.assigned<b.slots?'A post is open. Release workers at another site.':'Someone on this shift is sick.'):'')
 }
@@ -84,7 +103,7 @@ function waterworks(app) {
     body+=option('tab:Supply','Power, water and freight','Tower → arbor within 26 m → forges within 17 m. Check steam and deliveries.','map')
     body+=pending(c,0)+stats(['Water',fmt(S.res.water)+' / '+c.cap('water')],['Groundwater',pc(hw.aq/hw.size)],[S.time<30.25?'Since arrival':'Last 24h',signed(net(S,'water')),net(S,'water')<0?'bad':'good'])
     if(!S.res.wood&&!S.res.coal)body+=need('Boiler cold. Bring coal or timber.')
-    body+=gauges(S)+row('resources:coal',strong('Boiler · '+(S.res.coal?'Coal':'Timber'))+sub(fmt(S.res.coal)+' coal left · 2.6 timber per coal on reserve'),icon('coal'))
+    body+=gauges(S)+row('resources:coal',strong('Boiler · '+(S.res.coal?'Coal':S.res.wood?'Timber':'Out of fuel'))+sub(fmt(S.res.coal)+' coal left · 2.6 timber per coal on reserve'),icon('coal'))
     if(hw.clog>58)body+=need('Grit cuts filter output by '+pc(.84*(hw.clog/100)**2)+'. Clean the screens below.')
     if(S.policy.fuel&&S.res.wood<=12)body+=need('Timber reserve in use. The forge is idle.')
     body+=toggle('overdrive','Overdrive','+52% torque. Seven times the wear and double the fuel.',hw.overdrive)
@@ -130,10 +149,11 @@ function deed(app) {
     return str
   }
   let str=pending(c,b.id)
-  if(b.progress!=null)return str+para(def.desc)
+  if(b.progress!=null)return str+actions(action('jobs','Work queue'),action('people:Shifts',S.spare+' free builders'))+para(def.desc)
   if(b.type==='frontier')str+=stats(['Occupied',b.occupants+' / '+shelterBeds(b)],['Heat protection',['Low','Good','High'][b.lv-1]])+actions(action('tab:Improve','Retrofit',true,'home'))
   const recipe=recipes[b.type],local=plots[b.id].far&&S.regions[plots[b.id].zone]
-  if(steamUser(b.type))str+=toggle('valve:'+b.id,'Branch · '+(stopReason(c,b)||'Connected'),
+  const idle=def.crew&&!b.slots&&!b.isolated&&!c.byId(b.fieldId)?.automated
+  if(steamUser(b.type))str+=toggle('valve:'+b.id,'Branch · '+(idle?'No shift assigned':stopReason(c,b)||'Connected'),
     hotWork(b.type)?'At 43°C upgraded workshops and both foundries need mist within 17 m.':
     b.type==='generator'?'Keep fuel in a local relay and water in a tower.':
     b.type==='watertower'?'Supplies connected arbors. Stored water stays available.':
@@ -145,12 +165,19 @@ function deed(app) {
     if(local)str+=line('Local torque',local.steamUsed+' / '+local.steamCap)
   }
   if(recipe&&b.id){
-    str+=h(b.active?(b.manual?'Hand shift':'Processing')+' · '+fmt(b.throughput)+'/h':b.reason||'Waiting for shift')+
-      stats(['IN · '+rawNames[recipe.raw],fmt(b.inBay?.[recipe.raw]||0)+' / '+recipe.size],['OUT · '+goods[recipe.key],fmt(b.outBay||0)+' / '+recipe.cap])+
+    const key=recipe.key
+    const waiting=b.outBay&&storageHold(c,key,b.id)
+    const inbound=c.inTransit?.[rawSlot(recipe.raw,b.id)]||0
+    const label=processLabel(c,b),hold=inboundHold(c,b)
+    str+=h(label)+
+      stats(['IN · '+rawNames[recipe.raw],qty(b.inBay?.[recipe.raw]||0)+' / '+recipe.size],['OUT · '+goods[key],qty(b.outBay||0)+' / '+recipe.cap])+
+      small(qty(inbound)+' inbound · '+qty((b.throughput||0)/4)+' made in the last 15 min · '+qty((b.delivered||0)-(b.partsDelivered||0))+' delivered')+
+      (hold&&!label.includes(hold)?need(hold):'')+
+      (waiting?need(waiting):b.outBay&&!b.fit&&!S.clickers.some(r=>r.rig==='hauling'&&activeRig(r))?need('No carrier · assign a worker or a Hauler.'):'')+
       row('freight:'+b.id,'Delivery route · '+goods[recipe.key],icon('case'))+
       option('siteMap','Trace freight','Amber brings raw loads. Mint takes finished goods.','map')
     if(b.type==='foundry'&&!b.active&&b.hotUntil>S.time)str+=line('Crucible stays hot',fmt(b.hotUntil-S.time)+' h')
-    if(b.type==='salvage')str+=line('Recovered spares',(b.spares||0).toFixed(2))
+    if(b.type==='salvage')str+=line('Parts awaiting pickup',qty(b.spares||0))
   }
   if(b.type==='generator')str+=line('Boiler',b.active?'+50 torque':b.reason||'Standby')
   if(b.fieldId!=null){
@@ -160,11 +187,16 @@ function deed(app) {
       row('freight:'+b.id,'Delivery route · Meals',icon('case'))
   }else if(def.resource){
     const stock=def.resource
-    str+=stats(['Current / h',(b.output||0).toFixed(1)],['Loading bay',fmt(b.bay||0)+' / '+bayCapacity(b)],['Delivered',fmt(b.delivered||0)])
+    str+=stats(['Last 15 min',qty((b.output||0)/4)],['Loading bay',qty(b.bay||0)+' / '+bayCapacity(b)],['Delivered',qty(b.delivered||0)])
+    if(b.type==='workshop'){
+      const reason=forgeHold(c,b)||(!b.fit?'No fit workers':!b.here?'No worker on site':stopReason(c,b)?'Forging by hand':'Forging parts')
+      str+=toggle('forge:'+b.id,'Auto-forge parts · '+partsTarget,'Uses 1 iron and 0.5 timber per part. Research takes priority.',!b.forgePaused)+
+        small(reason+' · '+qty(partsSupply(c))+' parts in bins, on the road and at Workshops.')
+    }
     if(b.type==='farm'){
       const to=receiver(c,b.id,'crops')
       str+=to?row('building:'+to.id,'Crops → '+nameOf(to)+' '+to.id,icon('food')):
-        row('plan:kitchen','No open kitchen · Plan one',icon('food'))
+        row('siteMap',intakeState(c,b.id,'crops').label,icon('food'))
     }else str+=row('freight:'+b.id,'Delivery route · '+goods[stock],icon('case'))
     if(S.study&&b.type==='workshop')str+=need('Forging suspended during research.')
     if(b.type==='farm'&&S.res.water<S.people.length*(S.policy.ration?.82:.18))str+=need('Water held for households. Irrigation suspended.')
@@ -301,7 +333,7 @@ function resources(app){
   let body=small('In store / capacity · net change '+(S.time<30.25?'since arrival':'over 24 hours')+', including orders.')
   for(const k of [page.id,...names.filter(k=>k!==page.id)].filter(Boolean)){
     const n=net(S,k)
-    body+=row('resources:'+k,strong(goods[k])+' '+fmt(S.res[k])+' / '+fmt(c.cap(k))+meter(S.res[k]/c.cap(k),k==='water'?'cool':''),icon(k),'<b class="'+(n<0?'bad':'good')+'">'+signed(n)+'</b>')
+    body+=row('resources:'+k,strong(goods[k])+' '+qty(S.res[k])+' / '+qty(c.cap(k))+meter(S.res[k]/c.cap(k),k==='water'?'cool':''),icon(k),'<b class="'+(n<0?'bad':'good')+'">'+(n>0?'+':'')+qty(n)+'</b>')
     if(k===page.id){
       const text={
         water:'The drill draws from a finite aquifer. Keep the boiler fueled. Connect frontier intakes before year two.',
@@ -309,12 +341,25 @@ function resources(app){
         wood:'A Hauler or posted Master takes logs to a Lumber Camp for timber. Coppicing restores the grove.',
         coal:'The boiler uses up to 5.6 coal a day at normal pressure. Each missing unit costs 2.6 timber.',
         metal:'Smelt ore at the Iron Foundry. Take scrap to Reclamation. The workshop uses one finished iron per part.',
-        parts:'The workshop turns timber and iron into parts when not researching. Save five for a breakdown.'
+        parts:'Auto-forging uses timber and finished iron up to the parts target. Save five for a breakdown.'
       }
       body+=small(text[k])
+      const use={}
+      for(const reading of S.stockReadings||[])for(const [name,v] of Object.entries(reading.use?.[k]||{}))use[name]=(use[name]||0)+v
+      if(Object.keys(use).length){
+        body+=h('Production use · '+(S.time<30.25?'since arrival':'last 24 h'))
+        for(const [name,v] of Object.entries(use))body+=line(name,'−'+qty(v))
+      }
+      for(const b of S.buildings){
+        if(b.progress!=null)continue
+        if(b.type==='workshop'&&['metal','wood','parts'].includes(k))body+=option('building:'+b.id,'Workshop '+b.id+' · '+(b.forgePaused?'Paused':'Auto-forge'),
+          forgeHold(c,b)||'Manage parts production','parts')
+        const recipe=recipes[b.type]
+        if(b.id&&recipe?.key===k)body+=option('building:'+b.id,types[b.type].name+' '+b.id,processLabel(c,b)+' · '+qty(b.outBay||0)+' ready',k)
+      }
       if(k==='water'&&S.waterUse){
         body+=h('Water · current rates per day')
-        for(const [label,v] of Object.entries(S.waterUse))body+=line(label,Number(v.toFixed(1)))
+        for(const [label,v] of Object.entries(S.waterUse))body+=line(types[label]?.name||label,Number(v.toFixed(1)))
       }
       for(const f of S.fields)if(operations[f.kind].key===k)body+=fieldLink(c,f)
       const next={water:['well','Heartwell'],food:['plan:farm','Plant a farm'],parts:['research','Research']}[k]||['siteMap','Deposit map']
@@ -350,7 +395,9 @@ function machine(app,f) {
     if(!S.tech.rigs)str+=option('study:rigs','Swappable rigs','Unlock harvesting, excavation and agriculture.','research')
     return str
   }
-  return kicker(f.note)+assigned+(!site?para(rigs[f.rig].action):'')+line('Condition',fmt(f.cond)+'%')+meter(f.cond/100,f.cond<35?'warn':'ok')+
+  return kicker(f.note)+(f.pack?line('Cargo',manifest(f)):'')+
+    toggle('park:'+f.id,'Park Clicker','Keep its order and cargo without burning fuel or wearing down.',!!f.parked)+
+    small('Active for 24 h · '+rigFuel(S)+' coal or '+qty(rigFuel(S)*2.6)+' timber. Coal is used first.')+assigned+(!site?para(rigs[f.rig].action):'')+line('Condition',fmt(f.cond)+'%')+meter(f.cond/100,f.cond<35?'warn':'ok')+
     actions(action('watch:'+f.id,'Follow',true,'focus'),action('tab:Rigs','Fit rig'))+
     (f.cond<92?task('repair:'+f.id,'Overhaul',patchCost,S,'Send builders with the parts.'):'')+actions(action('jobs','Work queue'))
 }
@@ -410,12 +457,15 @@ function journal(app){
   if(page.name==='ledger')return option('society:History','Valley life','Traditions, agreements and gatherings','bell')+S.log.map(a=>'<div class="row"><span class="grow">'+kicker('Day '+a.day+' · '+time(a.hour))+'<span class="'+a.tone+'">'+a.text+'</span></span></div>').join('')
   if(page.name==='forecast')return outlookSheet(app)
   if(page.name==='jobs'){
-    const builders=S.clickers.filter(f=>f.rig==='master'&&!f.broken&&f.fieldId==null)
+    const builders=S.clickers.filter(freeMaster)
     body+=stats(['Free builders',S.spare],['Free Masters',builders.length])
-    if(!builders.length&&!S.spare)body+=option('fleet','No construction crew','Recall a Master or release workers in Shifts.','alert')
+    if(!builders.length&&!S.spare){
+      body+=option('fleet','No construction crew',S.sick+' sick · check the fleet or release workers in Shifts.','alert')
+      for(const r of S.clickers)if(r.fieldId!=null&&activeRig(r))body+=recall(r)
+    }
     else body+=small('Builders share the first two orders. Free Masters take the first, even at night.')
     for(const [i,j] of S.jobs.entries()){
-      body+=box('<h3>'+j.label+'</h3>'+meter(j.done/j.work)+small(pc(j.done/j.work)+' · '+j.crew+' builders'+(j.rig?' + Clicker':'')+' · '+Math.ceil(j.work-j.done)+' hours of labor left')+
+      body+=box('<h3>'+j.label+'</h3>'+meter(j.done/j.work)+small(pc(j.done/j.work)+' · '+buildStatus(S,j)+' · '+Math.ceil(j.work-j.done)+' hours of labor left')+
       actions(action('locate:job:'+j.uid,'Watch'),i?action('priority:'+j.uid,'First'):'',action('cancel:'+j.uid,'Cancel')))
     }
     return body+(!S.jobs.length?para('The crew has no pending orders.'):'')+actions(action('build','Start building'),action('people:Shifts','Assign shifts'))

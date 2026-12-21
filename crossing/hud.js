@@ -1,3 +1,4 @@
+import {recipes,processingPlan,processLabel} from './facilities.js'
 import {streetReport} from './societySheets.js'
 import {pairing} from './siting.js'
 import {operations,remaining,lineStaffed} from './fields.js'
@@ -167,19 +168,18 @@ export class HUD{
         const pinsByReason={'Bay full':'case','No input':'wood','No crew':'people','No torque':'wrench','No grid':'rail','No water':'water','No fuel':'coal'}
         for(const b of S.buildings){
           const p=plots[b.id],r=p.far&&S.regions[p.zone]
-          const reason=r&&r.integrity<=0?'Bridge out':b.reason
-          const ico=reason==='Bridge out'?'alert':pinsByReason[reason]
+          const recipe=b.id&&b.progress==null&&recipes[b.type]
+          const reason=recipe?processingPlan(c,b).reason:b.reason
+          const ico=reason==='No input'&&recipe?recipe.key:pinsByReason[reason]||(reason?'alert':'')
           if(!ico||b.progress!=null)continue
           let fix='building:'+b.id
-          if(reason==='Bridge out')fix='region:'+p.zone
           if(reason==='No torque'||reason==='No grid')fix=r?'basin:'+p.zone:'well:Supply'
-          if(reason==='Bay full')fix='frontier:Stores'
           if(reason==='No input'){
-            const src=S.fields.find(f=>f.id===b.fieldId||b.type==='foundry'&&f.kind==='metal'||b.type==='salvage'&&f.kind==='scrap')
+            const src=S.fields.find(f=>f.kind===recipe?.raw)
             if(src)fix='field:'+src.id
             else if(b.type==='kitchen'||b.type==='market')fix='plan:farm'
           }
-          add('fault'+b.id,p,6.4,fix,ico,reason,reason==='Bridge out'?'danger':'work')
+          add('fault'+b.id,p,6.4,fix,ico,recipe?processLabel(c,b):reason,'work')
         }
       }
       if(water||this.app.layer==='land'){

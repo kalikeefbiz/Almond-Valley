@@ -1,4 +1,5 @@
 import {plots,roadDistance} from './land.js'
+import {types,goods} from './book.js'
 import {stopReason} from './supply.js'
 
 // All rates and utilities are per finished unit. Keep the old field IDs and
@@ -12,6 +13,8 @@ export const recipes={
   heartwell:{raw:'spring',key:'water',size:80,yield:.95}
 }
 recipes.market=recipes.kitchen
+export const rawNames={wood:'logs',metal:'iron ore',scrap:'scrap',coal:'raw coal',spring:'spring water',crops:'crops'}
+export const processorType=kind=>Object.keys(recipes).find(k=>recipes[k].raw===kind)
 export const rawSlot=(kind,id)=>'raw:'+kind+':'+id
 export const slot=pack=>pack.raw?rawSlot(pack.raw,pack.to):pack.game?'raw:game':pack.key
 export function room(b,kind){
@@ -20,13 +23,16 @@ export function room(b,kind){
   if(b.wagon&&!b.draining)return Math.max(0,56-(b.rawDock?.[kind]||0))
   return 0
 }
+function reachable(c,site,b,kind,excludeRelay){
+  const p=plots[site],q=plots[b.id],local=p.far&&q.far&&p.zone===q.zone
+  if(q.far&&!local)return false
+  if(b.wagon)return local&&!excludeRelay&&!b.draining&&(kind!=='wood'||c.S.regions[q.zone].grid)
+  return recipes[b.type]?.raw===kind
+}
 export function receiver(c,site,kind,excludeRelay=false){
-  const p=plots[site]
   let best,score=Infinity
   for(const b of c.receivers){
-    if(b.progress!=null)continue
-    const q=plots[b.id],local=p.far&&q.far&&p.zone===q.zone
-    if(q.far&&!local||b.wagon&&(!local||excludeRelay||kind==='wood'&&!c.S.regions[q.zone].grid))continue
+    if(b.progress!=null||!reachable(c,site,b,kind,excludeRelay))continue
     if(room(b,kind)-(c.inTransit?.[rawSlot(kind,b.id)]||0)<.00001)continue
     const d=roadDistance(site,b.id)+(b.wagon?50:0)
     if(d<score){score=d;best=b}
@@ -91,32 +97,21 @@ export function processFacilities(c,dt){
     }
     const r=recipes[b.type]
     if(!r||!b.id||b.progress!=null)continue
-    const input=b.inBay?.[r.raw]||0,space=r.cap-(b.outBay||0)
-    const automatic=b.type==='lumber'&&c.byId(b.fieldId)?.automated
-    const fault=stopReason(c,b)
-    const hand=fault==='No torque'||fault==='No steam'||fault==='No grid'
-    const rate=hand?r.hand:r.rate*(b.type==='foundry'&&b.lv>1?1.5:1)
+    const plan=processingPlan(c,b)
     b.active=false;b.manual=false;b.throughput=0
-    b.reason=b.isolated?'Valve closed':space<1e-6?'Bay full':!input?'No input':
-      !(automatic&&!fault)&&(b.operators??b.here)<(r.crew||1)?'No crew':fault&&(!hand||!rate)?fault:''
+    b.reason=plan.reason
     if(b.reason)continue
+    const {input,space,hand,rate,stock,tank,water,fuel,wash,coal,wood}=plan
     const p=plots[b.id]
-    const store=p.far&&c.relays.find(a=>plots[a.id].zone===p.zone)
-    const tank=p.far&&c.stores.find(a=>a.type==='watertower'&&plots[a.id].zone===p.zone&&plots[a.id].far&&!a.isolated)
-    const stock=p.far?store?.bins||{}:S.res
-    const water=p.far?tank?.bins.water||0:S.res.water
-    const fuel=hand&&b.type==='salvage'?0:r.fuel||0
-    const wash=hand&&b.type==='mine'?0:r.water||0
-    const coal=stock.coal||0,wood=stock.wood||0
     let n=Math.min(space,input*r.yield,rate*dt)
     if(wash)n=Math.min(n,water/wash)
     if(r.coal)n=Math.min(n,coal/r.coal)
     if(fuel)n=Math.min(n,(wood+coal)/fuel)
-    if(n<1e-8){b.reason=wash&&water<1e-7?'No water':'No fuel';continue}
+    if(n<=0)continue
     const take=(key,v)=>{
       if(!v)return
       if(p.far)stock[key]=Math.max(0,stock[key]-v)
-      else c.flow(key,-v)
+      else c.flow(key,-v,null,types[b.type].name+' '+b.id)
     }
     const burn=Math.min(wood,n*fuel)
     take('wood',burn)
@@ -130,4 +125,92 @@ export function processFacilities(c,dt){
     if(b.type==='salvage')b.spares=(b.spares||0)+n*.05
     if(b.type==='foundry')b.hotUntil=S.time+4
   }
+}
+
+// This plan drives both the next processing tick and the player-facing
+// diagnosis, including while paused immediately after changing a valve.
+export function processingPlan(c,b){
+  const S=c.S,r=recipes[b.type],p=plots[b.id]
+  const input=b.inBay?.[r.raw]||0,space=r.cap-(b.outBay||0)
+  const automatic=b.type==='lumber'&&c.byId(b.fieldId)?.automated
+  const fault=stopReason(c,b)
+  const hand=['No torque','No steam','No grid'].includes(fault)
+  const hands=Math.min(b.slots,b.operators??b.here)
+  const fraction=automatic&&!fault?1:Math.min(1,hands/(r.crew||1))
+  const rate=fraction*(hand?r.hand:r.rate*(b.type==='foundry'&&b.lv>1?1.5:1))
+  const store=p.far&&c.relays.find(a=>plots[a.id].zone===p.zone&&!a.draining&&(a.bins.coal||(!r.coal&&a.bins.wood)))
+  const tank=p.far&&c.stores.find(a=>a.type==='watertower'&&plots[a.id].zone===p.zone&&plots[a.id].far&&!a.isolated&&a.bins.water>0)
+  const stock=p.far?store?.bins||{}:S.res
+  const water=p.far?tank?.bins.water||0:S.res.water
+  const fuel=hand&&b.type==='salvage'?0:r.fuel||0
+  const wash=hand&&b.type==='mine'?0:r.water||0
+  const coal=stock.coal||0,wood=stock.wood||0
+  const reason=b.isolated?'Valve closed':space<1e-6?'Bay full':!input?'No input':!fraction?'No crew':
+    fault&&(!hand||!rate)?fault:wash&&!water?'No water':r.coal&&!coal||fuel&&!(wood+coal)?'No fuel':''
+  return {reason,input,space,hand,rate,stock,tank,water,fuel,wash,coal,wood}
+}
+export function carrierHold(a,c){
+  if(a.broken)return 'Needs repair'
+  if(a.parked)return 'Parked'
+  if(a.outOfFuel)return 'Out of fuel'
+  if(a.sick)return 'Sick'
+  if(a.stranded)return 'Bridge closed'
+  if(c&&a.home!=null){
+    const region=c.S.regions[plots[a.home].zone]
+    if(!region.integrity)return 'Bridge closed'
+    if(a.pack?.raw==='wood'&&!region.grid)return 'Needs Tow Rails'
+  }
+  return ''
+}
+export function inboundHold(c,b){
+  const raw=recipes[b.type]?.raw
+  if(!raw||!c.inTransit?.[rawSlot(raw,b.id)])return ''
+  const a=[...c.S.clickers,...c.S.people,...c.relays.map(r=>r.wagon)]
+    .find(a=>a.pack?.to===b.id&&a.pack.raw===raw&&carrierHold(a,c))
+  if(!a)return ''
+  const carrier=a.name||(a.home!=null?'Wagon '+a.home:'Clicker '+(a.id+1))
+  return carrier+' · '+carrierHold(a,c)
+}
+export function processLabel(c,b){
+  const r=recipes[b.type],plan=processingPlan(c,b)
+  const local=plots[b.id].far?'local ':''
+  switch(plan.reason){
+    case 'No input':{
+      const hold=inboundHold(c,b)
+      return 'Waiting for '+rawNames[r.raw]+(hold?' · '+hold:'')+
+        (!b.slots&&!(b.type==='lumber'&&c.byId(b.fieldId)?.automated)?' · no shift assigned':'')
+    }
+    case 'Bay full':return goods[r.key]+' output bay full'
+    case 'No crew':{
+      const crew=c.S.people.filter(p=>p.post===b.id)
+      if(!b.slots)return 'No shift assigned'
+      if(!crew.length)return 'No workers assigned'
+      if(!b.fit)return 'No fit operators'
+      if(crew.some(p=>p.pack))return 'Crew delivering freight'
+      if(crew.some(p=>p.targetId===b.id&&p.path.length))return 'Crew en route'
+      if(crew.some(p=>p.activity==='sheltering'))return 'Crew sheltering'
+      if(crew.some(p=>p.dig!=null))return 'Crew at deposit'
+      return crew.every(p=>p.activity!=='working')?'Crew off shift':'No operator on site'
+    }
+    case 'No water':return 'Needs '+local+'water'
+    case 'No fuel':return 'Needs '+local+(r.coal?'coal':'timber or coal')
+    case '':return (plan.hand?'Hand processing':'Processing')+' · up to '+Number(plan.rate.toFixed(2))+'/h'
+    default:return plan.reason
+  }
+}
+// A relay can stage loads without an open processor. Expose the ultimate
+// receiver independently of the next leg so that queueing never hides it.
+export function intakeState(c,site,kind){
+  const type=processorType(kind)
+  const open=receiver(c,site,kind,true)
+  const matches=c.receivers.filter(b=>reachable(c,site,b,kind,true))
+  const b=open||matches.find(b=>b.progress==null)||matches[0]
+  if(!b)return {type,blocked:true,label:'Needs '+types[type].name}
+  const name=types[b.type].name+(b.id?' '+b.id:'')
+  if(b.progress!=null)return {type,b,blocked:true,label:name+' under construction'}
+  const space=room(b,kind)
+  const reserved=c.inTransit?.[rawSlot(kind,b.id)]||0
+  const label=!open?name+(space<.00001?' · intake full':' · intake reserved'):
+    name+(reserved>0?' · freight inbound':'')
+  return {type,b,blocked:!open,reserved,label}
 }

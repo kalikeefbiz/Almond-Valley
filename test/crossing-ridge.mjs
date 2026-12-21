@@ -13,8 +13,9 @@ const projects=[
   ['build','warehouse',34],['build','watertower',30],['upgrade',10],['build','shade',40],['build','watertower',84],['build','generator',85],['automate',iron]
 ]
 const tech=['borer','mill','haulways','pumps','terraces']
-c.slots(coal,0)
-c.slots(iron,4)
+// Supply the freight fleet and the boiler before expanding the basin.
+c.slots(coal,3)
+c.slots(iron,2)
 c.settle(zone)
 c.slots(13,3)
 c.slots(3,3)
@@ -29,7 +30,7 @@ for(let tick=0;tick<400&&!s.lost&&!s.ending;tick++){
     while(tech.length&&s.tech[tech[0]])tech.shift()
     if(c.byId(82)?.progress===null&&!s.regions[zone].satellite)c.settle(zone)
     if(tech.length&&!s.study&&c.byId(3).slots&&!c.study(tech[0]))tech.shift()
-    if(c.online('station'))c.contract(s.res.food>210?'iron':'scrap')
+    if(c.online('station'))c.contract(s.res.food>210&&s.res.metal<65?'iron':'scrap')
     if(c.byId(iron).automated){
       c.slots(iron,2)
       if(!c.byId(coal).slots)c.slots(coal,1)
@@ -37,7 +38,7 @@ for(let tick=0;tick<400&&!s.lost&&!s.ending;tick++){
     if(c.byId(55).automated)c.slots(13,2)
     if(c.byId(29)?.slots)c.slots(29,0)
     if(!s.study&&!tech.length)c.slots(24,0)
-    if(projects.length&&!s.jobs.length&&(projects[0][0]!=='automate'||projects[0][1]!==iron||s.regions[zone].shipped>300)){
+    if(s.res.wood>48&&projects.length&&!s.jobs.length&&(projects[0][0]!=='automate'||projects[0][1]!==iron||s.regions[zone].shipped>300)){
       const [key,...args]=projects[0]
       if((key==='upgrade'&&c.byId(args[0]).lv>1)||(key==="build"&&c.byId(args[1])?.type===args[0])||!c[key](...args))projects.shift()
     }

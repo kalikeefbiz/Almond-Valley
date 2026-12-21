@@ -49,7 +49,7 @@ test('Devotion grows out of real exposure. Only those who reached the apron keep
 })
 
 test('Prosperity creates a circle, an actual supper bill, a new friendship network and permanent shade',()=>{
-  const c=play(4),q=c.S.society
+  const c=play(4,false,false,{housingFirst:true}),q=c.S.society
   runTo(c,5,21)
   const m=q.meeting
   assert.equal(m.kind,'dance')

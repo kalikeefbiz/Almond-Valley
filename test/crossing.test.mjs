@@ -236,7 +236,7 @@ test('Intake meters and the map report only water entering a reservoir with room
 })
 
 test('Independent government has elected stewards, paid repairs and a continuous six-day watch',()=>{
-  const c=play(95),s=c.S
+  const c=play(110,false,false,{stopAtWatch:true}),s=c.S
   assert(s.stable>0&&!s.won)
   assert.equal(new Set(Object.values(s.hall.members).map(m=>m.id)).size,3)
   const d=new Crossing(JSON.parse(c.serialize()))
@@ -297,7 +297,7 @@ test('A posted Master stays put through full bins, a night and a new order until
   assert.deepEqual(d.S.people.filter(p=>p.post===54).map(p=>p.id),posted)
 })
 
-test('Ore stays in the load until delivered, full bins hold up work and releases preserve the last pack',async()=>{
+test('Ore stays in the load until delivered, full finished bins still allow raw staging and releases preserve the last pack',async()=>{
   const {setDestination}=await import('../crossing/stores.js')
   const c=new Crossing(),s=c.S
   c.repair('turA');c.slots(3,0)
@@ -326,7 +326,8 @@ test('Ore stays in the load until delivered, full bins hold up work and releases
   d.postFrame(0,null);d.postFrame(0,57)
   const scrap=d.S.scrap
   d.advance(26)
-  assert.equal(d.S.scrap,scrap)
+  assert.equal(d.byId(57).bay,20)
+  assert(Math.abs(d.S.scrap+20-scrap)<1e-6)
   assert.equal(d.byId(7).bins.metal,120)
 })
 

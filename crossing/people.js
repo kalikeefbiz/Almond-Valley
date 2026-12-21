@@ -2,7 +2,7 @@ import {citizen,customs} from './society.js'
 import {outdoors,shiftCrew,restHour} from './compact.js'
 import {collectBin,loadSize,storeName} from './stores.js'
 import {recipes} from './facilities.js'
-import {operations,fieldOf,workSpot,shiftOpen,haulDue,destination,harvest,deliver,hasRoom,pickUp} from './fields.js'
+import {spent,operations,fieldOf,workSpot,shiftOpen,haulDue,destination,harvest,deliver,faceActivity,manifest,pickUp} from './fields.js'
 import {households} from '../src/bhweCommunity.js'
 import {evening,companionship,carried,loss,tablePosition} from './life.js'
 import {ValleyWorldEngine} from '../src/bhwe.js'
@@ -47,7 +47,7 @@ export function initPeople(sim) {
   sim.roster=sim.engine.residents
   // BHWE uses truthy building IDs. Keep the Heartwell at plot zero in saved games.
   sim.world={
-    S:{},byId:id=>{const b=sim.byId(id===origin?0:id);return b?.type==='field'?{...b,type:operations[b.kind].works||'mine'}:['foundry','salvage','generator','kitchen'].includes(b?.type)?{...b,type:b.type==='kitchen'?'market':'workshop'}:b?.type==='intake'?{...b,type:'reclaim',name:'Intake'}:b},
+    S:{},byId:id=>{const b=sim.byId(id===origin?0:id);return b?.type==='field'?{...b,type:operations[b.kind].works||'mine'}:['foundry','salvage','generator','kitchen'].includes(b?.type)?{...b,name:nameOf(b),type:b.type==='kitchen'?'market':'workshop'}:b?.type==='intake'?{...b,type:'reclaim',name:'Intake'}:b},
     bname:b=>b.name||nameOf(b),hour:()=>sim.S.hour,seasonName:()=>sim.S.season,
     sites:[]
   }
@@ -58,7 +58,7 @@ export function staff(sim){
   households(S.people)
   let rooms=[], vacant=[]
   for(const b of sim.posts){
-    b.here=0;b.labor=0;b.assigned=0;b.fit=0;b.occupants=0
+    b.assigned=0;b.fit=0;b.occupants=0
     for(let i=0;i<shelterBeds(b);i++)rooms.push(b)
   }
   // Preserve homes and chosen jobs. A family never moves just because a newer
@@ -152,7 +152,7 @@ export function schedule(sim) {
   const work=S.jobs.slice(0,2)
   const closing=sim.stores.find(b=>b.draining&&loadSize(b)>.0001)
   const millHands=new Set()
-  for(const b of S.buildings)if(recipes[b.type]&&b.id&&b.fieldId!=null&&(b.inBay?.[recipes[b.type].raw]||b.outBay)){
+  for(const b of S.buildings)if(recipes[b.type]&&b.id&&b.fieldId!=null&&(b.inBay?.[recipes[b.type].raw]||b.outBay||spent(S,sim.byId(b.fieldId)))){
     const crew=S.people.find(p=>p.post===b.id&&!p.sick&&!p.pack)
     if(crew)millHands.add(crew.id)
   }
@@ -206,7 +206,7 @@ export function schedule(sim) {
       p.dig=field.id
       target=field.id
       activity='working'
-      note=(hasRoom(sim,field)<.001?'Stores full':field.automated?'Loading freight':operations[field.kind].verb)+' · '+field.name
+      note='To '+field.name
     }else if(field&&activity==='working'){
       target=p.homeId;activity='resting';note='Off shift'
     }else if(shifts&&p.post!=null&&activity!=='sheltering'){
@@ -279,14 +279,18 @@ export function walk(sim,dt){
     if(p.path.length)continue
     if(p.restock!=null)collectBin(sim,p)
     else if(p.drop!=null&&p.pack){
+      const load=manifest(p)
       deliver(sim,p,p.drop)
+      if(!p.pack)p.note=p.observedNote='Delivered '+load
     }else if(p.dig!=null&&fieldOf(sim,p.post)?.id===p.dig){
       const f=sim.byId(p.dig),camp=sim.byId(p.post)
       p.face=plots[f.id].a
       f.here++
       const productivity=(.94+.12*p.traits.diligence+Math.min(.1,p.practice*.003))*(p.health<65?.78:1)*(1-S.heat*(sim.shaded(f)?.025:.09))
       if(camp!==f){camp.here++;camp.labor+=productivity}
-      if(harvest(sim,p,f,dt,1,productivity))p.practice+=dt/12*(sim.taught?1.8:1)
+      const worked=harvest(sim,p,f,dt,1,productivity)
+      if(worked)p.practice+=dt/12*(sim.taught?1.8:1)
+      p.observedNote=(p.pack?.ready?'Loaded '+manifest(p):f.automated?'Waiting to load '+operations[f.kind].name.toLowerCase():faceActivity(sim,f,!!worked))+' · '+f.name
     }else if(p.activity==='hauling'&&p.load&&p.targetId===depot(sim,p.load.key)){
       unload(sim,p);sim.dirty=true
     }else if(p.activity==='hauling'&&p.fenceUntil>S.time){
@@ -297,6 +301,7 @@ export function walk(sim,dt){
       b.operators++
       if(recipes[b.type]&&b.id)pickUp(sim,p,b)
       if(b.type==='farm'||b.type==='workshop')pickUp(sim,p,b)
+      if(p.pack)p.observedNote='Loaded '+manifest(p)
       p.face=plots[b.id].a
       if(!b.id)p.face=Math.atan2(-p.x,-p.z)
       p.practice+=dt/12*(sim.taught?1.8:1)

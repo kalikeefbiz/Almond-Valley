@@ -14,7 +14,7 @@ function stopAt(c,day,hour,name,kind){
   assert.equal(c.S.society.meeting?.kind,kind)
   snapshots[name]=JSON.parse(c.serialize())
 }
-stopAt(play(4),5,21.5,'dance','dance')
+stopAt(play(4,false,false,{housingFirst:true}),5,21.5,'dance','dance')
 stopAt(play(5),6,21.5,'watch','vigil')
 const c=new Crossing()
 c.repair('turA')

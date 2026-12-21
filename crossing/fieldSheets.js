@@ -1,23 +1,57 @@
 import {goods,types,rigs,studies} from './book.js'
 import {plots,terrain,roadDistance,regions} from './land.js'
 import {capacity,available,loadSize,isRelay,storeName,storesNear} from './stores.js'
-import {recipes,receiver} from './facilities.js'
-import {rawNames,operations,machines,pipeFeeds,spent,machineRate,buffer,masterHands,remaining,fieldPosts,campAt,crewAt,framesAt,faceBonus,shiftOpen,haulTo,manifest,roomFor} from './fields.js'
+import {carrierHold,inboundHold,intakeState,processLabel,receiver} from './facilities.js'
+import {freeMaster,activeRig,storageHold,stockpiled,faceActivity,rawNames,operations,machines,pipeFeeds,spent,machineRate,buffer,masterHands,remaining,fieldPosts,campAt,crewAt,framesAt,faceBonus,shiftOpen,haulTo,manifest} from './fields.js'
 import {icon,portrait,fmt,pc,btn,tile,row,line,action,actions,option,meter,stats,h,small,cost,toggle} from './widgets.js'
 
 const carriers=c=>[...c.S.people,...c.S.clickers].filter(a=>a.pack)
 const identity=p=>p.name||'Clicker '+(p.id+1)
-const passenger=p=>row((p.name?'person:':'clicker:')+p.id,'<b>'+identity(p)+'</b><small>'+manifest(p)+'</small>',p.name?portrait(p.modelIndex):icon('fleet'),p.pack.ready?'Loaded':'Filling')
-const badge=n=>Number(n.toFixed(1))
+const passenger=p=>row((p.name?'person:':'clicker:')+p.id,'<b>'+identity(p)+'</b><small>'+manifest(p)+'</small>',p.name?portrait(p.modelIndex):icon('fleet'),carrierHold(p)||(p.pack.ready?'Loaded':'Filling'))
+const badge=n=>n>0&&n<.005?'&lt;0.01':Number(n.toFixed(2))
+function freightStatus(c,f){
+  const {type,b,blocked,reserved,label}=intakeState(c,f.id,f.kind)
+  const next=receiver(c,f.id,f.kind)
+  const action=b?b.id?'building:'+b.id:'well':'plan:'+type+(type==='mine'?':'+f.id:'')
+  const details=[]
+  const hold=reserved&&inboundHold(c,b)
+  if(next?.wagon)details.push('Via '+storeName(next))
+  if(!b)details.push('Build to process '+rawNames[f.kind]+' into '+goods[operations[f.kind].key].toLowerCase()+'.')
+  else if(b.id&&b.progress==null){
+    if(reserved)details.push(badge(reserved)+' '+rawNames[f.kind]+' in transit')
+    if(b.inBay?.[f.kind]||b.isolated||!b.fit||b.outBay)details.push(processLabel(c,b))
+    if(hold&&!details.some(d=>d.includes(hold)))details.push(hold)
+    const bins=b.outBay&&storageHold(c,operations[f.kind].key,b.id)
+    if(bins)details.push(bins)
+  }
+  if(plots[f.id].far&&c.S.regions[plots[f.id].zone].integrity<=0&&!plots[b?.id]?.far)details.push('Bridge closed to town')
+  if(next&&f.bay&&stockpiled(f)){
+    const rigs=c.S.clickers.filter(r=>r.rig==='hauling'||r.fieldId===f.id)
+    const workers=f.kind!=='wood'&&crewAt(c,f).some(p=>!p.sick)
+    const drivers=rigs.filter(activeRig)
+    if(!workers&&!drivers.length){
+      const reason=rigs.some(r=>r.outOfFuel)?'Out of fuel':rigs.some(r=>r.parked)?'Carrier parked':rigs.some(r=>r.broken)?'Carrier needs repair':rigs.some(r=>r.stranded)?'Bridge closed':''
+      details.push('No transport'+(reason?' · '+reason:'')+(f.kind==='wood'?' · send a Hauler or Master':' · send workers, a Master or a Hauler'))
+    }
+    else if(!drivers.length&&!shiftOpen(c.S))details.push('Carriers off shift')
+    else if(drivers.some(r=>r.task==='face'+f.id&&r.moving))details.push('Clicker en route')
+    else if(drivers.length&&drivers.every(r=>r.pack))details.push('Clickers carrying freight')
+    else details.push('Waiting for pickup')
+  }
+  if(!details.length&&b&&b.progress==null)details.push('Receives '+rawNames[f.kind]+' before storage.')
+  return option(action,label,details.join(' · '),!b?'build':hold||blocked&&!reserved?'alert':'case')
+}
+
 export function fieldLink(c,f){
-  const op=operations[f.kind],workers=crewAt(c,f),rigs=framesAt(c,f)
+  const op=operations[f.kind]
   const left=remaining(c.S,f)
-  const detail=f.automated?f.motor+' · '+fmt(f.bay)+' ready':workers.length?workers.length+' on shift':'No crew'
-  return row('field:'+f.id,'<b>'+f.name+'</b><small>'+op.name+' · '+detail+(rigs.length?' · '+rigs.length+' Clicker':'')+'</small>',icon(op.key),spent(c.S,f)?'Spent':fmt(left))
+  const detail=faceActivity(c,f)+(stockpiled(f)&&f.bay?' · '+badge(f.bay)+' / '+buffer(f):'')
+  const intake=stockpiled(f)&&f.bay&&intakeState(c,f.id,f.kind)
+  return row('field:'+f.id,'<b>'+f.name+'</b><small>'+(detail.startsWith(op.name)?'':op.name+' · ')+detail+(intake?.blocked?' · '+intake.label:'')+'</small>',icon(op.key),spent(c.S,f)?'Spent':badge(left))
 }
 export function fieldsList(app){
   const {c,S}=app
-  return stats(['Free builders',S.spare],['Free Masters',S.clickers.filter(r=>r.rig==='master'&&!r.broken&&r.fieldId==null).length],['Loads',carriers(c).length])+
+  return stats(['Free builders',S.spare],['Free Masters',S.clickers.filter(freeMaster).length],['Loads',carriers(c).length])+
     actions(action('siteMap','View deposits',true,'map'),action('tab:Stores','Storage',false,'case'))+
     h('Valley deposits · remaining')+S.fields.filter(f=>!plots[f.id].far).map(f=>fieldLink(c,f)).join('')+
     S.regions.map((r,i)=>r.pass===2?row('basin:'+i,'<b>'+terrain[i].name+'</b><small>Coal · Iron · Timber</small>',icon('frontier')):'').join('')+
@@ -31,17 +65,20 @@ export function storeBins(c,b){
     str=option('wagon:'+b.id,'Follow wagon · '+fmt(w.shipped)+' delivered',w.note,'focus',true)+small('Stock is usable once the wagon reaches town.')+
       row('basin:'+i,terrain[i].name,icon('frontier'))
   }
-  const queue=Object.entries({...b.legacyRaw,...b.rawDock}).filter(([,n])=>n>0)
+  const lots={...b.legacyRaw}
+  for(const [kind,n] of Object.entries(b.rawDock||{}))lots[kind]=(lots[kind]||0)+n
+  const queue=Object.entries(lots).filter(([,n])=>n>0)
   if(queue.length){
     str+=h('Raw freight waiting')+small('Raw deliveries are separate from finished bins.')
     for(const [kind,n] of queue){
-      const status=receiver(c,b.id,kind,true)?'Awaiting transfer':'Needs processor'
+      const status=b.wagon&&!S.regions[plots[b.id].zone].integrity?'Bridge closed':
+        kind==='wood'&&b.wagon&&!S.regions[plots[b.id].zone].grid?'Needs Tow Rails':intakeState(c,b.id,kind).label
       str+=line(badge(n)+' '+rawNames[kind],status)
     }
   }
   for(const [k,v] of Object.entries(b.bins||{})){
     const cap=capacity(S,b,k)
-    str+=row('resources:'+k,'<b>'+goods[k]+'</b>'+meter(v/cap,v>=cap-.01?'warn':k==='water'?'cool':''),icon(k),fmt(v)+' / '+cap)
+    str+=row('resources:'+k,'<b>'+goods[k]+'</b>'+meter(v/cap,v>=cap-.01?'warn':k==='water'?'cool':''),icon(k),badge(v)+' / '+cap)
   }
   const incoming=carriers(c).filter(a=>a.drop===b.id||a.task==='unload'+b.id)
   if(incoming.length)str+=h('Approaching')+incoming.map(passenger).join('')
@@ -63,11 +100,11 @@ export function freightPicker(c,b,k){
   const dest=haulTo(c,b,k),stores=storesNear(c,b,k)
   const auto=b.store==null,at=storeName(c.byId(dest))
   let body=h('Deliver '+goods[k].toLowerCase()+' to')+
-    option('destination:'+b.id+':auto','Nearest open store','Now serving '+at,auto?'check':'case',auto)
+    option('destination:'+b.id+':auto','Nearest open store',storageHold(c,k,b.id)||'Now serving '+at,auto?'check':'case',auto)
   for(const depot of stores){
     const id=depot.id,active=b.store===id
     const distance=roadDistance(b.id,id)
-    body+=option('destination:'+b.id+':'+id,storeName(depot)+(isRelay(depot)?' · Wagon':' '),Math.round(distance)+' m by road · '+fmt(available(c.S,depot,k))+' free',active?'check':'case',active)
+    body+=option('destination:'+b.id+':'+id,storeName(depot)+(isRelay(depot)?' · Wagon':' '),Math.round(distance)+' m by road · '+badge(available(c.S,depot,k))+' free',active?'check':'case',active)
   }
   body+=small('If a bin fills, carriers divert to the nearest open store.')+actions(action('bins:'+dest,'Inspect '+at,false,'focus'))
   const loads=carriers(c).filter(a=>(a.pack.lodge??a.pack.site)===b.id)
@@ -84,7 +121,7 @@ function install(c,f){
   if(job)return row('jobs','<b>Installing '+spec.name.toLowerCase()+'</b>'+meter(job.done/job.work),icon('parts'),pc(job.done/job.work))
   const {name,tech}=spec,ready=c.S.tech[tech]
   const amount=badge(machineRate(c,f)),live=pipeFeeds(c.S,f)
-  let text=h(name)+(f.automated?stats(['Output / day',amount],['Bay',badge(f.bay)+' / '+buffer(f)],['Drive',f.motor])+toggle('motor:'+f.id,'Run automatically','Basin drives need local steam. Pumps use grid power.',!f.paused):
+  let text=h(name)+(f.automated?stats(['Max / day',amount],['Bay',badge(f.bay)+' / '+buffer(f)],['Drive',f.paused?'Stopped':f.motor])+toggle('motor:'+f.id,'Run automatically','Basin drives need local steam. Pumps use grid power.',!f.paused):
     small('Up to '+amount+' '+operations[f.kind].name.toLowerCase()+' per day without a crew. '+buffer(f)+' fit in the loading bay.'))
   if(!f.automated&&spent(c.S,f)&&f.kind!=='wood')return text+small('This site is exhausted.')
   if(!f.automated){
@@ -98,10 +135,10 @@ export function deposit(app,f){
   const {c,S,page}=app,op=operations[f.kind],left=remaining(S,f)
   const copies=framesAt(c,f),crew=crewAt(c,f),posts=fieldPosts(c,f),camp=campAt(c,f)
   if(page.tab==='Freight'){
-    const dest=f.kind==='herd'?camp:receiver(c,f.id,f.kind)
-    const type=f.kind==='herd'?'hunter':Object.keys(recipes).find(k=>recipes[k].raw===f.kind)
-    return dest?option(dest.id?'building:'+dest.id:'well','IN · '+types[dest.type].name+' '+dest.id,'Receives '+op.name.toLowerCase()+' before storage.','case'):
-      option(type==='heartwell'?'well':'plan:'+type,'No open receiving bay','Check capacity or add '+types[type].name+'.','build')
+    if(f.kind==='herd')return camp?option('building:'+camp.id,'Hunting lodge '+camp.id,'Cook game before delivering meals.','food'):option('plan:hunter:'+f.id,'Build a hunting lodge','Hunters need a lodge to prepare meals.','build')
+    const loads=carriers(c).filter(a=>a.pack.site===f.id)
+    return freightStatus(c,f)+(loads.length?h('Loads from '+f.name)+loads.map(passenger).join(''):'')+
+      small('Raw deliveries count at the receiving bay. Only finished '+goods[op.key].toLowerCase()+' in town bins can be spent.')
   }
   if(page.tab==='Improve'){
     let str=install(c,f)
@@ -113,23 +150,32 @@ export function deposit(app,f){
   const slots=posts.reduce((n,b)=>n+b.slots,0)
   const carried=carriers(c).reduce((n,a)=>a.pack.site===f.id?n+a.pack.n:n,0)
   const vacant=slots-crew.length,fit=crew.filter(p=>!p.sick).length
-  let text=stats([f.kind==='spring'?'Spring':'Remaining',fmt(left)],['In transit',badge(carried)],['Delivered',fmt(f.delivered)])
-  if(f.kind==='wood')text+=option('fleet',badge(f.bay||0)+' / '+buffer(f)+' logs at the grove','Cutters stack logs. A Hauler collects automatically or post a Master. Sawyers at the Lumber Camp make timber.','fleet')
-  else if(f.kind!=='herd')text+=small('Haul '+rawNames[f.kind]+' to the receiving bay. Only finished '+goods[op.key].toLowerCase()+' enter storage.')
+  let text=stats([f.kind==='spring'?'Spring':'Remaining',badge(left)],['In transit',badge(carried)],[f.kind==='herd'?'Meals stored':'Delivered',badge(f.delivered)])
+  if(stockpiled(f)){
+    const pile=f.bay||0,cap=buffer(f)
+    text+=line('Stockpile · '+rawNames[f.kind],badge(pile)+' / '+cap)+meter(pile/cap,pile>=cap-1e-7?'warn':'')
+  }
+  text+=small(faceActivity(c,f)+(f.extracted>0?' · '+badge(f.extracted)+' gathered in the last 15 min':''))
+  if(f.kind!=='herd'&&(!spent(S,f)||carried))text+=freightStatus(c,f)
+  if(S.res.water<S.people.length&&(S.hw.broken.turA||S.hw.broken.turB)){
+    const repair=S.jobs.find(j=>j.kind==='repair'&&j.id===0)
+    text+=option(repair?'jobs':'well',S.res.water<.01?'Water depleted':'Low water · turbine stalled',
+      repair?'Check repair progress and available builders.':'Inspect the Heartwell. A stalled turbine cuts the water supply.','alert')
+  }
   if(f.kind==='herd')text+=camp?option('building:'+camp.id,'Hunting lodge '+camp.id+' · '+badge(camp.cooked||0)+' cooked','Hunters return as cooks. Meals count only after delivery to storage.','food'):option('plan:hunter:'+f.id,'Build a hunting lodge','No game can be dressed here yet.','build')
-  if(f.automated)text+=row('tab:Improve','<b>'+machines[f.kind].name+' · '+f.motor+'</b>'+meter(f.bay/buffer(f)),icon('parts'),badge(f.bay)+' / '+buffer(f))
+  if(f.automated)text+=row('tab:Improve','<b>'+machines[f.kind].name+' · '+(f.paused?'Stopped':f.motor)+'</b>'+meter(f.bay/buffer(f)),icon('parts'),badge(f.bay)+' / '+buffer(f))
   if(f.automated&&f.kind==='wood')text+=small('The mill cuts without settlers. Only a Hauler or Master can move logs.')
-  else if(spent(S,f))text+=small('Exhausted. The shift is released.'+(copies.length?' Recall the Clicker below.':''))
+  else if(spent(S,f))text+=small((crew.length?'Extraction finished. Processing crew retained.':'Exhausted. The shift is released.')+(copies.length?' Recall the Clicker below.':''))
   else{
     text+='<div class="row"><span class="grow"><b>'+(f.automated?'Haulers':'Daily shift')+' · '+fit+' fit</b><small>'+S.spare+' free builders · '+f.here+' here</small></span>'+
       tile('crew:'+f.id+':-1','minus','Remove worker from shift')+'<b>'+slots+'</b>'+tile('crew:'+f.id+':1','plus','Add worker to shift')+'</div>'
     if(vacant)text+=option('people:Shifts',vacant+' open posts','Release workers or reassign a resident.','people')
     else if(f.automated)text+=small(pipeFeeds(S,f)?'Main connected. Extra haulers are optional.':'Only hauling needs a crew. Choose settlers or a Master.')
-    else text+=small((S.policy.long?'05–21':'06–18')+' · '+(roomFor(c,op.key,f.id)<.001?'Storage full':!shiftOpen(S)?'Off duty':!crew.length&&!copies.length?'Open':op.verb)+' · '+badge(op.rate*faceBonus(c,f))+' per hand / h')
+    else text+=small('Settlers '+(S.policy.long?'05–21':'06–18')+(op.tool?' · Clickers day and night':''))
   }
   for(const r of copies)text+=r.fieldId!=null?recall(r):option('clicker:'+r.id,rigs[r.rig].name+' '+(r.id+1),'Change rig in Fleet.','fleet')
   if(op.tool&&!spent(S,f)){
-    const free=S.clickers.filter(r=>r.rig==='master'&&r.fieldId==null&&!r.broken)
+    const free=S.clickers.filter(freeMaster)
     const assigned=S.clickers.find(r=>r.rig==='master'&&r.fieldId!=null)
     if(free.length)for(const r of free)text+=option('postFrame:'+r.id+':'+f.id,'Post Master '+(r.id+1),(f.automated?'Hauls freight':masterHands+' hands')+'. No building until recalled.','fleet',true)
     else if(!copies.length)text+=option(assigned?'clicker:'+assigned.id:'fleet',assigned?'Master posted to '+c.byId(assigned.fieldId).name:'No free Master','Manage Clickers in Fleet.','fleet')

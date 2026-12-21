@@ -3,7 +3,7 @@ import * as T from 'three'
 import {G,PAL as P,setSeed} from '../src/models.js'
 import {randomStream} from './heartwell/asset/finishes.js'
 import {plots,TAU,clamp} from './land.js'
-import {remaining} from './fields.js'
+import {remaining,stockpiled,buffer} from './fields.js'
 
 // Each face is viewed from the road (+z). Four removable banks expose the
 // scar, rails, shoring and stumps underneath as the shift empties the site.
@@ -107,7 +107,6 @@ function yard(g,kind,rnd){
       g.box(3.42,.51,z,1.33,.83,.086,P.timber)
       g.hazard(3.42,1.2,z,1.51,.175,.14)
     }
-    for(let k=0;k<19;k++)chunk(g,2.95+rnd(),1.24,1.52+rnd()*1.22,.29,.24,.31,kind==='coal'?coal[k%4]:iron[k%4],rnd)
     for(let j=0;j<4;j++){
       g.box(-4.17+j*2.37,0,-2.49,.36,2.08,.34,P.timberD)
       g.box(-4.17+j*2.37,1.87,-2.49,.38,.16,.38,P.yellow)
@@ -138,6 +137,20 @@ export function fieldModels(scene,mat){
     logs.cyl(1.4,.19,i*.39,.15,.025,P.plank,{rz:-Math.PI/2,seg:8})
   }
   const bundle=logs.done()
+  // The rail cart and the crib beside it fill from the same saved bay.
+  const loads=new Map()
+  function loadLayer(kind,i){
+    const key=kind+i
+    if(!loads.has(key)){
+      const g=new G(),rnd=randomStream(747+i)
+      const x=i===0?3.42:-1.6,y=i===0?1.14:.23+(i-1)*.38,z=i===0?2.11:3.72
+      if(kind==='scrap'){
+        for(let j=0;j<6;j++)g.box(x,y+j*.056,z+(j%3-1)*.36,i?2.5:1,.13,.26,j%2?P.alloyL:P.rust,{ry:(rnd()-.5)*.34})
+      }else for(let j=0;j<18;j++)chunk(g,x+(rnd()-.5)*(i?2.4:1),y+rnd()*.15,z+(rnd()-.5)*1.08,.34,.27,.36,(kind==='metal'?iron:coal)[j%5],rnd)
+      loads.set(key,g.done())
+    }
+    return new T.Mesh(loads.get(key),mat)
+  }
   const models=new Map(),faces=[],roots=new Map()
   function geometry(kind){
     if(kind==='spring'){
@@ -179,12 +192,18 @@ export function fieldModels(scene,mat){
           root.add(layer)
           return layer
         })
+        if(stockpiled(f)&&f.kind!=='wood')root.userData.pile=Array.from({length:4},(_,i)=>{
+          const layer=loadLayer(f.kind,i)
+          layer.castShadow=true;root.add(layer)
+          return layer
+        })
         faces.push(root);roots.set(f.id,root);scene.add(root)
       }
       root.visible=camera.inView(p,9)
       if(!root.visible)continue
       if(f.automated&&!root.userData.machine)root.userData.machine=installModel(root,f.kind,mat)
       root.userData.logs?.forEach((layer,i)=>{layer.visible=!f.automated&&f.bay>i*9})
+      root.userData.pile?.forEach((layer,i)=>{layer.visible=!f.automated&&f.bay>buffer(f)*i/4})
       const machine=root.userData.machine
       if(machine){
         machine.rig.visible=!!f.automated

@@ -48,7 +48,7 @@ export class Crossing {
     if(!this.S.freightVersion){
       const fleet=this.S.clickers
       if(fleet.length<6&&!fleet.some(r=>r.rig==='hauling'))
-        fleet.push({...clicker(fleet.length,-5,16),rig:'hauling',note:'Waiting for logs'})
+        fleet.push({...clicker(fleet.length,-5,16),rig:'hauling',note:'Standing by for freight'})
       this.S.freightVersion=1
     }
     for(const p of this.S.people)this.byPerson.set(p.id,p)
@@ -103,7 +103,16 @@ export class Crossing {
   }
   automate(id){return automate(this,id)}
   postFrame(id,site){return assignFrame(this,id,site)}
-  flow(k,v,destination){return changeStock(this,k,v,destination)}
+  flow(k,v,destination,consumer){
+    const moved=changeStock(this,k,v,destination)
+    if(consumer&&moved<0){
+      const reading=this.S.stockReadings.at(-1)
+      const use=reading.use??={}
+      const list=use[k]??={}
+      list[consumer]=(list[consumer]||0)-moved
+    }
+    return moved
+  }
   grant(k,v){return changeStock(this,k,v,null,false)}
   log(text,tone='info',focus=null) {
     const S=this.S

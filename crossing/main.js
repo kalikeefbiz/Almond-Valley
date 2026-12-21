@@ -275,6 +275,18 @@ class Game {
       case 'wellUpgrade':order(c.wellUpgrade(a),'Heartwell upgrade ordered');break
       case 'bypass':order(c.bypass(),'Bypass engaged');break
       case 'repair':order(c.repair(a),'Repair crew dispatched');break
+      case 'forge':{
+        const workshop=c.byId(a)
+        workshop.forgePaused=!workshop.forgePaused
+        order('',workshop.forgePaused?'Parts forging paused':'Automatic forging enabled',false);break
+      }
+      case 'park':{
+        const r=S.clickers[a]
+        r.parked=!r.parked
+        r.acting=r.moving=r.outOfFuel=false
+        r.note=r.parked?'Parked':'Resuming work'
+        order('',r.note,false);break
+      }
       case 'valve':order(valve(c,a),'Steam connection updated',false);break
       case 'overdrive':S.hw.overdrive=!S.hw.overdrive;order('',S.hw.overdrive?'Overdrive · heavy wear':'Normal pressure',false);break
       case 'slots':order(c.slots(a,c.byId(a).slots+b),'',false);break
@@ -375,6 +387,7 @@ class Game {
     if(notice||issue)hud.toast(issue||notice)
     this.sound.fx(issue?'tap':changed?'order':'tap')
     hud.refresh()
+    if(changed&&k==='postFrame'&&this.page?.name==='field')document.querySelector('#panel .scroll')?.scrollTo(0,0)
   }
   plotMap(){
     const cam=this.camera

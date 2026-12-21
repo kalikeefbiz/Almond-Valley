@@ -72,14 +72,16 @@ test('Only staffed facilities transform raw inputs, with bounded outputs and han
   assert.deepEqual(s.res,before)
   delete s.hw.broken.turB
   b.here=1;processFacilities(c,1)
-  assert.equal(b.inBay.metal,5)
-  b.here=2;b.outBay=19
+  assert.equal(b.inBay.metal,1.25)
+  assert.equal(b.throughput,3)
+  assert.equal(b.outBay,3)
+  b.here=2;b.outBay=19;b.inBay.metal=5
   processFacilities(c,1)
   assert.equal(b.outBay,20)
   assert.equal(b.inBay.metal,3.75)
   assert.equal(s.res.metal,before.metal)
-  assert.equal(s.res.water,before.water-.25)
-  assert.equal(s.res.coal,before.coal-.35)
+  assert.equal(s.res.water,before.water-1)
+  assert(Math.abs(s.res.coal-(before.coal-1.4))<1e-7)
   processFacilities(c,1)
   assert.equal(b.inBay.metal,3.75)
 })

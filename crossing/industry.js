@@ -17,7 +17,7 @@ function service(sim,points) {
   if(!weak||weak.obj[weak.key]>=77)return
   const applied=Math.min(points,S.res.parts*18)
   if(applied<=0)return
-  sim.flow('parts',-applied/18)
+  sim.flow('parts',-applied/18,null,'Maintenance')
   weak.obj[weak.key]+=applied
   if(weak.obj[weak.key]>35) {
     if(typeof weak.id==='number')S.clickers[weak.id].broken=false
@@ -38,9 +38,34 @@ function drive(sim,c,tag,end,dt){
   return c.acting
 }
 
+export const rigFuel=S=>S.tech.governor?1:1.5
 function workRig(sim,c,dt) {
   const S=sim.S
-  if(c.broken){c.note='Out of service';c.acting=false;c.moving=false;return}
+  c.outOfFuel=false
+  c.moving=c.acting=false
+  if(c.broken){c.note='Out of service';return}
+  if(c.parked){c.note='Parked';return}
+  const fuel=dt*rigFuel(S)/24
+  const ready=S.res.coal+S.res.wood/2.6>=fuel
+  if(!ready){
+    c.outOfFuel=true
+    c.note='Out of fuel'
+    return
+  }
+  runRig(sim,c,dt)
+  if(!c.moving&&!c.acting)return
+  const coal=Math.min(S.res.coal,fuel)
+  sim.flow('coal',-coal,null,'Clicker '+(c.id+1))
+  sim.flow('wood',-(fuel-coal)*2.6,null,'Clicker '+(c.id+1))
+  c.cond=Math.max(0,c.cond-dt*(S.tech.governor?.028:.055)*(1+S.heat*.64+S.dust*.7))
+  if(!c.cond){
+    c.broken=true;c.note='Out of service';c.acting=c.moving=false
+    sim.log('Clicker '+(c.id+1)+' stalled. Dispatch a repair crew.','bad')
+  }
+}
+
+function runRig(sim,c,dt) {
+  const S=sim.S
   const rig=rigs[c.rig]
   const job=c.rig==='master'&&S.jobs[0]
   const at=sim.byId(c.target)
@@ -77,8 +102,9 @@ function workRig(sim,c,dt) {
     c.note='Preventive service'
     if(drive(sim,c,'fit',door(0),dt)){
       c.face=Math.PI
+      const before=S.res.parts
       service(sim,dt*.36)
-      if(!S.res.parts)c.note='Waiting for parts'
+      if(before===S.res.parts){c.acting=false;c.note=before?'No service needed':'Waiting for parts'}
     }
   }else {
     c.note='Standing by at the Heartwell'
@@ -89,11 +115,6 @@ function workRig(sim,c,dt) {
       c.face=-.92;c.acting=false
       return
     }
-  }
-  c.cond=Math.max(0,c.cond-dt*(S.tech.governor?.028:.055)*(1+S.heat*.64+S.dust*.7))
-  if(!c.cond) {
-    c.broken=true
-    sim.log('Clicker '+(c.id+1)+' stalled. Dispatch a repair crew.','bad')
   }
 }
 
@@ -130,8 +151,8 @@ export function utility(sim,dt) {
   const coal=Math.min(S.res.coal,fuel)
   const wood=Math.min(S.res.wood,(fuel-coal)*2.6)
   const feed=Math.min(1,(coal+wood/2.6)/fuel)
-  sim.flow('coal',-coal)
-  sim.flow('wood',-wood)
+  sim.flow('coal',-coal,null,'Heartwell boiler')
+  sim.flow('wood',-wood,null,'Heartwell boiler')
   const manning=well.fit/4
   // A small flywheel carries the boilers through the night. The day shift
   // recharges it in person. A gap on shift slowly drains the head of steam.
@@ -211,10 +232,29 @@ export function utility(sim,dt) {
     coolant:clamp(.35+S.res.water/90),filters:hw.clog<85}
 }
 
+export const partsTarget=20
+export function partsSupply(sim){
+  return sim.S.res.parts+(sim.inTransit?.parts||0)+sim.S.buildings.reduce((n,b)=>n+(b.type==='workshop'?b.bay||0:0),0)
+}
+export function forgeHold(sim,b){
+  const S=sim.S
+  if(S.study)return 'Research in progress'
+  if(b.forgePaused)return 'Forging paused'
+  if(b.isolated)return 'Valve closed'
+  if(b.bay>=bayCapacity(b))return 'Parts bay full'
+  if(partsSupply(sim)>=partsTarget-1e-7)return 'Parts target reached'
+  if(!S.res.metal)return 'Needs finished iron'
+  if(!S.res.wood)return 'Needs timber'
+  if(S.policy.fuel&&S.res.wood<=12)return 'Timber reserved for fuel'
+  if(b.lv>1&&S.temp>=43&&!sim.shaded(b))return 'Too hot · needs mist'
+  return ''
+}
 function craft(sim,b,dt) {
   const S=sim.S
-  const amount=Math.max(0,Math.min(b.output*dt,S.res.metal,S.res.wood*2,bayCapacity(b)-(b.bay||0)))
-  b.bay=(b.bay||0)+amount;sim.flow('metal',-amount);sim.flow('wood',-.5*amount)
+  const amount=Math.max(0,Math.min(b.output*dt,S.res.metal,S.res.wood*2,bayCapacity(b)-(b.bay||0),partsTarget-partsSupply(sim)))
+  b.bay=(b.bay||0)+amount
+  sim.flow('metal',-amount,null,'Workshop '+b.id)
+  sim.flow('wood',-.5*amount,null,'Workshop '+b.id)
   b.output=amount/dt
 }
 
@@ -234,7 +274,7 @@ export function industry(sim,dt){
     if(b.type==='fabrication'&&stopReason(sim,b))continue
     if(b.type==='fabrication'&&S.frame){
       if(S.res.water<.5*dt||S.res.coal<.2*dt)continue
-      sim.flow('water',-.5*dt);sim.flow('coal',-.2*dt)
+      sim.flow('water',-.5*dt);sim.flow('coal',-.2*dt,null,'Clicker foundry')
       S.frame.done+=shift
       if(S.frame.done>=89){
         const p=door(b.id)
@@ -246,7 +286,7 @@ export function industry(sim,dt){
     if(!def.resource)continue
     let amount=Math.min(shift*def.rate/(def.crew*12),Math.max(0,bayCapacity(b)-(b.bay||0)))
     if(b.type==='workshop'){
-      if(S.policy.fuel&&S.res.wood<=12)continue
+      if(forgeHold(sim,b))continue
       const fault=stopReason(sim,b)
       if(fault){
         if(b.isolated||b.lv>1&&S.temp>=43&&!sim.shaded(b))continue
